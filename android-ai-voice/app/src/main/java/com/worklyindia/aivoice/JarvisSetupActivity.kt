@@ -124,6 +124,17 @@ class JarvisSetupActivity : Activity() {
                 .setPositiveButton("OK", null)
                 .show()
         }, match())
+
+        content.addView(section("5. AI Voice Call"))
+        content.addView(hint("Open the existing Workly India AI Voice Call page. Sign in to your Workly India account if asked. This opens the website call page; it does not enable background Hey ChatWork listening."))
+        content.addView(button("Open AI Voice Call") {
+            val callUri = android.net.Uri.parse("https://worklyindia.devs.surf/ai-voice-call")
+            runCatching {
+                startActivity(Intent(Intent.ACTION_VIEW, callUri))
+            }.onFailure {
+                Toast.makeText(this, "Could not open the AI Voice Call page.", Toast.LENGTH_LONG).show()
+            }
+        }, match())
         setContentView(root)
         refreshModels()
     }
