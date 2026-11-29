@@ -75,7 +75,17 @@ internal object MobileSpeechBridge {
         return result.get().trim()
     }
 
-    fun speak(context: Context, text: String, language: String, timeoutMs: Long = 90_000L) {
+    /**
+     * Applies gentle prosody presets when Android's system TTS is selected.
+     * These are delivery adjustments, not a claim that the assistant literally feels emotions.
+     */
+    fun speak(
+        context: Context,
+        text: String,
+        language: String,
+        emotion: JarvisEmotionEngine.Emotion = JarvisEmotionEngine.Emotion.NEUTRAL,
+        timeoutMs: Long = 90_000L
+    ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
         val initialized = CountDownLatch(1)
         val spoken = CountDownLatch(1)
@@ -91,14 +101,17 @@ internal object MobileSpeechBridge {
                         spoken.countDown()
                     } else {
                         val locale = Locale.forLanguageTag(language)
-                        val languageStatus = engineRef.get()?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                        val current = engineRef.get()
+                        val languageStatus = current?.setLanguage(locale) ?: TextToSpeech.LANG_NOT_SUPPORTED
                         if (languageStatus == TextToSpeech.LANG_MISSING_DATA || languageStatus == TextToSpeech.LANG_NOT_SUPPORTED) {
                             failure.set(IllegalStateException("Phone TTS does not support the selected language: $language. Install its voice data in Android Text-to-Speech settings."))
                             initialized.countDown()
                             spoken.countDown()
                         } else {
+                            val (pitch, rate) = prosody(emotion)
+                            current?.setPitch(pitch)
+                            current?.setSpeechRate(rate)
                             initialized.countDown()
-                            val current = engineRef.get()
                             current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                         }
                     }
@@ -108,8 +121,18 @@ internal object MobileSpeechBridge {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { if (id == utteranceId) spoken.countDown() }
                     @Deprecated("Deprecated in Android")
-                    override fun onError(id: String?) { if (id == utteranceId) { failure.set(IllegalStateException("Phone TTS playback failed.")); spoken.countDown() } }
-                    override fun onError(id: String?, errorCode: Int) { if (id == utteranceId) { failure.set(IllegalStateException("Phone TTS playback failed (code $errorCode).")); spoken.countDown() } }
+                    override fun onError(id: String?) {
+                        if (id == utteranceId) {
+                            failure.set(IllegalStateException("Phone TTS playback failed."))
+                            spoken.countDown()
+                        }
+                    }
+                    override fun onError(id: String?, errorCode: Int) {
+                        if (id == utteranceId) {
+                            failure.set(IllegalStateException("Phone TTS playback failed (code $errorCode)."))
+                            spoken.countDown()
+                        }
+                    }
                 })
             } catch (error: Throwable) {
                 failure.set(error)
@@ -117,11 +140,26 @@ internal object MobileSpeechBridge {
                 spoken.countDown()
             }
         }
-        if (!initialized.await(15, TimeUnit.SECONDS)) failure.set(IllegalStateException("Phone TTS initialization timed out."))
+        if (!initialized.await(15, TimeUnit.SECONDS)) {
+            failure.set(IllegalStateException("Phone TTS initialization timed out."))
+        }
         if (failure.get() == null && !spoken.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             failure.set(IllegalStateException("Phone TTS playback timed out."))
         }
         main.post { runCatching { engineRef.getAndSet(null)?.shutdown() } }
         failure.get()?.let { throw it }
+    }
+
+    private fun prosody(emotion: JarvisEmotionEngine.Emotion): Pair<Float, Float> = when (emotion) {
+        JarvisEmotionEngine.Emotion.HAPPY -> 1.07f to 1.04f
+        JarvisEmotionEngine.Emotion.SAD -> 0.93f to 0.90f
+        JarvisEmotionEngine.Emotion.ANGRY,
+        JarvisEmotionEngine.Emotion.FRUSTRATED -> 0.94f to 0.92f
+        JarvisEmotionEngine.Emotion.SURPRISED -> 1.10f to 1.06f
+        JarvisEmotionEngine.Emotion.AFFECTIONATE -> 0.99f to 0.96f
+        JarvisEmotionEngine.Emotion.PLAYFUL -> 1.08f to 1.07f
+        JarvisEmotionEngine.Emotion.SHY -> 0.96f to 0.93f
+        JarvisEmotionEngine.Emotion.LAUGHING -> 1.12f to 1.09f
+        JarvisEmotionEngine.Emotion.NEUTRAL -> 1.0f to 1.0f
     }
 }
