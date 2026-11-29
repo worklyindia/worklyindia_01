@@ -175,13 +175,15 @@ class WakeWordAssistantService : Service() {
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
 
-                // Sherpa-ONNX KWS contract: decode every ready frame, then read the
-                // result once. Reading/resetting the result inside this loop can
-                // consume a detection before the stream has finished decoding.
+                // Sherpa-ONNX KWS contract: inspect the result after each decoded
+                // frame. A keyword can become available before the stream has no
+                // more ready frames; waiting until the end can miss that detection.
+                var detected = ""
                 while (session.spotter.isReady(session.stream)) {
                     session.spotter.decode(session.stream)
+                    detected = session.spotter.getResult(session.stream).keyword
+                    if (detected.isNotBlank()) break
                 }
-                val detected = session.spotter.getResult(session.stream).keyword
                 if (detected.isNotBlank()) {
                     session.spotter.reset(session.stream)
                     updateNotification("Hey ChatWork detected · Listening for your question…")
