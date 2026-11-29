@@ -208,7 +208,7 @@ class JarvisCallActivity : Activity() {
                     runOnUiThread {
                         if (!ended.get()) {
                             hologram.setMode(JarvisHologramView.Mode.LISTENING)
-                    status.text = "Listening automatically…"
+                            status.text = "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
                     }
@@ -370,7 +370,7 @@ class JarvisCallActivity : Activity() {
         runCatching { activeRecorder?.stop() }
         player?.release()
         player = null
-        animation.cancelAnimation()
+        hologram.setMode(JarvisHologramView.Mode.IDLE)
         finish()
     }
 
@@ -379,7 +379,7 @@ class JarvisCallActivity : Activity() {
         runCatching { activeRecorder?.stop() }
         player?.release()
         player = null
-        animation.cancelAnimation()
+        hologram.setMode(JarvisHologramView.Mode.IDLE)
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
