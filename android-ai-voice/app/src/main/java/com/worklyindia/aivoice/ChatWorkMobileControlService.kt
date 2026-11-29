@@ -122,7 +122,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 val fraction = sample / 4f
                 val sampleX = (startX + (endX - startX) * fraction).toInt()
                 val sampleY = (startY + (endY - startY) * fraction).toInt()
-                if (hasSensitiveControlAt(root, sampleX, sampleY)) return false
+                if (hasSensitiveOrUnlabelledControlAt(root, sampleX, sampleY, bounds)) return false
             }
 
             val path = android.graphics.Path().apply {
@@ -137,6 +137,42 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 null
             )
         } finally { root.recycle() }
+    }
+
+    /**
+     * Fail closed for icon-only clickable controls too. If a coordinate gesture
+     * intersects a compact clickable node with no trustworthy label, we cannot
+     * prove it is harmless, so the user must operate it manually.
+     */
+    private fun hasSensitiveOrUnlabelledControlAt(
+        node: AccessibilityNodeInfo,
+        x: Int,
+        y: Int,
+        windowBounds: Rect
+    ): Boolean {
+        if (!node.isVisibleToUser) return false
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.contains(x, y)) {
+            val label = listOfNotNull(
+                node.text?.toString(),
+                node.contentDescription?.toString(),
+                node.hintText?.toString(),
+                node.viewIdResourceName
+            ).joinToString(" ").trim()
+            val compactControl = bounds.width() < windowBounds.width() * 0.85f &&
+                bounds.height() < windowBounds.height() * 0.85f
+            if (isSensitiveControlLabel(label)) return true
+            if (node.isClickable && label.isBlank() && compactControl) return true
+        }
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val blocked = try {
+                hasSensitiveOrUnlabelledControlAt(child, x, y, windowBounds)
+            } finally { child.recycle() }
+            if (blocked) return true
+        }
+        return false
     }
 
     private fun hasSensitiveControlAt(
