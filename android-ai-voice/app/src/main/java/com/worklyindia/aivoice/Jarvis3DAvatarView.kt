@@ -33,22 +33,38 @@ internal class Jarvis3DAvatarView(context: Context) : ComposeView(context) {
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
 
     private val currentMode = mutableStateOf(Mode.IDLE)
+    private val currentEmotion = mutableStateOf(JarvisEmotionEngine.Emotion.NEUTRAL)
 
     init {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            JarvisFemaleAvatarScene(mode = currentMode.value)
+            JarvisFemaleAvatarScene(mode = currentMode.value, emotion = currentEmotion.value)
         }
     }
 
     fun setMode(next: Mode) {
         if (currentMode.value != next) currentMode.value = next
     }
+
+    fun setEmotion(next: JarvisEmotionEngine.Emotion) {
+        if (currentEmotion.value != next) currentEmotion.value = next
+    }
 }
 
 @Composable
-private fun JarvisFemaleAvatarScene(mode: Jarvis3DAvatarView.Mode) {
-    val cyan = Color(0xFF49E8FF)
+private fun JarvisFemaleAvatarScene(
+    mode: Jarvis3DAvatarView.Mode,
+    emotion: JarvisEmotionEngine.Emotion
+) {
+    val cyan = when (emotion) {
+        JarvisEmotionEngine.Emotion.HAPPY -> Color(0xFF68F0B0)
+        JarvisEmotionEngine.Emotion.SAD -> Color(0xFF80B8FF)
+        JarvisEmotionEngine.Emotion.ANGRY -> Color(0xFFFF8A75)
+        JarvisEmotionEngine.Emotion.FRUSTRATED -> Color(0xFFFFC078)
+        JarvisEmotionEngine.Emotion.SURPRISED -> Color(0xFFFFE078)
+        JarvisEmotionEngine.Emotion.AFFECTIONATE -> Color(0xFFFF91C8)
+        JarvisEmotionEngine.Emotion.NEUTRAL -> Color(0xFF49E8FF)
+    }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         SceneView(modifier = Modifier.fillMaxSize()) {
             rememberModelInstance(modelLoader, "models/casual-woman.glb")?.let { instance ->
@@ -107,7 +123,7 @@ private fun JarvisFemaleAvatarScene(mode: Jarvis3DAvatarView.Mode) {
                     Jarvis3DAvatarView.Mode.LISTENING -> "JARVIS · LISTENING"
                     Jarvis3DAvatarView.Mode.THINKING -> "JARVIS · PROCESSING"
                     Jarvis3DAvatarView.Mode.SPEAKING -> "JARVIS · SPEAKING"
-                },
+                } + " · " + emotion.label,
                 color = cyan,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
