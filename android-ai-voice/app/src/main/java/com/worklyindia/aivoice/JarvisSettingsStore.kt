@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Account-scoped settings; API keys are encrypted with Android Keystore. */
 object JarvisSettingsStore {
- data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE)
+ data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE,val primaryLanguage:String = ttsLanguage)
  private const val PREFS="chatwork_jarvis_account_settings"; private const val ALIAS="chatwork_jarvis_api_key_v1"
  private fun scope(c:Context):String {
   val token=SecureDeviceTokenStore.readAccessToken(c)?:return "signed_in"
@@ -37,24 +37,26 @@ object JarvisSettingsStore {
   }
   val stt=p.getString(k(c,"stt"),"hi")?:"hi";val tts=p.getString(k(c,"tts"),"hi")?:"hi"
   fun list(name:String,fallback:String):List<String> = runCatching { val a=JSONArray(p.getString(k(c,name),"[]")?:"[]");(0 until a.length()).map{a.getString(it)}.distinct() }.getOrDefault(emptyList()).ifEmpty{listOf(fallback)}
+  val primary = p.getString(k(c,"primary_language"), tts)?.takeIf { it in TTS_CODES } ?: "hi"
   val savedWakeModel = p.getString(k(c,"wake_word_model"), null)
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
   if (savedWakeModel != wakeModel) p.edit().putString(k(c,"wake_word_model"), wakeModel).apply()
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,p.getString(k(c,"wake_word_phrase"),WakeWordEngineFactory.WAKE_PHRASE) ?: WakeWordEngineFactory.WAKE_PHRASE)
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,p.getString(k(c,"wake_word_phrase"),WakeWordEngineFactory.WAKE_PHRASE) ?: WakeWordEngineFactory.WAKE_PHRASE,primary)
  }
- fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID) {
+ fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi") {
   require(provider in setOf("groq","gemini"))
    require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
   require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
    require(wakeWordModel in WakeWordEngineFactory.supportedModelIds()) { "Unsupported JARVIS wake-word model." }
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
+  require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   val old=read(c)
   require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider)) { "Enter a new API key when changing provider." }
-  val stt=sttLanguages.distinct();val tts=ttsLanguages.distinct()
+  val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-   .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first())
+   .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
    .putString(k(c,"stt_languages"),JSONArray(stt).toString()).putString(k(c,"tts_languages"),JSONArray(tts).toString()).putString(k(c,"tts_model"),ttsModel)
    .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine).putString(k(c,"wake_word_model"),wakeWordModel)
   if(key.isNotBlank())e.putString(k(c,"key"),encrypt(key.trim()))
