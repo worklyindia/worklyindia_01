@@ -114,7 +114,7 @@
     "web-vitals": "^5.1.0",
     "zod": "^3.25.76",
     "@capacitor/core": "^7.4.3",
-    "@capacitor/network": "^7.0.2",
+    "@capacitor/network": "^8.0.1",
     "@capacitor/push-notifications": "^7.0.2",
     "@capacitor/splash-screen": "^7.0.2",
     "@capacitor/haptics": "^7.0.2",
