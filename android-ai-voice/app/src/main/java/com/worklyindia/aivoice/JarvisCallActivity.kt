@@ -139,21 +139,27 @@ class JarvisCallActivity : Activity() {
         status.text = "Listening automatically · Speak now"
         executor.execute {
             try {
-                val samples = captureUntilSilence()
+                val spoken = if (cfg.sttEngine == "mobile") {
+                    runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
+                    MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                } else {
+                    val samples = captureUntilSilence()
+                    if (samples.isEmpty()) "" else {
+                        val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
+                        try { recognizer.transcribe(samples) } finally { recognizer.close() }
+                    }
+                }
                 if (ended.get()) return@execute
-                if (samples.isEmpty()) {
+                if (spoken.isBlank()) {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            status.text = "I didn't hear anything. Listening again…"
-                            status.postDelayed({ startListening() }, 600L)
+                            status.text = "I didn't hear clear speech. Listening again…"
+                            status.postDelayed({ startListening() }, 800L)
                         }
                     }
                     return@execute
                 }
-
-                val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                val spoken = try { recognizer.transcribe(samples) } finally { recognizer.close() }
                 if (ended.get()) return@execute
                 if (spoken.isBlank()) {
                     turnRunning.set(false)
@@ -177,12 +183,29 @@ class JarvisCallActivity : Activity() {
                 val answer = JarvisSettingsStore.generateReply(this, history.toString(), cfg)
                 history.append("Assistant: ").append(answer).append("\n")
                 if (ended.get()) return@execute
-                val audioFile = synthesizeWithSelectedModel(answer, cfg.ttsModel, cfg.ttsLanguage)
-                turnRunning.set(false)
-                runOnUiThread {
-                    if (!ended.get()) {
-                        reply.text = "ChatWork: $answer"
-                        playReply(audioFile)
+                if (cfg.ttsEngine == "mobile") {
+                    runOnUiThread {
+                        if (!ended.get()) {
+                            reply.text = "ChatWork: $answer"
+                            status.text = "Speaking with phone TTS…"
+                        }
+                    }
+                    MobileSpeechBridge.speak(this, answer, cfg.ttsLanguage)
+                    turnRunning.set(false)
+                    runOnUiThread {
+                        if (!ended.get()) {
+                            status.text = "Listening automatically…"
+                            status.postDelayed({ startListening() }, 350L)
+                        }
+                    }
+                } else {
+                    val audioFile = synthesizeWithSelectedModel(answer, cfg.ttsModel, cfg.ttsLanguage)
+                    turnRunning.set(false)
+                    runOnUiThread {
+                        if (!ended.get()) {
+                            reply.text = "ChatWork: $answer"
+                            playReply(audioFile)
+                        }
                     }
                 }
             } catch (error: Throwable) {
