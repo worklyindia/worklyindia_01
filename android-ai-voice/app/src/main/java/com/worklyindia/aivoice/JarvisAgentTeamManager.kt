@@ -36,12 +36,12 @@ object JarvisAgentTeamManager {
         fun add(id: String, words: List<String>) {
             if (words.any { s.contains(it) }) teams.firstOrNull { it.id == id }?.let { if (it !in selected) selected.add(it) }
         }
-        add("mobile", listOf("phone", "mobile", "app", "open", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "फोन", "मोबाइल", "ऐप", "खोल"))
-        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "खोज", "ढूंढ", "तुलना"))
-        add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "anuvad", "लिख", "अनुवाद", "सारांश"))
+        add("mobile", listOf("phone", "mobile", "app", "open", "launch", "start", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "kholo", "khol", "chalao", "फोन", "मोबाइल", "ऐप", "खोल"))
+        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
+        add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "banao", "anuvad", "लिख", "अनुवाद", "सारांश"))
         add("memory", listOf("remember", "memory", "yaad", "याद रख", "याद"))
         add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
-        add("developer", listOf("code", "github", "build", "apk", "bug", "error", "debug", "developer", "कोड", "बिल्ड", "एरर", "समस्या ठीक"))
+        add("developer", listOf("code", "github", "build", "apk", "bug", "error", "debug", "developer", "fix", "thik karo", "sudhar", "कोड", "बिल्ड", "एरर", "समस्या ठीक"))
         return selected.ifEmpty { listOf(teams.first { it.id == "general" }) }
     }
 
@@ -189,8 +189,8 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
             set(java.util.Calendar.SECOND, 0)
             set(java.util.Calendar.MILLISECOND, 0)
             val lower = goal.lowercase(Locale.ROOT)
-            if (listOf("tomorrow", "tomorrow", "kal", "કાલે", "कल").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 1)
-            else if (listOf("day after tomorrow", "parso", "परसों").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 2)
+            if (listOf("day after tomorrow", "parso", "परसों").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 2)
+            else if (listOf("tomorrow", "kal", "કાલે", "कल").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 1)
             else if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
         }
         val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
