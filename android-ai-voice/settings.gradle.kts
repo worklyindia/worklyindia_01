@@ -18,7 +18,8 @@ dependencyResolutionManagement {
                 maven(url = "https://jitpack.io")
             }
             filter {
-                includeGroup("com.github.k2-fsa")\n                includeGroup("com.github.csukuangfj.piper-phonemize")
+                includeGroup("com.github.k2-fsa")
+                includeGroup("com.github.csukuangfj.piper-phonemize")
             }
         }
         mavenCentral()
