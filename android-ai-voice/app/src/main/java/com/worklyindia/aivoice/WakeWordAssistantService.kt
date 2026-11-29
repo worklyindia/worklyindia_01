@@ -211,14 +211,21 @@ class WakeWordAssistantService : Service() {
                             updateNotification("JARVIS is processing your command…")
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
                             val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
-                            val answer = memoryResult ?: actionResult ?: run {
+                            val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
+                            val answerText = memoryResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
-                                val prompt = if (memoryContext.isBlank()) history.toString()
-                                    else "User-approved long-term memory (use only when relevant):\\n$memoryContext\\n\\nConversation:\\n$history"
-                                JarvisSettingsStore.generateReply(this, prompt, jarvisConfig)
+                                val conversation = if (memoryContext.isBlank()) history.toString()
+                                    else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
+                                JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
-                            history.append("Assistant: ").append(answer).append("\n")
+                            val answer = if (memoryResult != null || actionResult != null) {
+                                JarvisSettingsStore.generateReply(this,
+                                    "In ${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $answerText",
+                                    jarvisConfig)
+                            } else answerText
+                            val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                            history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null) "JARVIS mobile action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
                             speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
@@ -321,13 +328,9 @@ class WakeWordAssistantService : Service() {
     }
 
     /** Select a downloaded voice matching the script of the AI response. */
-    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String) {
-        val preferred = when {
-            text.any { it.code in 0x0A80..0x0AFF } -> "gu"
-            text.any { it.code in 0x0900..0x097F } -> "hi"
-            else -> "en"
-        }
-        val language = preferred.takeIf { it in languages } ?: languages.first()
+    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String) {
+        val preferred = JarvisSpeechText.detectLanguage(text, responseLanguage)
+        val language = preferred.takeIf { it in languages } ?: primaryLanguage
         if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
         when(model) {
             "indic" -> {
