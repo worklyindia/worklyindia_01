@@ -87,7 +87,7 @@ If complete: {"done":true,"needs_user":false,"message":"...","action":null}.
 If confirmation, manual choice, sign-in, CAPTCHA, permission, or sensitive step is needed:
 {"done":false,"needs_user":true,"message":"...","action":null}.
 Supported actions:
-open_app, global (back/home/recents), scroll (up/down), tap_text, type_text,
+open_app, global (back/home/recents), scroll (up/down), scroll_horizontal (left/right), tap_text, type_text,
 open_settings (wifi/bluetooth/display/sound/notifications/location),
 swipe (target x1,y1,x2,y2), drag (target x1,y1,x2,y2),
 long_press (target x,y), tap_point (target x,y).
@@ -361,6 +361,17 @@ ${afterScreen.take(4500)}
                 }
                 if (control?.scrollCurrentScreen(forward) == true) "Done: scrolled ${action.target}."
                 else "I couldn't scroll this screen. Check that JARVIS Mobile Control is enabled and the page can scroll."
+            }
+            "scroll_horizontal" -> {
+                val direction = action.target.lowercase(Locale.ROOT).trim()
+                val gesture = when (direction) {
+                    "left" -> floatArrayOf(0.85f, 0.50f, 0.15f, 0.50f)
+                    "right" -> floatArrayOf(0.15f, 0.50f, 0.85f, 0.50f)
+                    else -> return "I couldn't understand the horizontal scroll direction. Use left or right."
+                }
+                if (control?.swipeScreen(gesture[0], gesture[1], gesture[2], gesture[3], 420L) == true)
+                    "Done: horizontal scroll $direction gesture dispatched."
+                else "I couldn't scroll horizontally on this screen. Check Mobile Control permission and whether the page supports horizontal scrolling."
             }
             "tap_text" -> {
                 val target = action.target.trim()
