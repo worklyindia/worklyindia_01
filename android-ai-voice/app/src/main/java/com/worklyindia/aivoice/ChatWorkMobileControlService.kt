@@ -59,6 +59,86 @@ class ChatWorkMobileControlService : AccessibilityService() {
         } finally { root.recycle() }
     }
 
+
+    /** Returns a bounded, local-only summary of the currently visible UI. */
+    fun describeActiveScreen(maxNodes: Int = 90): String {
+        val root = rootInActiveWindow ?: return "No active app window is available."
+        return try {
+            val lines = mutableListOf<String>()
+            collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
+            if (lines.isEmpty()) "The active screen exposes no readable accessibility labels."
+            else lines.joinToString("\\n").take(9000)
+        } finally { root.recycle() }
+    }
+
+    private fun collectVisibleNodes(
+        node: AccessibilityNodeInfo,
+        lines: MutableList<String>,
+        depth: Int,
+        maxNodes: Int
+    ) {
+        if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser) return
+        val label = listOfNotNull(
+            node.text?.toString()?.takeIf { it.isNotBlank() },
+            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+        ).joinToString(" ").replace(Regex("\\s+"), " ").take(180)
+        if (label.isNotBlank() && !node.isPassword) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            val flags = buildList {
+                if (node.isClickable) add("clickable")
+                if (node.isEditable && !node.isPassword) add("editable")
+                if (node.isScrollable) add("scrollable")
+                if (node.isCheckable) add("checkable")
+                if (node.isChecked) add("checked")
+            }.joinToString(",")
+            lines.add("${"  ".repeat(depth.coerceAtMost(8))}${if (flags.isBlank()) "text" else flags}: $label [${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}]")
+        }
+        for (index in 0 until node.childCount) {
+            if (lines.size >= maxNodes) break
+            val child = node.getChild(index) ?: continue
+            try { collectVisibleNodes(child, lines, depth + 1, maxNodes) }
+            finally { child.recycle() }
+        }
+    }
+
+    fun swipeScreen(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 350L): Boolean =
+        dispatchScreenGesture(fromX, fromY, toX, toY, durationMs.coerceIn(80L, 1500L))
+
+    fun longPressScreen(x: Float, y: Float, durationMs: Long = 750L): Boolean =
+        dispatchScreenGesture(x, y, x, y, durationMs.coerceIn(500L, 2000L))
+
+    fun dragScreen(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 650L): Boolean =
+        dispatchScreenGesture(fromX, fromY, toX, toY, durationMs.coerceIn(250L, 2000L))
+
+    private fun dispatchScreenGesture(
+        fromXRatio: Float, fromYRatio: Float, toXRatio: Float, toYRatio: Float, durationMs: Long
+    ): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val bounds = Rect()
+            root.getBoundsInScreen(bounds)
+            if (bounds.width() <= 0 || bounds.height() <= 0) return false
+            fun px(ratio: Float, start: Int, size: Int) =
+                (start + size * ratio.coerceIn(0f, 1f)).toFloat()
+            val startX = px(fromXRatio, bounds.left, bounds.width())
+            val startY = px(fromYRatio, bounds.top, bounds.height())
+            val endX = px(toXRatio, bounds.left, bounds.width())
+            val endY = px(toYRatio, bounds.top, bounds.height())
+            val path = android.graphics.Path().apply {
+                moveTo(startX, startY)
+                if (startX == endX && startY == endY) lineTo(startX + 1f, startY + 1f)
+                else lineTo(endX, endY)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, durationMs)
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(),
+                null,
+                null
+            )
+        } finally { root.recycle() }
+    }
+
     private fun scrollNode(node: AccessibilityNodeInfo, forward: Boolean): Boolean {
         if (node.isScrollable) {
             val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
