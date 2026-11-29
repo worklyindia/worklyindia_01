@@ -220,7 +220,7 @@ You are JARVIS Research Manager. Answer this request using live Google Search.
 Task: $goal
 $handoff
 Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
-""".trimIndent())
+""".trimIndent(), config)
                 "writing" -> """
 You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
 $handoff
