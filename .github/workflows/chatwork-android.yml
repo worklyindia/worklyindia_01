@@ -87,7 +87,7 @@ jobs:
               raise SystemExit("The selected wake-word model cannot tokenize JARVIS.")
           line = " ".join(pieces) + " :2.0 #0.35 @JARVIS"
           with open(sys.argv[2], "w", encoding="utf-8") as output:
-              output.write(line + "\\n")
+              output.write(line + "\n")
           print("Generated JARVIS BPE keyword tokens:", line)
           PY
 
