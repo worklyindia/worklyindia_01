@@ -53,8 +53,29 @@ jobs:
         id: install-native-tools
         run: |
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-          sudo apt-get update
-          sudo apt-get install -y flatbuffers-compiler unzip curl
+          # Ubuntu archive mirrors occasionally return transient 503/connection
+          # errors. Retry metadata refresh and package installation instead of
+          # failing the entire Android build on a temporary mirror outage.
+          for attempt in 1 2 3; do
+            if sudo apt-get update -o Acquire::Retries=5; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::APT metadata refresh failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+          for attempt in 1 2 3; do
+            if sudo apt-get install -y -o Acquire::Retries=5 --fix-missing flatbuffers-compiler unzip curl; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Native tokenizer package installation failed after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
           # SentencePiece's pinned protobuf runtime is v36.2. APT on Ubuntu
           # 24.04 ships protoc 3.21, which generates incompatible C++ headers.
           PROTOC_ZIP="$RUNNER_TEMP/protoc-36.2-linux-x86_64.zip"
