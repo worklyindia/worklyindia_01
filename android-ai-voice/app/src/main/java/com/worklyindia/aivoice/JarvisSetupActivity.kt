@@ -44,6 +44,8 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("2. Text To Voice"))
   c.addView(hint("Choose the phone's built-in TTS or a downloaded AI voice model."))
   ttsEngine=spinner(listOf("Downloaded AI TTS model" to "offline","Mobile TTS · Phone voice" to "mobile"),selectedTtsEngine);c.addView(ttsEngine,match())
+  sttEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedSttEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
+  ttsEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedTtsEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
   c.addView(hint("Choose a downloaded JARVIS-compatible model: iTantra VITS, Indic Tiny TTS or Kokoro-82M."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
