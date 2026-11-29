@@ -109,6 +109,10 @@ ${screen.take(6500)}
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable: ${it.message ?: "request failed"}")
                     return "JARVIS task paused because the AI planner is unavailable."
                 }
+            if (JarvisInterruptionSignal.isRequested()) {
+                JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
+                return "JARVIS paused for your new instruction."
+            }
             val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
             val root = runCatching { JSONObject(jsonText) }.getOrNull()
             if (root == null) {
@@ -212,10 +216,11 @@ ${screen.take(6500)}
         startIndex: Int,
         checkpointLimit: Int
     ): String {
-        // Re-enter the planner with the durable task journal. Resume only after
-        // the previous batch is fully recorded; the live screen is read afresh.
-        JarvisAgentTaskManager.pause(context, "Preparing the next autonomous checkpoint batch.")
-        return "JARVIS reached a safe checkpoint boundary. Say 'continue task' to resume from the current screen."
+        // Re-enter the planner using the durable journal. New pending checkpoints
+        // were appended before recursion, so the next pass resumes automatically
+        // and re-reads the live screen instead of replaying the previous actions.
+        return executeAdaptive(context, "continue task", config)
+            ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
     }
 
     private fun verifyTaskCompletion(
