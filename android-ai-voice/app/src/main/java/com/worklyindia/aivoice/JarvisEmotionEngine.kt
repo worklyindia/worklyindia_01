@@ -53,7 +53,8 @@ internal object JarvisEmotionEngine {
     }
 
     fun assistantResponse(userEmotion: Emotion): Emotion = when (userEmotion) {
-        Emotion.ANGRY, Emotion.FRUSTRATED, Emotion.SAD -> Emotion.SAD
+        Emotion.ANGRY, Emotion.FRUSTRATED -> Emotion.FRUSTRATED
+        Emotion.SAD -> Emotion.SAD
         Emotion.HAPPY -> Emotion.HAPPY
         Emotion.SURPRISED -> Emotion.SURPRISED
         Emotion.AFFECTIONATE, Emotion.SHY -> Emotion.AFFECTIONATE
