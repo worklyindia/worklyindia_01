@@ -129,40 +129,46 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
         }
         if ("schedule" in ids) return createReminder(context, goal, steps)
 
-        val specialistPrompt = when {
-            "developer" in ids -> """
-You are JARVIS Technical Manager. Analyze this task using only the request and general programming knowledge.
+        val specialistTeams = assigned.filter { it.id in setOf("research", "writing", "developer") }
+        val workingTeams = if (specialistTeams.isEmpty()) assigned else specialistTeams
+        var teamOutput = ""
+        workingTeams.forEach { specialist ->
+            val handoff = if (teamOutput.isBlank()) "" else "\nPrevious specialist handoff:\n" + teamOutput.take(5000)
+            val specialistPrompt = when (specialist.id) {
+                "developer" -> """
+You are JARVIS Technical Manager. Analyze this task using only the request and the specialist handoff.
 Task: $goal
+$handoff
 Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
 """
-            "research" in ids -> """
+                "research" -> """
 You are JARVIS Research Manager. Answer this request: $goal
+$handoff
 Use existing model knowledge only. This app session has no live web-search tool. Never invent citations, links, prices, dates or current facts. Clearly flag details needing live verification.
 """
-            "schedule" in ids -> """
-You are JARVIS Planning Manager. Organize this request: $goal
-If exact date, time, timezone or confirmation is missing, ask one concise follow-up. Do not claim a reminder or calendar event was created.
-"""
-            "writing" in ids -> """
+                "writing" -> """
 You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
-Use the user's language and requested tone. Return the finished usable text only. Do not claim it was sent, posted or delivered.
+$handoff
+Use the user's language and requested tone. Use relevant handoff details, but do not invent facts. Return the finished usable text only. Do not claim it was sent, posted or delivered.
 """
-            else -> """
-You are JARVIS Operations Manager. Help with this task: $goal
-Give a useful, actionable result in the user's language. State exactly what input, capability or permission is missing.
-"""
-        }.trimIndent()
-        val specialistOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+                else -> ""
+            }.trimIndent()
+            teamOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+        }
+        if (teamOutput.isBlank()) {
+            val prompt = "You are JARVIS Operations Manager. Help with this task in the user's language: $goal. Give actionable help and state any missing capability or permission."
+            teamOutput = JarvisSettingsStore.generateReply(context, prompt, config)
+        }
         val finalOutput = if (assigned.size > 1) {
             val reviewPrompt = """
 You are JARVIS Operations Manager reviewing work from: ${assigned.joinToString { it.title }}.
 Original request: $goal
-Specialist output:
-${specialistOutput.take(5000)}
+Specialist team handoff:
+${teamOutput.take(5000)}
 Check relevance, consistency, language and unsupported claims. Keep useful details, fix contradictions and return a concise final answer in the user's language. Never invent execution or verification.
 """.trimIndent()
             JarvisSettingsStore.generateReply(context, reviewPrompt, config)
-        } else specialistOutput
+        } else teamOutput
         return when {
             "developer" in ids -> Outcome("NEEDS_USER", "Technical Manager report (draft only; repository/build access is not available inside the phone app): $finalOutput")
             "schedule" in ids -> Outcome("NEEDS_USER", "Planning Manager report (no reminder/calendar event was created): $finalOutput")
