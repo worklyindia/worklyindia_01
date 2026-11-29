@@ -151,46 +151,64 @@ class JarvisAiVisionActivity : ComponentActivity() {
         }
     }
 
+
     private fun analyzeFrame(proxy: ImageProxy) {
         if (!active || SystemClock.elapsedRealtime() - lastAnalysisAt < ANALYSIS_INTERVAL_MS ||
-            !analyzing.compareAndSet(false, true)) { proxy.close(); return }
+            !analyzing.compareAndSet(false, true)) {
+            proxy.close()
+            return
+        }
         lastAnalysisAt = SystemClock.elapsedRealtime()
         val mediaImage = proxy.image
-        if (mediaImage == null) { analyzing.set(false); proxy.close(); return }
+        if (mediaImage == null) {
+            analyzing.set(false)
+            proxy.close()
+            return
+        }
         val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
         val useFront = frontCamera
-        val detector = if (useFront) getFaceDetector() else getObjectDetector()
-        detector.process(input)
-            .addOnSuccessListener(cameraExecutor) { results ->
-                if (!active) return@addOnSuccessListener
-                val summary = if (useFront) {
-                    val faces = results as List<com.google.mlkit.vision.face.Face>
-                    if (faces.isEmpty()) "No face detected. Keep your face in the camera view."
-                    else {
-                        val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+        if (useFront) {
+            getFaceDetector().process(input)
+                .addOnSuccessListener(cameraExecutor) { faces ->
+                    if (!active) return@addOnSuccessListener
+                    val face = faces.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
+                    val summary = if (face == null) {
+                        "No face detected. Keep your face in the camera view."
+                    } else {
                         val eyes = when {
-                            face?.leftEyeOpenProbability == null || face.rightEyeOpenProbability == null -> "eye state unavailable"
+                            face.leftEyeOpenProbability == null || face.rightEyeOpenProbability == null -> "eye state unavailable"
                             face.leftEyeOpenProbability!! > 0.65f && face.rightEyeOpenProbability!! > 0.65f -> "eyes appear open"
                             face.leftEyeOpenProbability!! < 0.35f && face.rightEyeOpenProbability!! < 0.35f -> "eyes appear closed"
                             else -> "blinking / looking"
                         }
-                        val smile = face?.smilingProbability?.let { if (it > 0.7f) " · smiling" else "" } ?: ""
+                        val smile = face.smilingProbability?.let { if (it > 0.7f) " · smiling" else "" } ?: ""
                         "Face detected · $eyes$smile · ${faces.size} face(s)"
                     }
-                } else {
-                    val objects = results as List<com.google.mlkit.vision.objects.DetectedObject>
-                    val labels = objects.flatMap { it.labels }.map { it.text }.distinct().take(5)
-                    if (objects.isEmpty()) "No clear objects detected. Point the camera at an object."
-                    else if (labels.isEmpty()) "${objects.size} object(s) detected · labels unavailable"
-                    else "Detected: ${labels.joinToString(", ")}"
+                    runOnUiThread { if (active && !isFinishing) statusView.text = summary }
                 }
-                runOnUiThread { if (active && !isFinishing) statusView.text = summary }
-            }
-            .addOnFailureListener(cameraExecutor) { error ->
-                runOnUiThread { if (active && !isFinishing) statusView.text =
-                    "AI recognition error: ${error.message ?: "Please try again"}" }
-            }
-            .addOnCompleteListener(cameraExecutor) { analyzing.set(false); proxy.close() }
+                .addOnFailureListener(cameraExecutor) { error ->
+                    runOnUiThread { if (active && !isFinishing) statusView.text =
+                        "Face analysis error: ${error.message ?: "Please try again"}" }
+                }
+                .addOnCompleteListener(cameraExecutor) { analyzing.set(false); proxy.close() }
+        } else {
+            getObjectDetector().process(input)
+                .addOnSuccessListener(cameraExecutor) { objects ->
+                    if (!active) return@addOnSuccessListener
+                    val labels = objects.flatMap { it.labels }.map { it.text }.distinct().take(5)
+                    val summary = when {
+                        objects.isEmpty() -> "No clear objects detected. Point the camera at an object."
+                        labels.isEmpty() -> "${objects.size} object(s) detected · labels unavailable"
+                        else -> "Detected: ${labels.joinToString(", ")}"
+                    }
+                    runOnUiThread { if (active && !isFinishing) statusView.text = summary }
+                }
+                .addOnFailureListener(cameraExecutor) { error ->
+                    runOnUiThread { if (active && !isFinishing) statusView.text =
+                        "Object analysis error: ${error.message ?: "Please try again"}" }
+                }
+                .addOnCompleteListener(cameraExecutor) { analyzing.set(false); proxy.close() }
+        }
     }
 
     private fun getFaceDetector(): FaceDetector {
