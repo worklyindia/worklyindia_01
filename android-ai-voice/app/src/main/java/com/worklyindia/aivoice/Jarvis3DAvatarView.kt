@@ -63,6 +63,9 @@ private fun JarvisFemaleAvatarScene(
         JarvisEmotionEngine.Emotion.FRUSTRATED -> Color(0xFFFFC078)
         JarvisEmotionEngine.Emotion.SURPRISED -> Color(0xFFFFE078)
         JarvisEmotionEngine.Emotion.AFFECTIONATE -> Color(0xFFFF91C8)
+        JarvisEmotionEngine.Emotion.PLAYFUL -> Color(0xFFB69CFF)
+        JarvisEmotionEngine.Emotion.SHY -> Color(0xFFFFB4D2)
+        JarvisEmotionEngine.Emotion.LAUGHING -> Color(0xFFFFE078)
         JarvisEmotionEngine.Emotion.NEUTRAL -> Color(0xFF49E8FF)
     }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
