@@ -67,7 +67,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
             val lines = mutableListOf<String>()
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
             if (lines.isEmpty()) "The active screen exposes no readable accessibility labels."
-            else lines.joinToString("\\n").take(9000)
+            else lines.joinToString("\n").take(9000)
         } finally { root.recycle() }
     }
 
