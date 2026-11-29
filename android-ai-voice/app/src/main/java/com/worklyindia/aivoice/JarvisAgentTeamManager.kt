@@ -154,9 +154,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                 """.trimIndent(), config)
             }.getOrNull() else null
             val research = if ("research" in ids) runCatching {
-                JarvisSettingsStore.generateReply(context, """
-                    You are JARVIS Research Manager. Provide relevant background for this task: $goal
-                    Use model knowledge only; live web sources are unavailable. Do not invent citations or current facts.
+                JarvisSettingsStore.generateResearchReply(context, """
+                    You are JARVIS Research Manager. Research this task using live Google Search.
+                    Task: $goal
+                    Prefer authoritative, current sources. Summarize key findings, distinguish facts from uncertainty, and include the returned source links. Never invent citations.
                 """.trimIndent(), config)
             }.getOrNull() else null
             val result = MobileActionEngine.execute(context, goal, config)
@@ -192,9 +193,10 @@ $handoff
 Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
 """
                 "research" -> """
-You are JARVIS Research Manager. Answer this request: $goal
+You are JARVIS Research Manager. Answer this request using live Google Search.
+Task: $goal
 $handoff
-Use existing model knowledge only. This app session has no live web-search tool. Never invent citations, links, prices, dates or current facts. Clearly flag details needing live verification.
+Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
 """
                 "writing" -> """
 You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
