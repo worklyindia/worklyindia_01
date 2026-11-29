@@ -195,7 +195,9 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 }
 dependencies {
     // Vosk Android offline speech recognition; used only by the wake-word engine.
-    implementation("com.alphacephei:vosk-android:0.3.75")
+    // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("com.google.mediapipe:tasks-audio:1.2.2")
     implementation("com.airbnb.android:lottie:6.7.1")
