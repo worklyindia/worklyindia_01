@@ -148,8 +148,8 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
     private fun save(context: Context, list: List<Task>) {
         val array = JSONArray()
         list.take(MAX_TASKS).forEach { t ->
-            val steps = JSONArray(); t.steps.forEach(steps::put)
-            val completed = JSONArray(); t.completedSteps.sorted().forEach(completed::put)
+            val steps = JSONArray(); t.steps.forEach { steps.put(it) }
+            val completed = JSONArray(); t.completedSteps.sorted().forEach { completed.put(it) }
             array.put(JSONObject().put("id", t.id).put("goal", t.goal).put("team", t.team)
                 .put("manager", t.manager).put("status", t.status).put("progress", t.progress)
                 .put("steps", steps).put("completed", completed).put("report", t.report)
