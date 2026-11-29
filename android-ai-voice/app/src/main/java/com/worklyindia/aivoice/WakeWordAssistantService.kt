@@ -120,7 +120,7 @@ class WakeWordAssistantService : Service() {
             check(running.get()) { "JARVIS listening was stopped." }
             publishStatus(STATUS_LOADING, "Loading JARVIS wake-word model…")
             JarvisCrashBreadcrumbs.recordStage(this, "wakeword_engine_open_entered")
-            val activeWakeSession = WakeWordEngineFactory.open(this,jarvisConfig.wakeWordModel)
+            val activeWakeSession = WakeWordEngineFactory.open(this,jarvisConfig.wakeWordModel,jarvisConfig.wakeWordPhrase)
             wakeSession = activeWakeSession
             JarvisCrashBreadcrumbs.recordStage(this, "wakeword_engine_open_returned")
             check(running.get()) { "JARVIS listening was stopped." }
@@ -129,7 +129,7 @@ class WakeWordAssistantService : Service() {
             var activeAudio = createWakeWordRecorder()
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
-            publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+            publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
 
             val history = StringBuilder()
             history.append("System: You are JARVIS, ChatWork’s calm, concise voice assistant. Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user’s language, keep spoken answers clear and brief, and ask before any consequential action. You cannot control phone settings, read private device data, or perform actions outside this conversation.\n")
@@ -163,7 +163,7 @@ class WakeWordAssistantService : Service() {
                         "Microphone could not reconnect after 5 attempts: ${lastFailure?.message ?: "recording was interrupted"}"
                     )
                     audio = activeAudio
-                    publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+                    publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
                     continue
                 }
                 if (count == 0) continue
@@ -209,7 +209,7 @@ class WakeWordAssistantService : Service() {
                             updateNotification("No speech recognized · Listening for JARVIS")
                         }
                         session.reset()
-                        updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
+                        updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
                     }
             }
         } catch (error: Exception) {
