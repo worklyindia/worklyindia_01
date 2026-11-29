@@ -65,8 +65,11 @@ class ChatWorkMobileControlService : AccessibilityService() {
         val root = rootInActiveWindow ?: return "No active app window is available."
         return try {
             val lines = mutableListOf<String>()
+            val windowBounds = Rect()
+            root.getBoundsInScreen(windowBounds)
+            lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.isEmpty()) "The active screen exposes no readable accessibility labels."
+            if (lines.size <= 1) "The active screen exposes no readable accessibility labels. " + lines.first()
             else lines.joinToString("\n").take(9000)
         } finally { root.recycle() }
     }
