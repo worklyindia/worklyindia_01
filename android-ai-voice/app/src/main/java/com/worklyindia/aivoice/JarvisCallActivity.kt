@@ -15,7 +15,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.airbnb.lottie.LottieAnimationView
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,7 +32,7 @@ class JarvisCallActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
-    private lateinit var animation: LottieAnimationView
+    private lateinit var hologram: JarvisHologramView
     private val history = StringBuilder(
         "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
@@ -75,13 +74,11 @@ class JarvisCallActivity : Activity() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, dp(30)))
 
-        animation = LottieAnimationView(this).apply {
-            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
-            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            contentDescription = "ChatWork JARVIS 3D animated logo"
+        hologram = JarvisHologramView(this).apply {
+            contentDescription = "JARVIS animated blue holographic human face"
+            setMode(JarvisHologramView.Mode.IDLE)
         }
-        root.addView(animation, LinearLayout.LayoutParams(-1, 0, 1.15f))
+        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1.15f))
 
         root.addView(TextView(this).apply {
             text = "ChatWork"
@@ -121,7 +118,6 @@ class JarvisCallActivity : Activity() {
             setOnClickListener { finishCall() }
         }, LinearLayout.LayoutParams(-1, dp(50)))
         setContentView(root)
-        animation.playAnimation()
     }
 
     private fun makeBodyText(value: String) = TextView(this).apply {
@@ -137,6 +133,7 @@ class JarvisCallActivity : Activity() {
         if (ended.get() || isFinishing || !turnRunning.compareAndSet(false, true)) return
         val cfg = JarvisSettingsStore.read(this)
         status.text = "Listening automatically · Speak now"
+        hologram.setMode(JarvisHologramView.Mode.LISTENING)
         executor.execute {
             try {
                 val spoken = if (cfg.sttEngine == "mobile") {
@@ -177,6 +174,7 @@ class JarvisCallActivity : Activity() {
                     if (!ended.get()) {
                         transcript.text = "You: $spoken"
                         status.text = "ChatWork is thinking…"
+                        hologram.setMode(JarvisHologramView.Mode.THINKING)
                     }
                 }
 
@@ -201,6 +199,7 @@ class JarvisCallActivity : Activity() {
                     if (!ended.get()) {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
+                        hologram.setMode(JarvisHologramView.Mode.SPEAKING)
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
@@ -208,7 +207,8 @@ class JarvisCallActivity : Activity() {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            status.text = "Listening automatically…"
+                            hologram.setMode(JarvisHologramView.Mode.LISTENING)
+                    status.text = "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
                     }
@@ -223,6 +223,7 @@ class JarvisCallActivity : Activity() {
                 turnRunning.set(false)
                 runOnUiThread {
                     if (!ended.get()) {
+                        hologram.setMode(JarvisHologramView.Mode.IDLE)
                         status.text = "Voice error: ${error.message ?: error.javaClass.simpleName}"
                     }
                 }
@@ -332,12 +333,14 @@ class JarvisCallActivity : Activity() {
                 } else {
                     mp.start()
                     status.text = "ChatWork is speaking…"
+                    hologram.setMode(JarvisHologramView.Mode.SPEAKING)
                 }
             }
             setOnCompletionListener { mp ->
                 mp.release()
                 if (player === mp) player = null
                 if (!ended.get()) {
+                    hologram.setMode(JarvisHologramView.Mode.LISTENING)
                     status.text = "Listening automatically…"
                     status.postDelayed({ startListening() }, 350L)
                 }
