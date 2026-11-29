@@ -172,9 +172,9 @@ class AssistantToolsActivity : Activity() {
                     "AI Active · OFF — Tap to enable"
                 }
                 if (!active) {
-                    val reason = pref.getString(WakeWordAssistantService.KEY_LAST_ERROR, "").orEmpty()
+                    val reason = pref.getString(WakeWordAssistantService.KEY_ERROR, "").orEmpty()
                     AlertDialog.Builder(this)
-                        .setTitle("Hey ChatWork could not start")
+                        .setTitle("JARVIS could not start")
                         .setMessage(reason.ifBlank { "The microphone service stopped before listening started. Check model readiness and permissions, then try again." })
                         .setPositiveButton("OK", null)
                         .setNeutralButton("Open Model Downloads") { _, _ -> startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
@@ -183,7 +183,7 @@ class AssistantToolsActivity : Activity() {
             }, 2500)
         } catch (e: Exception) {
             pref.edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE, false)
-                .putString(WakeWordAssistantService.KEY_LAST_ERROR, e.message ?: "Could not start the foreground service.")
+                .putString(WakeWordAssistantService.KEY_ERROR, e.message ?: "Could not start the foreground service.")
                 .apply()
             Toast.makeText(this, "Could not start assistant: ${e.message}", Toast.LENGTH_LONG).show()
         }
