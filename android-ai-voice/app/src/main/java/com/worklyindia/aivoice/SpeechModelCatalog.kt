@@ -31,10 +31,10 @@ object SpeechModelCatalog {
 
     private const val CHATWORK_WAKE_WORD_ARCHIVE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2"
 
-    /** Official Sherpa-ONNX English keyword-spotting pack for the custom "Hey ChatWork" phrase. */
+    /** Free, on-device Sherpa-ONNX English keyword-spotting pack for JARVIS. */
     fun chatWorkWakeWord(): Pack = Pack(
         id = "chatwork-wake-word-en",
-        title = "ChatWork Wake Word · English",
+        title = "JARVIS Wake Word · English",
         languageCode = "en",
         license = "Apache-2.0 (Sherpa-ONNX model; see upstream release)",
         repository = "k2-fsa/sherpa-onnx · kws-models release",
