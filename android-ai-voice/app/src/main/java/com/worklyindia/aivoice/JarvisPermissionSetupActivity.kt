@@ -26,7 +26,7 @@ class JarvisPermissionSetupActivity : Activity() {
         PermissionRow("Wi-Fi control", "OPTIONAL", "No broad special-access grant is required for ordinary network awareness. Android restricts direct Wi-Fi changes on newer versions."),
         PermissionRow("Media management apps", "AVOID", "Not requested. Use the system photo picker or document picker for selected media."),
         PermissionRow("Display over other apps", "ENABLE", "Required only for the optional floating JARVIS overlay.", Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
-        PermissionRow("PIP", "OPTIONAL", "Picture-in-picture is optional; enable only if you use a floating mini-window.", Settings.ACTION_PICTURE_IN_PICTURE_SETTINGS),
+        PermissionRow("PIP", "OPTIONAL", "Picture-in-picture is optional; enable only if you use a floating mini-window.", Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
         PermissionRow("Display pop-ups while in background", "ENABLE", "Check ChatWork's app-specific background pop-up permission in App info. Availability depends on the phone manufacturer.", null),
         PermissionRow("Send full-screen notifications", "ENABLE", "Allows eligible urgent full-screen alerts. Use only for user-requested incoming-call or alarm-style experiences.", if (Build.VERSION.SDK_INT >= 34) Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT else null),
         PermissionRow("Alarms & reminders", "ENABLE", "Allows exact alarms for scheduled reminders where Android requires special access.", if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM else null),
@@ -134,7 +134,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     private fun openSettings(row: PermissionRow) {
         val intent = when (row.name) {
-            "Display over other apps", "Modify system settings" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
+            "Display over other apps", "Modify system settings", "PIP" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
             "Send full-screen notifications", "Alarms & reminders" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
             "Display pop-ups while in background" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             else -> row.settingsAction?.let { Intent(it) }
