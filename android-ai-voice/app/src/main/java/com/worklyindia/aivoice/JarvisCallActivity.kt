@@ -16,7 +16,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -73,7 +72,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun offerInterruptedTaskRecovery(cfg: JarvisSettingsStore.Config): Boolean {
         val task = JarvisAgentTaskManager.recoverInterrupted(this) ?: return false
         if (task.state != JarvisAgentTaskManager.State.PAUSED) return false
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this)
             .setTitle("Resume previous JARVIS task?")
             .setMessage(
                 "Task: \${task.request.take(260)}\\n\\nProgress: \${task.completedSteps}/\${task.totalSteps} steps. " +
