@@ -127,12 +127,14 @@ object JarvisAgentTaskManager {
     private fun save(context: Context, task: Task) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getString(HISTORY_KEY, "[]") ?: "[]"
-        val history = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
+        var history = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
         history.put(encode(task))
-        while (history.length() > MAX_HISTORY) {
+        if (history.length() > MAX_HISTORY) {
             val trimmed = JSONArray()
-            for (i in 1 until history.length()) trimmed.put(history.getJSONObject(i))
-            history.clearAndCopy(trimmed)
+            for (i in (history.length() - MAX_HISTORY) until history.length()) {
+                trimmed.put(history.getJSONObject(i))
+            }
+            history = trimmed
         }
         check(prefs.edit().putString(ACTIVE_KEY, encode(task).toString())
             .putString(HISTORY_KEY, history.toString()).commit()) {
@@ -176,9 +178,4 @@ object JarvisAgentTaskManager {
         )
     }
 
-    private fun JSONArray.clearAndCopy(source: JSONArray) {
-        // JSONArray has no clear() on all Android API levels; rebuild by replacement
-        // is handled by the caller's local variable in save().
-        for (i in 0 until source.length()) put(source.get(i))
-    }
 }
