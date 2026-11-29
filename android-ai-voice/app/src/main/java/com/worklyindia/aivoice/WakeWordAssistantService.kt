@@ -193,7 +193,6 @@ class WakeWordAssistantService : Service() {
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_BEGIN", "samples=" + count)
-                if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_BEGIN", "samples=" + count)
                 if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_BEGIN")
                 val detected = session.processAudioFrame(samples)
                 if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_OK")
