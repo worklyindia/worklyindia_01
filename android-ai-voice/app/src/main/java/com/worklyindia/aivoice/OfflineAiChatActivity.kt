@@ -472,8 +472,8 @@ class OfflineAiChatActivity : Activity() {
                 val extracted = contentResolver.openInputStream(uri)?.use { input ->
                     if (mime == "application/pdf" || name.endsWith(".pdf", true)) {
                         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
-                        val document = org.apache.pdfbox.pdmodel.PDDocument.load(input)
-                        try { org.apache.pdfbox.text.PDFTextStripper().getText(document) } finally { document.close() }
+                        val document = com.tom_roush.pdfbox.pdmodel.PDDocument.load(input)
+                        try { com.tom_roush.pdfbox.text.PDFTextStripper().getText(document) } finally { document.close() }
                     } else {
                         input.bufferedReader(Charsets.UTF_8).use { it.readText() }
                     }
@@ -955,7 +955,7 @@ class OfflineAiChatActivity : Activity() {
                 setColor(if (fromUser) 0xFF1769C2.toInt() else surface)
                 cornerRadius = dp(20).toFloat()
             }
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val params = LinearLayout.LayoutParams(-2, -2).apply {
             if (fromUser) marginStart = dp(36) else marginEnd = dp(8)
