@@ -396,7 +396,12 @@ class JarvisCallActivity : ComponentActivity() {
                 mp.release()
                 if (player === mp) player = null
                 hologram.stopSpeech()
-                if (!ended.get()) status.text = "Audio playback failed ($what/$extra)."
+                stopBargeInMonitoring()
+                JarvisInterruptionSignal.consume()
+                if (!ended.get()) {
+                    status.text = "Audio playback failed ($what/$extra). Listening again…"
+                    status.postDelayed({ startListening() }, 500L)
+                }
                 true
             }
             prepareAsync()
