@@ -59,6 +59,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Manage imported documents") { manageImportedDocuments() }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
         addButton("JARVIS Call Manager · Open dialer") { openCallManager() }
+        addButton("Choose contact to call") { chooseContactToCall() }
         addButton("JARVIS Agent Team Manager") { startActivity(Intent(this, JarvisAgentTeamActivity::class.java)) }
         addButton("AI Agent - Plan & Approval History") { startActivity(Intent(this, ChatWorkAgentActivity::class.java)) }
         addButton("Schedule phone reminder") { scheduleReminder() }
@@ -110,6 +111,13 @@ class AssistantToolsActivity : Activity() {
         }.start()
     }
 
+
+
+    private fun chooseContactToCall() {
+        val intent = Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        runCatching { startActivityForResult(intent, 7202) }
+            .onFailure { Toast.makeText(this, "No compatible contacts app is available.", Toast.LENGTH_LONG).show() }
+    }
 
     private fun openCallManager() {
         val number = EditText(this).apply {
@@ -381,6 +389,29 @@ class AssistantToolsActivity : Activity() {
     @Deprecated("Legacy result callback for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7202) {
+            if (resultCode != RESULT_OK || data?.data == null) return
+            val uri = data.data!!
+            val nameColumn = android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+            val numberColumn = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+            runCatching {
+                contentResolver.query(uri, arrayOf(nameColumn, numberColumn), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val name = cursor.getString(cursor.getColumnIndexOrThrow(nameColumn))
+                        val number = cursor.getString(cursor.getColumnIndexOrThrow(numberColumn))
+                        AlertDialog.Builder(this)
+                            .setTitle("Call $name?")
+                            .setMessage("$number\\nJARVIS will open the dialer. You must review and tap Call.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Open Dialer") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_DIAL,
+                                    android.net.Uri.parse("tel:" + android.net.Uri.encode(number))))
+                            }.show()
+                    }
+                }
+            }.onFailure { Toast.makeText(this, "Could not read the selected contact.", Toast.LENGTH_LONG).show() }
+            return
+        }
         if (requestCode != 7201 || resultCode != RESULT_OK || data == null) return
         val selectedUris = buildList {
             val clip = data.clipData
