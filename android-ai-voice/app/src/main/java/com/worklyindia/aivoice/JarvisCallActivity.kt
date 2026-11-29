@@ -75,7 +75,7 @@ class JarvisCallActivity : ComponentActivity() {
         android.app.AlertDialog.Builder(this)
             .setTitle("Resume previous JARVIS task?")
             .setMessage(
-                "Task: \${task.request.take(260)}\\n\\nProgress: \${task.completedSteps}/\${task.totalSteps} steps. " +
+                "Task: ${task.request.take(260)}\n\nProgress: ${task.completedSteps}/${task.totalSteps} steps. " +
                     "The interrupted step will be checked again against the current phone screen."
             )
             .setPositiveButton("Review & resume") { _, _ ->
@@ -83,7 +83,7 @@ class JarvisCallActivity : ComponentActivity() {
                 executor.execute {
                     val result = runCatching {
                         MobileActionEngine.execute(this, "continue task", cfg)
-                    }.getOrElse { "Task recovery paused: \${it.message ?: "unknown error"}" }
+                    }.getOrElse { "Task recovery paused: ${it.message ?: "unknown error"}" }
                     runOnUiThread {
                         if (!ended.get()) {
                             reply.text = "JARVIS: $result"
@@ -115,10 +115,10 @@ class JarvisCallActivity : ComponentActivity() {
     private fun showNativeActionConfirmation(reason: String) {
         runOnUiThread {
             if (ended.get() || isFinishing) return@runOnUiThread
-            androidx.appcompat.app.AlertDialog.Builder(this)
+            android.app.AlertDialog.Builder(this)
                 .setTitle("JARVIS needs your confirmation")
                 .setMessage(
-                    "$reason\\n\\nFor your safety, JARVIS will not automatically send, pay, delete, publish, install, or change security settings. " +
+                    "$reason\n\nFor your safety, JARVIS will not automatically send, pay, delete, publish, install, or change security settings. " +
                         "Complete the sensitive step yourself, then return to ChatWork and say 'continue task'."
                 )
                 .setPositiveButton("I'll do it manually") { _, _ ->
