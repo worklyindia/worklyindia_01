@@ -102,11 +102,11 @@ class WakeWordAssistantService : Service() {
             val ttsLanguage = ttsLanguages.first()
             val ttsModel = jarvisConfig.ttsModel
             val speechManager = SpeechPackDownloadManager(this)
-            sttLanguages.forEach { code ->
+            if (jarvisConfig.sttEngine == "offline") sttLanguages.forEach { code ->
                 val pack = SpeechModelCatalog.indicConformer(code)
                 check(OfflineSpeechEngineFactory.isReady(this, pack)) { "Download AI4Bharat IndicConformer ${code.uppercase(Locale.ROOT)} first." }
             }
-            ttsLanguages.forEach { code ->
+            if (jarvisConfig.ttsEngine == "offline") ttsLanguages.forEach { code ->
                 val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
@@ -187,26 +187,38 @@ class WakeWordAssistantService : Service() {
                     if (detected.isNotBlank()) {
                         session.spotter.reset(session.stream)
                         updateNotification("JARVIS detected · Speak now")
-                        val commandSamples = captureCommand(activeAudio, buffer)
-                        if (commandSamples.isNotEmpty()) {
-                            updateNotification("Converting your speech offline…")
-                            val (userText, recognizedLanguage) = transcribeSelectedLanguages(commandSamples, sttLanguages)
-                            if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
-                            if (userText.isNotBlank()) {
-                                history.append("User: ").append(userText).append("\n")
-                                if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                                updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
-                                val answer = JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
-                                history.append("Assistant: ").append(answer).append("\n")
-                                if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                                updateNotification("Speaking with selected ${ttsModel.uppercase(Locale.ROOT)} voice…")
-                                speakWithSelectedLanguage(answer, ttsLanguages, ttsModel)
-                                discardPlaybackAudio(activeAudio, buffer)
-                            } else {
-                                updateNotification("No speech recognized · Listening for JARVIS")
-                            }
+                        val recognized = if (jarvisConfig.sttEngine == "mobile") {
+                            updateNotification("Mobile Google Mic · Speak now")
+                            runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
+                            runCatching { activeAudio.release() }
+                            recorder = null
+                            audio = null
+                            val text = MobileSpeechBridge.recognize(this, sttLanguage)
+                            activeAudio = createWakeWordRecorder()
+                            audio = activeAudio
+                            text to sttLanguage
                         } else {
-                            updateNotification("No command heard · Listening for JARVIS")
+                            val commandSamples = captureCommand(activeAudio, buffer)
+                            if (commandSamples.isEmpty()) "" to sttLanguage else {
+                                updateNotification("Converting your speech offline…")
+                                transcribeSelectedLanguages(commandSamples, sttLanguages)
+                            }
+                        }
+                        val userText = recognized.first
+                        val recognizedLanguage = recognized.second
+                        if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
+                        if (userText.isNotBlank()) {
+                            history.append("User: ").append(userText).append("\n")
+                            if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
+                            updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
+                            val answer = JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
+                            history.append("Assistant: ").append(answer).append("\n")
+                            if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
+                            updateNotification("Speaking with ${jarvisConfig.ttsEngine} voice…")
+                            speakWithSelectedLanguage(answer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine)
+                            discardPlaybackAudio(activeAudio, buffer)
+                        } else {
+                            updateNotification("No speech recognized · Listening for JARVIS")
                         }
                         session.spotter.reset(session.stream)
                         updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
@@ -302,13 +314,14 @@ class WakeWordAssistantService : Service() {
     }
 
     /** Select a downloaded voice matching the script of the AI response. */
-    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String) {
+    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String) {
         val preferred = when {
             text.any { it.code in 0x0A80..0x0AFF } -> "gu"
             text.any { it.code in 0x0900..0x097F } -> "hi"
             else -> "en"
         }
         val language = preferred.takeIf { it in languages } ?: languages.first()
+        if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
         when(model) {
             "indic" -> {
                 val pack=SpeechModelCatalog.indicTinyTts(language)
