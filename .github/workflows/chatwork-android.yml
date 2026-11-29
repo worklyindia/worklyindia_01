@@ -16,11 +16,11 @@ on:
       - ".github/workflows/chatwork-android.yml"
   workflow_dispatch:
 
-# Do not cancel a valid Android build when another commit is pushed.
-# Each commit gets its own group so release APK/AAB artifacts can finish.
+# Keep only the newest build for each branch/PR. Rapid commits must not
+# leave several expensive Android native builds competing for the same runners.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
