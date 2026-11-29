@@ -254,6 +254,8 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                 }
             } catch (error: Throwable) {
+                stopBargeInMonitoring()
+                JarvisInterruptionSignal.consume()
                 turnRunning.set(false)
                 runOnUiThread {
                     if (!ended.get()) {
@@ -398,6 +400,26 @@ class JarvisCallActivity : ComponentActivity() {
             }
             prepareAsync()
         }
+    }
+
+    private fun startBargeInMonitoring() {
+        stopBargeInMonitoring()
+        if (ended.get() || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        bargeInMonitor = JarvisBargeInMonitor {
+            JarvisInterruptionSignal.request()
+            MobileSpeechBridge.stopAll()
+            runOnUiThread {
+                if (!ended.get()) {
+                    status.text = "I heard you. Pausing JARVIS…"
+                    runCatching { player?.takeIf { it.isPlaying }?.stop() }
+                }
+            }
+        }.also { it.start() }
+    }
+
+    private fun stopBargeInMonitoring() {
+        bargeInMonitor?.stop()
+        bargeInMonitor = null
     }
 
     private fun voicePlaybackParams(emotion: JarvisEmotionEngine.Emotion): PlaybackParams {
