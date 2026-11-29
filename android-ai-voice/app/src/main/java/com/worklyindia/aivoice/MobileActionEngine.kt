@@ -328,7 +328,7 @@ ${afterScreen.take(4500)}
         ) {
             val messageMatch = Regex("(?i)\\bko\\s+(.+?)\\s+(?:message|msg|text)\\s*(?:karo|bhejo|kar\\s*do|send)?\\b")
                 .find(request)
-            val message = messageMatch?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\\'', ' ')
+            val message = messageMatch?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'', ' ')
                 ?: Regex("(?i)\\b(?:message|msg|text)\\s+(?:karo|bhejo|send)\\s+(.+)$")
                     .find(request)?.groupValues?.getOrNull(1)?.trim()
             if (message.isNullOrBlank()) return "WhatsApp message ka text samajh nahi aaya. Message ko quotes mein boliye."
