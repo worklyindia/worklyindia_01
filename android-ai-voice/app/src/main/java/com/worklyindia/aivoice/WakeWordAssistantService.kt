@@ -210,9 +210,10 @@ class WakeWordAssistantService : Service() {
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
-                            val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
+                            val teamResult = if (memoryResult == null) JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) else null
+                            val actionResult = if (memoryResult == null && teamResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            val answerText = memoryResult ?: actionResult ?: run {
+                            val answerText = memoryResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val conversation = if (memoryContext.isBlank()) history.toString()
