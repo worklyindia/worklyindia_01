@@ -136,8 +136,6 @@ class WakeWordAssistantService : Service() {
             val buffer = ShortArray(1600)
             val session = activeWakeSession
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
-            var firstNativeInput = true
-            var firstNativeDecode = true
             while (running.get()) {
                 val count = activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 if (count < 0) {
@@ -169,23 +167,11 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 if (count == 0) continue
-                val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                if (firstNativeInput) JarvisCrashBreadcrumbs.recordStage(this, "native_accept_waveform_first_call")
-                session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
-                if (firstNativeInput) {
-                    firstNativeInput = false
-                    JarvisCrashBreadcrumbs.recordStage(this, "native_accept_waveform_returned")
-                }
-                while (session.spotter.isReady(session.stream)) {
-                    if (firstNativeDecode) JarvisCrashBreadcrumbs.recordStage(this, "native_keyword_decode_first_call")
-                    session.spotter.decode(session.stream)
-                    if (firstNativeDecode) {
-                        firstNativeDecode = false
-                        JarvisCrashBreadcrumbs.recordStage(this, "native_keyword_decode_returned")
-                    }
-                    val detected = session.spotter.getResult(session.stream).keyword
-                    if (detected.isNotBlank()) {
-                        session.spotter.reset(session.stream)
+                // Vosk consumes the PCM16 microphone buffer directly. No Sherpa/ONNX
+                // KeywordSpotter or native ONNX decode is called in this wake-word path.
+                val detected = session.accept(buffer, count).orEmpty()
+                if (detected.isNotBlank()) {
+                        session.reset()
                         updateNotification("JARVIS detected · Speak now")
                         val recognized = if (jarvisConfig.sttEngine == "mobile") {
                             updateNotification("Mobile Google Mic · Speak now")
@@ -222,7 +208,7 @@ class WakeWordAssistantService : Service() {
                         } else {
                             updateNotification("No speech recognized · Listening for JARVIS")
                         }
-                        session.spotter.reset(session.stream)
+                        session.reset()
                         updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
                     }
                 }
