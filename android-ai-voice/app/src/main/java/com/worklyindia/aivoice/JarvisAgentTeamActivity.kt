@@ -28,7 +28,7 @@ class JarvisAgentTeamActivity : Activity() {
             textSize = 14f; setPadding(0, 10, 0, 14)
         })
         root.addView(TextView(this).apply {
-            text = "Available teams:\\n" + JarvisAgentTeamManager.teams.joinToString("\\n") { "• " + it.title + " — " + it.manager }
+            text = "Available teams:\n" + JarvisAgentTeamManager.teams.joinToString("\n") { "• " + it.title + " — " + it.manager }
             textSize = 13f; setPadding(0, 0, 0, 12)
         })
         root.addView(Button(this).apply { text = "Create new Agent task"; isAllCaps = false; setOnClickListener { createTask() } })
