@@ -39,6 +39,9 @@ object MobileActionEngine {
         spokenRequest: String,
         config: JarvisSettingsStore.Config
     ): String? {
+        if (MobileControlServiceRegistry.service == null) {
+            return "JARVIS Mobile Control is not connected. Open Assistant Tools → JARVIS Mobile Control and enable its Accessibility permission first."
+        }
         val existing = JarvisAgentTaskManager.current(context)
         val resumeRequested = spokenRequest.contains("resume", true) ||
             spokenRequest.contains("continue task", true) ||
