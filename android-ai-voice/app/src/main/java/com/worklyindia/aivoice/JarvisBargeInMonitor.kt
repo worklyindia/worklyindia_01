@@ -43,6 +43,7 @@ internal class JarvisBargeInMonitor(
     }
 
     private fun monitorLoop() {
+        var voiceDetected = false
         var echoCanceler: AcousticEchoCanceler? = null
         var recorder: AudioRecord? = null
         try {
@@ -84,8 +85,8 @@ internal class JarvisBargeInMonitor(
                 loudFrames = if (rms >= 1250.0) loudFrames + 1 else 0
                 if (loudFrames >= 5 && !fired) {
                     fired = true
+                    voiceDetected = true
                     running.set(false)
-                    runCatching { onVoiceDetected() }
                     break
                 }
             }
@@ -100,5 +101,7 @@ internal class JarvisBargeInMonitor(
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
         }
+        // Release the capture device before the activity starts speech recognition again.
+        if (voiceDetected) runCatching { onVoiceDetected() }
     }
 }
