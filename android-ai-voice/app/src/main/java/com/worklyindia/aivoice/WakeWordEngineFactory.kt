@@ -25,10 +25,13 @@ object WakeWordEngineFactory {
             4_000_908L,
             "7d5a25fbc14b423074fe0c58e1be388ccf3f1a815c649980232a0c47f81875e4"
         ),
+        // Keep all three transducer components in the same INT8 quantization
+        // family. Mixing the FP32 decoder with INT8 encoder/joiner can fail in
+        // native KeywordSpotter.decode() on some Android devices.
         RequiredFile(
-            "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-            1_063_189L,
-            "f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3"
+            "decoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
+            0L,
+            ""
         ),
         RequiredFile(
             "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
@@ -147,7 +150,9 @@ object WakeWordEngineFactory {
     }
 
     private fun verify(file: File, required: RequiredFile): Boolean {
-        if (!file.isFile || file.length() != required.bytes) return false
+        if (!file.isFile || file.length() <= 0L) return false
+        if (required.bytes > 0L && file.length() != required.bytes) return false
+        if (required.sha256.isBlank()) return true
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().buffered().use { input ->
             val buffer = ByteArray(64 * 1024)
