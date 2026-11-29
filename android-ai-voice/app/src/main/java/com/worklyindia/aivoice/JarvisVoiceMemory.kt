@@ -55,7 +55,7 @@ object JarvisVoiceMemory {
             val existing = items.indexOfFirst { it.equals(value, ignoreCase = true) }
             if (existing >= 0) items[existing] = value else items.add(value)
             while (items.size > MAX_ITEMS) items.removeAt(0)
-            prefs.edit().putString(ITEMS, items.joinToString("\\n")).putString(LAST_SAVED, value).apply()
+            prefs.edit().putString(ITEMS, items.joinToString("\n")).putString(LAST_SAVED, value).apply()
             return "Saved to my memory: $value"
         }
 
@@ -73,7 +73,7 @@ object JarvisVoiceMemory {
                 val index = items.indexOfFirst { it.equals(target, true) || it.contains(target, true) }
                 if (index >= 0) items.removeAt(index)
             }
-            prefs.edit().putString(ITEMS, items.joinToString("\\n")).remove(LAST_SAVED).apply()
+            prefs.edit().putString(ITEMS, items.joinToString("\n")).remove(LAST_SAVED).apply()
             return if (items.size == oldCount) "I couldn't find that exact memory. You can say, show my memories."
                 else "I removed that memory from this phone."
         }
@@ -87,12 +87,12 @@ object JarvisVoiceMemory {
         val result = StringBuilder()
         for (item in items.asReversed()) {
             if (result.length + item.length + 2 > MAX_CONTEXT_CHARS) break
-            if (result.isNotEmpty()) result.insert(0, "\\n")
+            if (result.isNotEmpty()) result.insert(0, "\n")
             result.insert(0, "- $item")
         }
         return result.toString()
     }
 
     private fun readItems(prefs: android.content.SharedPreferences): List<String> =
-        prefs.getString(ITEMS, "").orEmpty().split('\\n').map { it.trim() }.filter { it.isNotBlank() }
+        prefs.getString(ITEMS, "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
 }
