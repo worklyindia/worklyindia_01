@@ -201,10 +201,11 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging:24.1.2")
     // Keep the ORT Java API for Indic Tiny and Moss; Sherpa supplies the matching native ORT runtime.
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
+    // Use the checksum-verified official Sherpa Android AAR downloaded by preBuild.
+    // The JitPack coordinate is intentionally removed; it is not published at the requested path.
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    // Piper phonemizer remains a separate Java/native dependency.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.3") {
-        exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
-    }
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
