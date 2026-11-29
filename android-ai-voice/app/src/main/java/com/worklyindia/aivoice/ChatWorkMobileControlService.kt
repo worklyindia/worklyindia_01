@@ -43,21 +43,8 @@ class ChatWorkMobileControlService : AccessibilityService() {
         return try { setTextInNode(root, value) } finally { root.recycle() }
     }
 
-    fun tapScreen(xRatio: Float, yRatio: Float): Boolean {
-        val bounds = android.graphics.Rect()
-        val root = rootInActiveWindow ?: return false
-        return try {
-            root.getBoundsInScreen(bounds)
-            if (bounds.width() <= 0 || bounds.height() <= 0) return false
-            val x = bounds.left + (bounds.width() * xRatio.coerceIn(0f, 1f)).toInt()
-            val y = bounds.top + (bounds.height() * yRatio.coerceIn(0f, 1f)).toInt()
-            val path = android.graphics.Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-            val gesture = android.accessibilityservice.GestureDescription.Builder()
-                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 80))
-                .build()
-            dispatchGesture(gesture, null, null)
-        } finally { root.recycle() }
-    }
+    fun tapScreen(xRatio: Float, yRatio: Float): Boolean =
+        dispatchScreenGesture(xRatio, yRatio, xRatio, yRatio, 80L)
 
 
     /** Returns a bounded, local-only summary of the currently visible UI. */
@@ -128,6 +115,16 @@ class ChatWorkMobileControlService : AccessibilityService() {
             val startY = px(fromYRatio, bounds.top, bounds.height())
             val endX = px(toXRatio, bounds.left, bounds.width())
             val endY = px(toYRatio, bounds.top, bounds.height())
+
+            // Fail closed when a touch path crosses a visibly labelled high-impact control.
+            // This protects coordinate taps/swipes/drags as well as text-based taps.
+            for (sample in 0..4) {
+                val fraction = sample / 4f
+                val sampleX = (startX + (endX - startX) * fraction).toInt()
+                val sampleY = (startY + (endY - startY) * fraction).toInt()
+                if (hasSensitiveControlAt(root, sampleX, sampleY)) return false
+            }
+
             val path = android.graphics.Path().apply {
                 moveTo(startX, startY)
                 if (startX == endX && startY == endY) lineTo(startX + 1f, startY + 1f)
@@ -140,6 +137,45 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 null
             )
         } finally { root.recycle() }
+    }
+
+    private fun hasSensitiveControlAt(
+        node: AccessibilityNodeInfo,
+        x: Int,
+        y: Int
+    ): Boolean {
+        if (!node.isVisibleToUser) return false
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (!bounds.contains(x, y)) return false
+
+        val label = listOfNotNull(
+            node.text?.toString(),
+            node.contentDescription?.toString(),
+            node.hintText?.toString(),
+            node.viewIdResourceName
+        ).joinToString(" ")
+        if (isSensitiveControlLabel(label)) return true
+
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val blocked = try { hasSensitiveControlAt(child, x, y) } finally { child.recycle() }
+            if (blocked) return true
+        }
+        return false
+    }
+
+    private fun isSensitiveControlLabel(value: String): Boolean {
+        val label = normalize(value)
+        val terms = listOf(
+            "send", "submit", "pay", "payment", "purchase", "buy", "transfer", "delete",
+            "remove", "confirm", "publish", "post", "share", "install", "uninstall",
+            "allow", "grant", "password", "security", "permission", "checkout",
+            "withdraw", "place order", "भेजें", "भेजो", "हटाएं", "मिटाएं", "खरीदें",
+            "भुगतान", "पुष्टि", "मोकલો", "મોકલો", "કાઢી નાખો", "ચુકવણી", "ખરીદો",
+            "મંજૂરી", "પુષ્ટિ"
+        )
+        return terms.any { label.contains(normalize(it)) }
     }
 
     private fun scrollNode(node: AccessibilityNodeInfo, forward: Boolean): Boolean {
@@ -157,7 +193,8 @@ class ChatWorkMobileControlService : AccessibilityService() {
 
     private fun clickMatchingNode(node: AccessibilityNodeInfo, target: String): Boolean {
         val label = normalize(listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" "))
-        if (target.isNotBlank() && (label == target || label.contains(target))) {
+        if (target.isNotBlank() && (label == target || label.contains(target)) &&
+            !isSensitiveControlLabel(label)) {
             var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
             while (candidate != null) {
                 if (candidate.isClickable && candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
