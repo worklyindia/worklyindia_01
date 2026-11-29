@@ -21,11 +21,22 @@ internal object JarvisEmotionEngine {
     }
 
     fun detect(text: String): Emotion {
-        val value = text.lowercase(Locale.ROOT)
+        val raw = text.lowercase(Locale.ROOT)
+        val value = raw
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        if (value.isBlank()) return Emotion.NEUTRAL
+        if (value.isBlank()) {
+            return when {
+                raw.contains("😂") || raw.contains("🤣") -> Emotion.LAUGHING
+                raw.contains("🥰") || raw.contains("😍") || raw.contains("❤️") -> Emotion.AFFECTIONATE
+                raw.contains("😊") || raw.contains("😄") || raw.contains("😁") -> Emotion.HAPPY
+                raw.contains("😢") || raw.contains("😭") -> Emotion.SAD
+                raw.contains("😡") || raw.contains("🤬") -> Emotion.ANGRY
+                raw.contains("😮") || raw.contains("😲") || raw.contains("😱") -> Emotion.SURPRISED
+                else -> Emotion.NEUTRAL
+            }
+        }
 
         fun hasAny(vararg terms: String) = terms.any { term -> value.contains(term) }
 
