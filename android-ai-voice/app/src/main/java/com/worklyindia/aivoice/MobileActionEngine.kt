@@ -15,87 +15,144 @@ object MobileActionEngine {
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { result ->
-            val task = JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or message draft"))
+            JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or contact picker"))
             JarvisAgentTaskManager.markStepRunning(context, 0)
-            val success = !result.startsWith("I couldn't", ignoreCase = true) &&
-                !result.startsWith("WhatsApp message ka text samajh", ignoreCase = true)
-            JarvisAgentTaskManager.markStepResult(context, 0, success, result)
-            if (success) JarvisAgentTaskManager.complete(context) else JarvisAgentTaskManager.fail(context, result)
+            if (result.contains("khul raha hai", ignoreCase = true)) {
+                JarvisAgentTaskManager.pause(context, "Waiting for the user to select and confirm a WhatsApp contact.")
+            } else {
+                val success = !result.startsWith("I couldn't", ignoreCase = true) &&
+                    !result.startsWith("WhatsApp message ka text samajh", ignoreCase = true)
+                JarvisAgentTaskManager.markStepResult(context, 0, success, result)
+                if (success) JarvisAgentTaskManager.complete(context) else JarvisAgentTaskManager.fail(context, result)
+            }
             return result
         }
-        val screenSnapshot = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
-        val prompt = """
-You are JARVIS's Android phone-action planner. Understand natural Hindi, Hinglish, Gujarati and English, including casual spoken phrasing. Decide whether the user is asking you to do something on the phone. JARVIS is designed for phone help: if the request maps to one or more supported actions below, create the action plan instead of refusing or giving generic advice.
-Return ONLY valid JSON, no markdown, in this exact shape:
-{"actions":[{"type":"open_app","target":"YouTube"},{"type":"scroll","target":"down"}]}
-Supported action types:
-- open_app: target is the installed app's visible name
-- global: target is exactly back, home, or recents
-- scroll: target is exactly up or down
-- tap_text: target is the exact visible button/link text to tap
-- type_text: value is the exact text to enter into the currently focused text field
-- open_settings: target is exactly wifi, bluetooth, display, sound, notifications, or location
-- swipe: target is four comma-separated normalized coordinates x1,y1,x2,y2 (0.0 to 1.0)
-- drag: target is four comma-separated normalized coordinates x1,y1,x2,y2 (0.0 to 1.0)
-- long_press: target is two comma-separated normalized coordinates x,y (0.0 to 1.0)
-- tap_point: target is two comma-separated normalized coordinates x,y (0.0 to 1.0)
-Use the visible screen summary below to select exact labels and coordinates. Prefer tap_text over coordinates when a readable control exists. Re-check the screen after navigation or scrolling; do not assume the previous screen remains visible. Use 1 to 5 ordered actions in the order required. Examples: "open YouTube" means open_app; "go back" means global/back; "scroll down" means scroll/down; "open Wi-Fi settings" means open_settings/wifi. Return {"actions":[]} only for ordinary conversation or when none of the supported actions can help. If only part of a request is supported, plan the supported part.
-Never plan payment, purchases, money transfers, password entry, security changes, sending messages/emails/posts, deleting data/files/accounts, publishing, installing apps, or accepting permissions. Do not tap any control that could do those things. Do not invent app names, visible screen content, or success. For tap_text, use only a short exact control label the user named or that is explicitly present in the request; never guess a hidden button. For type_text, preserve the user's exact requested text.
-Current visible screen (locally inspected; may be incomplete):
-${screenSnapshot.take(6500)}
-User request: ${spokenRequest.take(700)}
-""".trimIndent()
-        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
-            .getOrElse { return "I couldn't connect to the selected AI provider: ${it.message ?: "request failed"}" }
-        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-        val root = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        val array = root.optJSONArray("actions") ?: return null
-        if (array.length() == 0) return null
-        if (array.length() > 5) return "I stopped: the AI proposed too many phone actions. Please give a shorter command."
+        return executeAdaptive(context, spokenRequest, config)
+    }
 
-        val actions = (0 until array.length()).map { index ->
-            val item = array.optJSONObject(index) ?: return "I stopped because the action plan was invalid."
-            Action(item.optString("type").lowercase(Locale.ROOT), item.optString("target").trim(), item.optString("value"))
+    /**
+     * Re-plans one action at a time from the current accessibility tree.
+     * Every navigation/action is followed by a fresh screen read before the next plan.
+     */
+    private fun executeAdaptive(
+        context: Context,
+        spokenRequest: String,
+        config: JarvisSettingsStore.Config
+    ): String? {
+        val existing = JarvisAgentTaskManager.current(context)
+        val resumeRequested = spokenRequest.contains("resume", true) ||
+            spokenRequest.contains("continue task", true) ||
+            spokenRequest.contains("task continue", true) ||
+            spokenRequest.contains("aage chalao", true) ||
+            spokenRequest.contains("aage badhao", true)
+        val task = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
+            JarvisAgentTaskManager.prepareForResume(context)
+        } else {
+            JarvisAgentTaskManager.start(context, spokenRequest, (1..8).map { "Agent action checkpoint $it" })
         }
-        val task = JarvisAgentTaskManager.start(
-            context,
-            spokenRequest,
-            actions.map { action ->
-                when (action.type) {
-                    "open_app" -> "Open app: ${action.target}"
-                    "global" -> "Navigate: ${action.target}"
-                    "scroll" -> "Scroll: ${action.target}"
-                    "tap_text" -> "Tap visible control: ${action.target}"
-                    "type_text" -> "Enter requested text"
-                    "open_settings" -> "Open Settings: ${action.target}"
-                    else -> "Run phone action: ${action.type}"
-                }
-            }
-        )
         val results = mutableListOf<String>()
-        for ((index, action) in actions.withIndex()) {
+        val maxActions = 7
+        var index = task.steps.indexOfFirst {
+            it.state == JarvisAgentTaskManager.StepState.PENDING ||
+                it.state == JarvisAgentTaskManager.StepState.RUNNING
+        }.let { if (it < 0) 0 else it }
+
+        while (index < maxActions) {
+            if (Thread.currentThread().isInterrupted) {
+                JarvisAgentTaskManager.pause(context, "Action loop interrupted. Review the current screen before continuing.")
+                Thread.currentThread().interrupt()
+                return results.joinToString(" ").ifBlank { "JARVIS task paused safely." }
+            }
             JarvisAgentTaskManager.markStepRunning(context, index)
+            val screen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+            val progress = JarvisAgentTaskManager.current(context)?.steps
+                ?.filter { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED }
+                ?.joinToString("\n") { it.result }.orEmpty()
+            val prompt = """
+You are JARVIS, an Android phone agent. Understand Hindi, Hinglish, Gujarati and English.
+Decide ONLY the next single action from the current screen. Re-plan after every action.
+Return JSON only:
+{"done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""}}
+If complete: {"done":true,"needs_user":false,"message":"...","action":null}.
+If confirmation, manual choice, sign-in, CAPTCHA, permission, or sensitive step is needed:
+{"done":false,"needs_user":true,"message":"...","action":null}.
+Supported actions:
+open_app, global (back/home/recents), scroll (up/down), tap_text, type_text,
+open_settings (wifi/bluetooth/display/sound/notifications/location),
+swipe (target x1,y1,x2,y2), drag (target x1,y1,x2,y2),
+long_press (target x,y), tap_point (target x,y).
+Gesture coordinates are normalized 0.0..1.0 relative to the active screen.
+Use exact visible labels from the screen tree; prefer tap_text over coordinates.
+Never invent a button or claim an action succeeded. Do not repeat completed actions.
+Never automatically send messages, submit forms, pay, purchase, transfer money,
+delete data, publish, install/uninstall apps, enter passwords, or change security/permissions.
+For WhatsApp messaging, the user chooses and confirms the contact/draft; user presses Send manually.
+Original goal: ${task.request.take(700)}
+New instruction: ${spokenRequest.take(700)}
+Completed action results:
+${progress.take(2500)}
+Current visible screen (local accessibility text; may be incomplete):
+${screen.take(6500)}
+""".trimIndent()
+            val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
+                .getOrElse {
+                    JarvisAgentTaskManager.pause(context, "AI planner unavailable: ${it.message ?: "request failed"}")
+                    return "JARVIS task paused because the AI planner is unavailable."
+                }
+            val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
+            val root = runCatching { JSONObject(jsonText) }.getOrNull()
+            if (root == null) {
+                JarvisAgentTaskManager.markStepResult(context, index, false, "Invalid planner response.")
+                JarvisAgentTaskManager.fail(context, "Planner returned invalid JSON.")
+                return "JARVIS stopped because the action plan was invalid."
+            }
+            if (root.optBoolean("needs_user", false)) {
+                val reason = root.optString("message").ifBlank { "A user decision is required." }
+                JarvisAgentTaskManager.pause(context, reason)
+                return "JARVIS paused: $reason"
+            }
+            if (root.optBoolean("done", false)) {
+                val message = root.optString("message").ifBlank { "Requested task appears complete." }
+                JarvisAgentTaskManager.markStepSkipped(context, index, "Planner reports task complete: $message")
+                for (remaining in (index + 1) until task.steps.size) {
+                    JarvisAgentTaskManager.markStepSkipped(context, remaining, "Not needed; planner reports completion.")
+                }
+                JarvisAgentTaskManager.complete(context)
+                return (results + message).joinToString(" ")
+            }
+            val item = root.optJSONObject("action")
+            if (item == null) {
+                JarvisAgentTaskManager.markStepResult(context, index, false, "No action returned.")
+                JarvisAgentTaskManager.fail(context, "Planner did not provide an action or completion state.")
+                return "JARVIS stopped because no valid next action was provided."
+            }
+            val action = Action(
+                item.optString("type").lowercase(Locale.ROOT),
+                item.optString("target").trim(),
+                item.optString("value")
+            )
             val result = perform(context, action)
             results.add(result)
             val succeeded = result.startsWith("Done:")
-            JarvisAgentTaskManager.markStepResult(context, index, succeeded, result)
+            JarvisAgentTaskManager.markStepResult(
+                context, index, succeeded,
+                if (succeeded) "$result Screen will be re-read before the next action." else result
+            )
             if (!succeeded) {
                 JarvisAgentTaskManager.fail(context, result)
-                break
+                return result
             }
-            if (index < actions.lastIndex) {
-                try { Thread.sleep(350L) } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    JarvisAgentTaskManager.pause(context, "Execution thread interrupted; resume after reviewing the current screen.")
-                    return results.joinToString(" ")
-                }
+            try {
+                Thread.sleep(650L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                JarvisAgentTaskManager.pause(context, "Interrupted after an action. Screen must be re-read before resume.")
+                return results.joinToString(" ")
             }
+            index++
         }
-        val latest = JarvisAgentTaskManager.current(context)
-        if (latest?.state == JarvisAgentTaskManager.State.RUNNING &&
-            latest.steps.all { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED }
-        ) JarvisAgentTaskManager.complete(context)
-        return results.joinToString(" ")
+        JarvisAgentTaskManager.pause(context, "Safe action limit reached. Say 'continue task' to re-check the screen and proceed.")
+        return (results + "JARVIS paused safely at the action limit. Say continue task after reviewing the phone screen.").joinToString(" ")
     }
 
     /**
