@@ -99,7 +99,7 @@ object WakeWordEngineFactory {
             .trim()
         val compact = normalized.replace(" ", "")
         return compact.contains("heychatwork") ||
-            Regex("""\\bhey\\s+chat\\s+work\\b""").containsMatchIn(normalized) ||
+            Regex("""\bhey\s+chat\s+work\b""").containsMatchIn(normalized) ||
             Regex("""\bhey\s+chatwork\b""").containsMatchIn(normalized)
     }
 
