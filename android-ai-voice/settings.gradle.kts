@@ -11,8 +11,17 @@ dependencyResolutionManagement {
     repositories {
         google()
         maven(url = "https://maven-central.storage-download.googleapis.com/maven2/")
+        // Sherpa-ONNX is published on JitPack. Route its group exclusively
+        // there so Maven Central rate limits cannot block this dependency.
+        exclusiveContent {
+            forRepository {
+                maven(url = "https://jitpack.io")
+            }
+            filter {
+                includeGroup("com.github.k2-fsa")
+            }
+        }
         mavenCentral()
-        maven(url = "https://jitpack.io")
     }
 }
 rootProject.name = "ChatWork"
