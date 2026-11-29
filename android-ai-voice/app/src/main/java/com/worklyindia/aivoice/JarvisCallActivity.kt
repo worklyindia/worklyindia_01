@@ -441,9 +441,9 @@ class JarvisCallActivity : ComponentActivity() {
             status.text = "Selected contact has no usable phone number."
             return
         }
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this)
             .setTitle("WhatsApp message confirmation")
-            .setMessage("Open WhatsApp chat with $contactName and prepare this message?\\n\\n$message\\n\\nJARVIS will not press Send.")
+            .setMessage("Open WhatsApp chat with $contactName and prepare this message?\n\n$message\n\nJARVIS will not press Send.")
             .setNegativeButton("Cancel") { _, _ ->
                 getSharedPreferences("jarvis_pending_whatsapp", MODE_PRIVATE).edit().remove("message").apply()
                 status.text = "WhatsApp message cancelled."
