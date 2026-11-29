@@ -67,6 +67,15 @@ object JarvisAgentTaskManager {
             .getString(ACTIVE_KEY, null)?.let(::decode)
 
     @Synchronized
+    fun appendSteps(context: Context, stepTitles: List<String>): Task =
+        updateTask(context) { task ->
+            require(task.state == State.RUNNING) { "Only a running task can accept checkpoints." }
+            require(stepTitles.isNotEmpty()) { "At least one checkpoint is required." }
+            require(task.steps.size + stepTitles.size <= 30) { "Task checkpoint limit reached." }
+            task.copy(steps = task.steps + stepTitles.map { Step(it.take(180)) })
+        }
+
+    @Synchronized
     fun markStepRunning(context: Context, index: Int): Task =
         updateStep(context, index) { it.copy(state = StepState.RUNNING, result = "") }
 
