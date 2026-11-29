@@ -23,7 +23,7 @@ class MobileControlActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         root.addView(TextView(this).apply {
-            text = "Mobile Control"
+            text = "JARVIS Mobile Control"
             textSize = 24f
         })
         root.addView(TextView(this).apply {
@@ -99,7 +99,7 @@ class MobileControlActivity : Activity() {
     private fun performGlobal(action: Int) {
         val service = MobileControlServiceRegistry.service
         if (service == null || !service.performGlobalAction(action)) {
-            Toast.makeText(this, "Enable ChatWork Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
         }
         refreshStatus()
     }
