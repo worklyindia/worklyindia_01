@@ -18,7 +18,7 @@ object JarvisAgentTeamManager {
 
     val teams = listOf(
         Team("mobile", "Mobile Control Team", "Mobile Manager", "Android apps, navigation, visible controls and supported phone settings"),
-        Team("research", "Research Team", "Research Manager", "Research and compare information; live web access is not assumed"),
+        Team("research", "Research Team", "Research Manager", "Live Google Search research and source-grounded comparisons; requires Gemini API configuration"),
         Team("writing", "Communication Team", "Communication Manager", "Writing, translation, summaries and natural conversation"),
         Team("memory", "Memory Team", "Memory Manager", "User-approved memory and conversation context"),
         Team("schedule", "Planning Team", "Planning Manager", "Reminders, calendar planning and task organization"),
@@ -56,14 +56,20 @@ object JarvisAgentTeamManager {
         // Route clear task requests to the Operations Manager even when the user
         // does not say "Agent". Ordinary questions and conversation stay in chat.
         val naturalTaskRequest = listOf(
-            "search ", "find ", "look up ", "research ", "compare ", "latest ",
-            "khojo ", "dhundo ", "pata karo ", "तलाश ", "खोज ",
-            "remind me ", "set a reminder", "yaad dilana ", "याद दिलाना ",
-            "write ", "draft ", "translate ", "summarize ", "likh do ", "अनुवाद ",
+            "search ", "search karo ", "web search ", "google pe ", "internet pe ",
+            "find ", "look up ", "research ", "compare ", "latest ", "news ",
+            "weather", "mausam", "aaj ka rate", "price check", "khojo ", "dhundo ",
+            "pata karo ", "तलाश ", "खोज ", "मौसम", "खबर", "तुलना ",
+            "remind me ", "set a reminder", "yaad dilana ", "yaad dila ",
+            "याद दिलाना ", "रिमाइंडर ", "write ", "draft ", "translate ",
+            "summarize ", "likh do ", "अनुवाद ", "email likh ", "message likh ",
             "open ", "launch ", "start ", "tap ", "scroll ", "wifi settings",
             "bluetooth settings", "phone settings", "app kholo", "khol do ",
-            "fix ", "debug ", "review code", "build apk", "github "
-        ).any { lower.startsWith(it) }
+            "show teams", "list teams", "team list", "teams batao", "show tasks",
+            "list tasks", "task status", "team status", "status report", "pending tasks",
+            "kaam ka status", "fix ", "debug ", "review code", "build apk", "github "
+        ).any { lower.startsWith(it) } ||
+            Regex("^.+\\\\s+(kholo|khol do|chalao|open karo|launch karo|start karo)$").containsMatchIn(lower)
         if (!explicitAgentRequest && !naturalTaskRequest) return null
         val goal = if (explicitAgentRequest) request.replace(
             Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
