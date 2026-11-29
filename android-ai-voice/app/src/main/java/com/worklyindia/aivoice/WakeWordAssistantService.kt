@@ -135,6 +135,8 @@ class WakeWordAssistantService : Service() {
             history.append("System: You are JARVIS, ChatWork’s calm, concise voice assistant. Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user’s language, keep spoken answers clear and brief, and ask before any consequential action. You cannot control phone settings, read private device data, or perform actions outside this conversation.\n")
             val buffer = ShortArray(1600)
             val session = activeWakeSession
+            // Hands-free follow-up window after the first wake-word activation.
+            var conversationUntil = 0L
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
             while (running.get()) {
                 val count = activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
@@ -167,9 +169,17 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 if (count == 0) continue
-                // Vosk consumes the PCM16 microphone buffer directly. No Sherpa/ONNX
-                // KeywordSpotter or native ONNX decode is called in this wake-word path.
-                val detected = session.accept(buffer, count).orEmpty()
+                // For 60 seconds after a reply, ordinary speech starts the next turn
+                // without requiring the user to repeat the wake phrase.
+                var energy = 0.0
+                for (i in 0 until count) {
+                    val sample = buffer[i] / 32768.0
+                    energy += sample * sample
+                }
+                val rms = sqrt(energy / count)
+                val inConversation = SystemClock.elapsedRealtime() < conversationUntil
+                val detected = if (inConversation && rms >= VOICE_RMS_THRESHOLD) "FOLLOW_UP"
+                    else session.accept(buffer, count).orEmpty()
                 if (detected.isNotBlank()) {
                         session.reset()
                         updateNotification("JARVIS detected · Speak now")
@@ -213,6 +223,8 @@ class WakeWordAssistantService : Service() {
                             updateNotification(if (actionResult != null) "JARVIS mobile action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
                             speakWithSelectedLanguage(answer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine)
                             discardPlaybackAudio(activeAudio, buffer)
+                            // Return to wake-word mode after 60 seconds of silence.
+                            conversationUntil = SystemClock.elapsedRealtime() + FOLLOW_UP_WINDOW_MS
                         } else {
                             updateNotification("No speech recognized · Listening for JARVIS")
                         }
@@ -545,6 +557,7 @@ class WakeWordAssistantService : Service() {
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
         private const val COMMAND_MAX_MS = 12_000L
+        private const val FOLLOW_UP_WINDOW_MS = 60_000L
         private const val WAIT_FOR_COMMAND_MS = 5_000L
         private const val SILENCE_AFTER_SPEECH_MS = 1_200L
         private const val VOICE_RMS_THRESHOLD = 0.012
