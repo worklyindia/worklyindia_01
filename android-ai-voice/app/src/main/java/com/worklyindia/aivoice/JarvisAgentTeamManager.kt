@@ -204,6 +204,12 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
             report = it.report + "\nUser confirmed the result after checking it.", updatedAt = System.currentTimeMillis())
     }
 
+    fun confirmActionResult(context: Context, id: String): Task? = update(context, id) {
+        if (it.status != "AWAITING_VERIFICATION") it
+        else it.copy(status = "COMPLETED", progress = 100,
+            report = it.report + "\nUser confirmed the action result on the phone.", updatedAt = System.currentTimeMillis())
+    }
+
     fun updateStatus(context: Context, id: String, status: String, report: String): Task? = update(context, id) {
         it.copy(status = status, report = report.take(1800), updatedAt = System.currentTimeMillis())
     }
