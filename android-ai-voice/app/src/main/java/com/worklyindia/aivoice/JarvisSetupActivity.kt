@@ -59,6 +59,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("6. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(button("Save AI & model settings"){save(true)},match())
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "Active JARVIS"){if(isActive())deactivateConfirm() else activate()};c.addView(active,match())
+  c.addView(button("Background / Battery Settings"){AlertDialog.Builder(this).setTitle("Allow JARVIS to keep listening").setMessage("On Realme / Android, open App info → Battery usage and choose Unrestricted / Allow background activity. Also allow Auto-launch if your phone provides it. Keep the JARVIS foreground notification enabled. Android and phone power controls can still stop microphone access; 24-hour uptime must be verified on your device.").setNegativeButton("Cancel",null).setPositiveButton("Open App Info"){_,_->runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}}.show()},match())
   c.addView(hint("Settings are stored on this device for the signed-in account. The API key is encrypted with Android Keystore. Selected languages are saved and restored when this page is reopened."))
   setContentView(root);refreshAvailability()
  }
