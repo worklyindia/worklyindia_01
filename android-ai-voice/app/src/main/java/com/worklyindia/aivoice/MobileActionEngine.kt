@@ -97,9 +97,8 @@ User request: ${spokenRequest.take(700)}
                     setPackage("com.whatsapp")
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
-                if (intent.resolveActivity(context.packageManager) == null) {
-                    return@runCatching "WhatsApp installed nahi hai ya share screen available nahi hai."
-                }
+                // Launch explicitly and let Android report ActivityNotFoundException;
+                // package visibility can make resolveActivity return null on newer Android.
                 context.startActivity(intent)
                 "WhatsApp draft opened with: $message. Ab Ashvin bhai ko select karke Send dabaiye. Message abhi send nahi hua hai."
             }.getOrElse { "WhatsApp open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
