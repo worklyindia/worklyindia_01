@@ -14,7 +14,10 @@ internal object JarvisEmotionEngine {
         ANGRY("CALM"),
         FRUSTRATED("SOOTHING"),
         SURPRISED("SURPRISED"),
-        AFFECTIONATE("WARM")
+        AFFECTIONATE("WARM"),
+        PLAYFUL("PLAYFUL"),
+        SHY("SHY"),
+        LAUGHING("LAUGHING")
     }
 
     fun detect(text: String): Emotion {
@@ -27,9 +30,15 @@ internal object JarvisEmotionEngine {
         fun hasAny(vararg terms: String) = terms.any { term -> value.contains(term) }
 
         return when {
-            hasAny("love you", "miss you", "thank you so much", "i adore", "pyaar", "prem", "હું તને પ્રેમ", "આભાર") ->
+            hasAny("love you", "miss you", "thank you so much", "i adore", "pyaar", "prem", "હું તને પ્રેમ", "આભાર", "😊", "🥰") ->
                 Emotion.AFFECTIONATE
-            hasAny("wow", "amazing", "unbelievable", "really", "seriously", "kya", "વાહ", "અરે") ->
+            hasAny("haha", "hahaha", "lol", "lmao", "હાહા", "હસવું", "😂", "🤣") ->
+                Emotion.LAUGHING
+            hasAny("shy", "blushing", "embarrassed", "sharma", "sharm", "શરમ", "લાજ") ->
+                Emotion.SHY
+            hasAny("just kidding", "kidding", " मजाक", "masti", "મસ્તી", "ચાલ મજાક") ->
+                Emotion.PLAYFUL
+            hasAny("wow", "amazing", "unbelievable", "seriously", "kya", "વાહ", "અરે") ->
                 Emotion.SURPRISED
             hasAny("angry", "gussa", "ગुस્સો", "ગુસ્સો", "hate", "shut up", "bakwas", "ખરાબ") ->
                 Emotion.ANGRY
@@ -37,7 +46,7 @@ internal object JarvisEmotionEngine {
                 Emotion.FRUSTRATED
             hasAny("sad", "dukhi", "udaas", "रो रहा", "अकेला", "દુઃખી", "ઉદાસ", "રડું") ->
                 Emotion.SAD
-            hasAny("happy", "khush", "great", "awesome", "mast", " ખુશ", "આનંદ", "મજા") ->
+            hasAny("happy", "khush", "great", "awesome", "mast", "ખુશ", "આનંદ", "મજા") ->
                 Emotion.HAPPY
             else -> Emotion.NEUTRAL
         }
@@ -47,7 +56,8 @@ internal object JarvisEmotionEngine {
         Emotion.ANGRY, Emotion.FRUSTRATED, Emotion.SAD -> Emotion.SAD
         Emotion.HAPPY -> Emotion.HAPPY
         Emotion.SURPRISED -> Emotion.SURPRISED
-        Emotion.AFFECTIONATE -> Emotion.AFFECTIONATE
+        Emotion.AFFECTIONATE, Emotion.SHY -> Emotion.AFFECTIONATE
+        Emotion.PLAYFUL, Emotion.LAUGHING -> Emotion.PLAYFUL
         Emotion.NEUTRAL -> Emotion.NEUTRAL
     }
 
@@ -58,6 +68,9 @@ internal object JarvisEmotionEngine {
         Emotion.FRUSTRATED -> "The user may be frustrated. Be patient, concise and reassuring. Acknowledge the difficulty and give one clear next step."
         Emotion.SURPRISED -> "The user may be surprised. Respond with engaged curiosity and clarify facts without assuming too much."
         Emotion.AFFECTIONATE -> "The user sounds affectionate. Be warm and appreciative while keeping healthy, respectful boundaries."
+        Emotion.PLAYFUL -> "The user is being playful. Be light, witty and friendly without losing clarity."
+        Emotion.SHY -> "The user may feel shy or embarrassed. Be gentle, reassuring and never tease or pressure them."
+        Emotion.LAUGHING -> "The user is laughing. Respond with light humor if appropriate, while staying relevant."
         Emotion.NEUTRAL -> "Use a natural, friendly conversational tone."
     }
 }
