@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.widget.FrameLayout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,8 @@ import io.github.sceneview.rememberModelLoader
 import kotlin.math.min
 
 /** Filament renderer with real ARKit emotion morphs and word-aligned Oculus visemes. */
-internal class Jarvis3DAvatarView(context: Context) : ComposeView(context) {
+internal class Jarvis3DAvatarView(context: Context) : FrameLayout(context) {
+    private val composeView = ComposeView(context)
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
     private val currentMode = mutableStateOf(Mode.IDLE)
     private val currentEmotion = mutableStateOf(JarvisEmotionEngine.Emotion.NEUTRAL)
@@ -35,8 +37,9 @@ internal class Jarvis3DAvatarView(context: Context) : ComposeView(context) {
     private val speechStartNanos = mutableStateOf(0L)
 
     init {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent {
+        composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        addView(composeView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        composeView.setContent {
             JarvisFemaleAvatarScene(
                 mode = currentMode.value,
                 emotion = currentEmotion.value,
