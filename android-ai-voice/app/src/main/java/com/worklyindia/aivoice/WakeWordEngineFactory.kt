@@ -155,9 +155,10 @@ object WakeWordEngineFactory {
 
     const val SAMPLE_RATE = 16_000
     const val WAKE_PHRASE = "Hey ChatWork"
-    // BPE tokens verified against the released GigaSpeech vocabulary.
-    // Accept both the single-word brand pronunciation and a separated "Chat Work".
+    // Sherpa-ONNX BPE keyword files contain only space-separated BPE pieces.
+    // Per-keyword score/threshold/@label suffixes are not part of the BPE format.
+    // Keep both supported pronunciations as separate keyword lines.
     private const val WAKE_KEYWORD_LINE =
-        "▁HE Y ▁CHA T W OR K :2.0 #0.35 @HEY_CHATWORK_COMPOUND\n" +
-            "▁HE Y ▁CHA T ▁WORK :2.0 #0.35 @HEY_CHATWORK_SPACED"
+        "▁HE Y ▁CHA T W OR K\n" +
+            "▁HE Y ▁CHA T ▁WORK"
 }
