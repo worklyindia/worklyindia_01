@@ -416,6 +416,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun finishCall() {
         if (!ended.compareAndSet(false, true)) return
         runCatching { activeRecorder?.stop() }
+        MobileSpeechBridge.stopAll()
         player?.release()
         player = null
         hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
@@ -425,6 +426,7 @@ class JarvisCallActivity : ComponentActivity() {
     override fun onDestroy() {
         ended.set(true)
         runCatching { activeRecorder?.stop() }
+        MobileSpeechBridge.stopAll()
         player?.release()
         player = null
         hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
