@@ -86,33 +86,6 @@ jobs:
           echo "$RUNNER_TEMP/protoc-36.2/bin" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/protoc-36.2/bin/protoc" --version | grep -Fx "libprotoc 36.2"
 
-      - name: Generate free offline JARVIS keyword tokens
-        id: generate-jarvis-keyword
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pip install --quiet sentencepiece
-          ARCHIVE="$RUNNER_TEMP/jarvis-kws-model.tar.bz2"
-          MODEL_DIR="$RUNNER_TEMP/jarvis-kws-model"
-          curl -fsSL "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2" -o "$ARCHIVE"
-          mkdir -p "$MODEL_DIR"
-          tar -xjf "$ARCHIVE" -C "$MODEL_DIR"
-          BPE_MODEL="$(find "$MODEL_DIR" -type f -name bpe.model -print -quit)"
-          test -n "$BPE_MODEL" && test -s "$BPE_MODEL"
-          mkdir -p android-ai-voice/app/src/main/assets
-          python - "$BPE_MODEL" android-ai-voice/app/src/main/assets/jarvis_keywords.txt <<'PY'
-          import sys
-          import sentencepiece as spm
-          processor = spm.SentencePieceProcessor(model_file=sys.argv[1])
-          pieces = processor.encode("HEY CHATWORK", out_type=str)
-          if not pieces or any(piece == "<unk>" for piece in pieces):
-              raise SystemExit("The selected wake-word model cannot tokenize HEY CHATWORK.")
-          line = " ".join(pieces) + " :2.0 #0.35 @HEY_CHATWORK"
-          with open(sys.argv[2], "w", encoding="utf-8") as output:
-              output.write(line + "\n")
-          print("Generated Hey ChatWork BPE keyword tokens:", line)
-          PY
-
       - name: Set up Gradle
         id: setup-gradle
         uses: gradle/actions/setup-gradle@v6
