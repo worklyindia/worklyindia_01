@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.media.MediaRecorder
 import android.os.Bundle
 import android.view.Gravity
@@ -209,9 +210,12 @@ class JarvisCallActivity : Activity() {
                     }
                 } else {
                     val audioFile = synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
+                    val lipSyncTimeline = runCatching {
+                        JarvisSpeechTimeline.fromWav(cleanAnswer, audioFile)
+                    }.getOrNull()
                     turnRunning.set(false)
                     runOnUiThread {
-                        if (!ended.get()) playReply(audioFile)
+                        if (!ended.get()) playReply(audioFile, lipSyncTimeline, assistantEmotion)
                     }
                 }
             } catch (error: Throwable) {
@@ -310,9 +314,13 @@ class JarvisCallActivity : Activity() {
         return output
     }
 
-    private fun playReply(file: File) {
+    private fun playReply(
+        file: File,
+        lipSyncTimeline: JarvisSpeechTimeline?,
+        emotion: JarvisEmotionEngine.Emotion
+    ) {
         if (ended.get()) return
-        status.text = "Speaking with your selected voice model…"
+        status.text = "Speaking with your selected offline voice model…"
         player?.release()
         player = MediaPlayer().apply {
             setAudioAttributes(
@@ -326,14 +334,17 @@ class JarvisCallActivity : Activity() {
                 if (ended.get()) {
                     mp.release()
                 } else {
+                    runCatching { mp.setPlaybackParams(voicePlaybackParams(emotion)) }
+                    if (lipSyncTimeline != null) hologram.startSpeech(lipSyncTimeline)
+                    else hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                     mp.start()
                     status.text = "ChatWork is speaking…"
-                    hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                 }
             }
             setOnCompletionListener { mp ->
                 mp.release()
                 if (player === mp) player = null
+                hologram.stopSpeech()
                 if (!ended.get()) {
                     hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
                     status.text = "Listening automatically…"
@@ -343,11 +354,28 @@ class JarvisCallActivity : Activity() {
             setOnErrorListener { mp, what, extra ->
                 mp.release()
                 if (player === mp) player = null
+                hologram.stopSpeech()
                 if (!ended.get()) status.text = "Audio playback failed ($what/$extra)."
                 true
             }
             prepareAsync()
         }
+    }
+
+    private fun voicePlaybackParams(emotion: JarvisEmotionEngine.Emotion): PlaybackParams {
+        val (speed, pitch) = when (emotion) {
+            JarvisEmotionEngine.Emotion.HAPPY -> 1.04f to 1.06f
+            JarvisEmotionEngine.Emotion.SAD -> 0.92f to 0.94f
+            JarvisEmotionEngine.Emotion.ANGRY -> 0.97f to 0.94f
+            JarvisEmotionEngine.Emotion.FRUSTRATED -> 0.95f to 0.97f
+            JarvisEmotionEngine.Emotion.SURPRISED -> 1.07f to 1.09f
+            JarvisEmotionEngine.Emotion.AFFECTIONATE -> 0.97f to 1.03f
+            JarvisEmotionEngine.Emotion.PLAYFUL -> 1.07f to 1.07f
+            JarvisEmotionEngine.Emotion.SHY -> 0.94f to 1.01f
+            JarvisEmotionEngine.Emotion.LAUGHING -> 1.10f to 1.10f
+            JarvisEmotionEngine.Emotion.NEUTRAL -> 1.0f to 1.0f
+        }
+        return PlaybackParams().setSpeed(speed).setPitch(pitch)
     }
 
     override fun onRequestPermissionsResult(

@@ -1,4 +1,5 @@
 import java.io.File
+import groovy.json.JsonSlurper
 import java.net.HttpURLConnection
 import java.nio.file.Files
 import java.net.URL
@@ -97,46 +98,96 @@ android {
 }
 
 
-// Download the small, rigged female GLB once during the build and package it
-// inside the APK so the JARVIS avatar works offline after installation.
-// Source model: "Casual Woman" by vinish.dev, CC BY 4.0 (credit shown in UI).
+// Female full-body Rocketbox GLB with 52 ARKit facial targets and 15 Oculus visemes.
+// Microsoft Rocketbox Female_Adult_07; MIT redistribution via the pinned upstream asset.
 val jarvisAvatarAssets = layout.buildDirectory.dir("generated/jarvis-avatar-assets")
-val jarvisAvatarModel = jarvisAvatarAssets.map { it.file("models/casual-woman.glb") }
+val jarvisAvatarModel = jarvisAvatarAssets.map { it.file("models/jarvis-female.glb") }
+val jarvisAvatarBytes = 4_480_100L
+val jarvisAvatarGitBlobSha1 = "41e05337ee06a1b12dc9e76ecce07508ea7fdd1a"
+val jarvisAvatarUrl = "https://raw.githubusercontent.com/927tanmay/react-ai-voice-avatar/981081ea1f1fd5de5d273887dc5307704a4a2124/assets/avatars/ananya.glb"
+
+fun jarvisGitBlobSha1(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-1")
+    digest.update(("blob " + file.length() + "\u0000").toByteArray(Charsets.UTF_8))
+    file.inputStream().buffered(1024 * 1024).use { input ->
+        val buffer = ByteArray(1024 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+}
+
+fun verifyJarvisFemaleAvatar(file: File) {
+    check(file.isFile && file.length() == jarvisAvatarBytes) {
+        "JARVIS female avatar has an unexpected size: " + file.length()
+    }
+    check(jarvisGitBlobSha1(file) == jarvisAvatarGitBlobSha1) {
+        "JARVIS female avatar failed its pinned upstream Git blob checksum."
+    }
+    val bytes = file.readBytes()
+    fun uint32(offset: Int): Int =
+        (bytes[offset].toInt() and 0xff) or
+            ((bytes[offset + 1].toInt() and 0xff) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xff) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xff) shl 24)
+    check(String(bytes.copyOfRange(0, 4), Charsets.US_ASCII) == "glTF" && uint32(4) == 2) {
+        "JARVIS female avatar is not a GLB 2.0 file."
+    }
+    var offset = 12
+    var jsonText: String? = null
+    while (offset + 8 <= bytes.size) {
+        val chunkLength = uint32(offset)
+        val chunkType = uint32(offset + 4)
+        offset += 8
+        check(chunkLength >= 0 && offset.toLong() + chunkLength <= bytes.size.toLong()) {
+            "JARVIS female GLB contains an invalid chunk."
+        }
+        if (chunkType == 0x4E4F534A) {
+            jsonText = String(bytes, offset, chunkLength, Charsets.UTF_8).trimEnd(' ', '\u0000')
+            break
+        }
+        offset += chunkLength
+    }
+    val document = JsonSlurper().parseText(jsonText ?: error("JARVIS female GLB has no JSON chunk.")) as Map<*, *>
+    val meshes = document["meshes"] as? List<*> ?: emptyList<Any>()
+    val names = meshes.flatMap { mesh ->
+        val extras = (mesh as? Map<*, *>)?.get("extras") as? Map<*, *>
+        (extras?.get("targetNames") as? List<*>)?.map { it.toString() } ?: emptyList()
+    }.toSet()
+    val required = setOf("jawOpen", "eyeBlinkLeft", "mouthSmileLeft", "viseme_aa", "viseme_PP")
+    check(names.size >= 60 && names.containsAll(required)) {
+        "JARVIS female avatar is missing face targets. Found ${names.size} morph targets."
+    }
+}
+
 val downloadJarvisFemaleAvatar by tasks.registering {
     outputs.file(jarvisAvatarModel)
     doLast {
         val target = jarvisAvatarModel.get().asFile
-        if (target.isFile && target.length() in 500_000L..2_000_000L) {
-            val magic = target.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
-            if (String(magic, Charsets.US_ASCII) == "glTF") {
-                logger.lifecycle("Verified cached JARVIS female GLB avatar.")
-                return@doLast
+        if (!target.isFile || runCatching { verifyJarvisFemaleAvatar(target) }.isFailure) {
+            target.parentFile.mkdirs()
+            val partial = File(target.parentFile, target.name + ".part")
+            partial.delete()
+            val connection = URL(jarvisAvatarUrl).openConnection().apply {
+                connectTimeout = 30_000
+                readTimeout = 180_000
             }
-        }
-        target.parentFile.mkdirs()
-        val partial = File(target.parentFile, target.name + ".part")
-        partial.delete()
-        val connection = URL("https://models.vinish.dev/people/casual-woman.glb").openConnection().apply {
-            connectTimeout = 30_000
-            readTimeout = 120_000
-        }
-        try {
-            connection.getInputStream().buffered().use { input ->
-                partial.outputStream().buffered().use { output -> input.copyTo(output) }
+            try {
+                connection.getInputStream().buffered(1024 * 1024).use { input ->
+                    partial.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output) }
+                }
+            } finally {
+                (connection as? HttpURLConnection)?.disconnect()
             }
-        } finally {
-            (connection as? HttpURLConnection)?.disconnect()
+            verifyJarvisFemaleAvatar(partial)
+            if (target.exists()) target.delete()
+            check(partial.renameTo(target)) { "Could not install the verified JARVIS female avatar model." }
         }
-        check(partial.length() in 500_000L..2_000_000L) {
-            "JARVIS female avatar download has an unexpected size: " + partial.length()
-        }
-        val magic = partial.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
-        check(String(magic, Charsets.US_ASCII) == "glTF") {
-            "JARVIS female avatar download is not a valid GLB file."
-        }
-        if (target.exists()) target.delete()
-        check(partial.renameTo(target)) { "Could not install the JARVIS female avatar model." }
-        logger.lifecycle("Downloaded and verified JARVIS female 3D avatar.")
+        verifyJarvisFemaleAvatar(target)
+        logger.lifecycle("Verified JARVIS female GLB with ARKit facial morphs and Oculus visemes.")
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach {

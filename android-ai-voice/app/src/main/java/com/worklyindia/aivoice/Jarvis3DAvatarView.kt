@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,42 +19,60 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.ComposeView
 import io.github.sceneview.SceneView
+import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberModelInstance
+import io.github.sceneview.rememberModelLoader
 import kotlin.math.min
 
-/**
- * Real-time Filament renderer for the rigged JARVIS female GLB avatar.
- * The model is bundled in app assets, so rendering is offline after install.
- */
+/** Filament renderer with real ARKit emotion morphs and word-aligned Oculus visemes. */
 internal class Jarvis3DAvatarView(context: Context) : ComposeView(context) {
     enum class Mode { IDLE, LISTENING, THINKING, SPEAKING }
-
     private val currentMode = mutableStateOf(Mode.IDLE)
     private val currentEmotion = mutableStateOf(JarvisEmotionEngine.Emotion.NEUTRAL)
+    private val currentSpeechTimeline = mutableStateOf<JarvisSpeechTimeline?>(null)
+    private val speechStartNanos = mutableStateOf(0L)
 
     init {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
-            JarvisFemaleAvatarScene(mode = currentMode.value, emotion = currentEmotion.value)
+            JarvisFemaleAvatarScene(
+                mode = currentMode.value,
+                emotion = currentEmotion.value,
+                speechTimeline = currentSpeechTimeline.value,
+                speechStartNanos = speechStartNanos.value
+            )
         }
     }
 
     fun setMode(next: Mode) {
         if (currentMode.value != next) currentMode.value = next
+        if (next != Mode.SPEAKING) stopSpeech()
     }
 
     fun setEmotion(next: JarvisEmotionEngine.Emotion) {
         if (currentEmotion.value != next) currentEmotion.value = next
+    }
+
+    fun startSpeech(timeline: JarvisSpeechTimeline) {
+        currentSpeechTimeline.value = timeline
+        speechStartNanos.value = System.nanoTime()
+        currentMode.value = Mode.SPEAKING
+    }
+
+    fun stopSpeech() {
+        currentSpeechTimeline.value = null
+        speechStartNanos.value = 0L
     }
 }
 
 @Composable
 private fun JarvisFemaleAvatarScene(
     mode: Jarvis3DAvatarView.Mode,
-    emotion: JarvisEmotionEngine.Emotion
+    emotion: JarvisEmotionEngine.Emotion,
+    speechTimeline: JarvisSpeechTimeline?,
+    speechStartNanos: Long
 ) {
     val cyan = when (emotion) {
         JarvisEmotionEngine.Emotion.HAPPY -> Color(0xFF68F0B0)
@@ -68,19 +86,31 @@ private fun JarvisFemaleAvatarScene(
         JarvisEmotionEngine.Emotion.LAUGHING -> Color(0xFFFFE078)
         JarvisEmotionEngine.Emotion.NEUTRAL -> Color(0xFF49E8FF)
     }
+    val engine = rememberEngine()
+    val modelLoader = rememberModelLoader(engine)
+    val modelInstance = rememberModelInstance(modelLoader, "models/jarvis-female.glb")
+    val faceDriver = remember(modelInstance) { modelInstance?.let { JarvisFacialMorphDriver(it) } }
+
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        SceneView(modifier = Modifier.fillMaxSize()) {
-            rememberModelInstance(modelLoader, "models/casual-woman.glb")?.let { instance ->
-                ModelNode(
-                    modelInstance = instance,
-                    scaleToUnits = 1.55f,
-                    autoAnimate = true,
-                    animationLoop = true
-                )
+        SceneView(
+            modifier = Modifier.fillMaxSize(),
+            engine = engine,
+            modelLoader = modelLoader,
+            onFrame = { frameTimeNanos ->
+                val elapsedMs = if (speechStartNanos > 0L) {
+                    (frameTimeNanos - speechStartNanos).coerceAtLeast(0L) / 1_000_000L
+                } else -1L
+                val mouthWeights = if (mode == Jarvis3DAvatarView.Mode.SPEAKING && speechTimeline != null) {
+                    speechTimeline.weightsAt(elapsedMs)
+                } else emptyMap()
+                faceDriver?.update(mode, emotion, mouthWeights, frameTimeNanos)
+            }
+        ) {
+            modelInstance?.let { instance ->
+                ModelNode(modelInstance = instance, scaleToUnits = 1.55f, autoAnimate = true)
             }
         }
 
-        // Subtle HUD rings and scan lines frame the actual 3D human model.
         Canvas(modifier = Modifier.fillMaxSize()) {
             val side = min(size.width, size.height)
             val radius = side * 0.43f
@@ -133,7 +163,7 @@ private fun JarvisFemaleAvatarScene(
                 letterSpacing = 2.sp
             )
             Text(
-                text = "3D model: Casual Woman by vinish.dev · CC BY 4.0",
+                text = "Female 3D avatar · Microsoft Rocketbox Female Adult 07 · MIT",
                 color = Color(0xFF9DB1CC),
                 fontSize = 8.sp
             )
