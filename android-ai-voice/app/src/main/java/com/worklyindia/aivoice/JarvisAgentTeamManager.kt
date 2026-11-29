@@ -127,6 +127,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             return if (result != null) Outcome("COMPLETED", "Memory Manager: $result", 100, steps.indices.toSet())
             else Outcome("NEEDS_USER", "Memory Manager needs a clear instruction such as remember that, show my memories, or forget.")
         }
+        if ("schedule" in ids) return createReminder(context, goal, steps)
 
         val specialistPrompt = when {
             "developer" in ids -> """
@@ -168,6 +169,57 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
             "research" in ids -> Outcome("COMPLETED", "Research Manager report (model knowledge only; live sources not checked): $finalOutput", 100, steps.indices.toSet())
             else -> Outcome("COMPLETED", "Specialist deliverable prepared: $finalOutput", 100, steps.indices.toSet())
         }
+    }
+
+    /** Creates an on-device reminder only when the user supplied an unambiguous future time. */
+    private fun createReminder(context: Context, goal: String, steps: List<String>): Outcome {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            return Outcome("NEEDS_USER", "Planning Manager needs notification permission. Open JARVIS Assistant Tools and allow notifications, then ask again.")
+        }
+        val timeMatch = Regex("(?i)\\b(1[0-2]|0?[1-9])(?::([0-5][0-9]))?\\s*(am|pm)\\b").find(goal)
+            ?: return Outcome("NEEDS_USER", "Planning Manager needs an exact time with AM or PM. Example: Agent, remind me tomorrow at 7:30 PM to call home.")
+        val hour12 = timeMatch.groupValues[1].toInt()
+        val minute = timeMatch.groupValues[2].ifBlank { "0" }.toInt()
+        val pm = timeMatch.groupValues[3].equals("pm", true)
+        val hour = (hour12 % 12) + if (pm) 12 else 0
+        val calendar = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+            val lower = goal.lowercase(Locale.ROOT)
+            if (listOf("tomorrow", "tomorrow", "kal", "કાલે", "कल").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 1)
+            else if (listOf("day after tomorrow", "parso", "परसों").any { lower.contains(it) }) add(java.util.Calendar.DAY_OF_YEAR, 2)
+            else if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        val title = goal.replace(timeMatch.value, "")
+            .replace(Regex("(?i)\\b(agent|remind me|reminder|set a reminder|set reminder|tomorrow|today|kal|कल|કાલે|to|at)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim().trim(',', '.', '!', '?')
+            .ifBlank { "JARVIS reminder" }.take(100)
+        val repeat = when {
+            goal.contains("every day", true) || goal.contains("daily", true) -> "daily"
+            goal.contains("every week", true) || goal.contains("weekly", true) -> "weekly"
+            else -> "none"
+        }
+        return runCatching {
+            val prefs = context.getSharedPreferences("chatwork_assistant_tools", Context.MODE_PRIVATE)
+            val intent = android.content.Intent(context, ChatWorkReminderReceiver::class.java)
+                .putExtra("title", title).putExtra("id", id)
+            val pending = android.app.PendingIntent.getBroadcast(
+                context, id, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            alarm.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pending)
+            val ids = prefs.getStringSet("reminder_ids", emptySet()).orEmpty().toMutableSet().apply { add(id.toString()) }
+            check(prefs.edit().putString("reminder_title_$id", title).putString("reminder_repeat_$id", repeat)
+                .putLong("reminder_at_$id", calendar.timeInMillis).putStringSet("reminder_ids", ids).commit())
+            Outcome("COMPLETED", "Planning Manager scheduled a local phone reminder: $title at " +
+                java.text.DateFormat.getDateTimeInstance().format(java.util.Date(calendar.timeInMillis)) +
+                if (repeat == "none") "." else ", repeating $repeat.", 100, steps.indices.toSet())
+        }.getOrElse { Outcome("FAILED", "Planning Manager could not schedule the reminder: ${it.message ?: it.javaClass.simpleName}") }
     }
 
     fun tasks(context: Context): List<Task> {
