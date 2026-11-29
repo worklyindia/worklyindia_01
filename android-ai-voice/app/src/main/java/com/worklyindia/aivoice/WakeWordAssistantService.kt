@@ -83,9 +83,9 @@ class WakeWordAssistantService : Service() {
         var ai: OfflineAiEngine? = null
         var audio: AudioRecord? = null
         try {
-            check(running.get()) { "Hey ChatWork listening was stopped." }
+            check(running.get()) { "JARVIS listening was stopped." }
             check(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                "Microphone permission is missing. Open ChatWork and enable Hey ChatWork again."
+                "Microphone permission is missing. Open ChatWork and enable JARVIS again."
             }
             val language = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getString(KEY_LANGUAGE, "hi")?.lowercase(Locale.ROOT) ?: "hi"
@@ -116,7 +116,7 @@ class WakeWordAssistantService : Service() {
                 modelManager.snapshot(it).state == QwenModelManager.State.READY
             }
             check(readyModels.isNotEmpty()) {
-                "Download and successfully test a Qwen model in ChatWork before enabling Hey ChatWork."
+                "Download and successfully test a Qwen model in ChatWork before enabling JARVIS."
             }
             val savedModelId = getSharedPreferences("workly_qwen_models", MODE_PRIVATE)
                 .getString("selected_model_id", null)
@@ -134,17 +134,17 @@ class WakeWordAssistantService : Service() {
             ai = activeAiEngine
             activeAi = activeAiEngine
             check(activeAiEngine.loadModel(modelManager.file(chosen))) { "Could not load ${chosen.title}." }
-            check(running.get()) { "Hey ChatWork listening was stopped." }
+            check(running.get()) { "JARVIS listening was stopped." }
 
             val activeSpeechRecognizer = OfflineSpeechEngineFactory.openIndicConformer(this, language)
             speech = activeSpeechRecognizer
-            check(running.get()) { "Hey ChatWork listening was stopped." }
+            check(running.get()) { "JARVIS listening was stopped." }
             val activeTtsEngine = IndicTinyTtsEngine.create(this, language)
             tts = activeTtsEngine
-            check(running.get()) { "Hey ChatWork listening was stopped." }
+            check(running.get()) { "JARVIS listening was stopped." }
             val activeWakeSession = WakeWordEngineFactory.open(this)
             wakeSession = activeWakeSession
-            check(running.get()) { "Hey ChatWork listening was stopped." }
+            check(running.get()) { "JARVIS listening was stopped." }
 
             val minBuffer = AudioRecord.getMinBufferSize(
                 WakeWordEngineFactory.SAMPLE_RATE,
@@ -175,20 +175,23 @@ class WakeWordAssistantService : Service() {
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
 
-                // Sherpa-ONNX KWS contract: decode every ready frame, then read the
-                // result once. Reading/resetting the result inside this loop can
-                // consume a detection before the stream has finished decoding.
+                // Inspect the result after each decoded frame and stop immediately on detection.
+                var detected = ""
                 while (session.spotter.isReady(session.stream)) {
                     session.spotter.decode(session.stream)
+                    val candidate = session.spotter.getResult(session.stream).keyword
+                    if (candidate.isNotBlank()) {
+                        detected = candidate
+                        break
+                    }
                 }
-                val detected = session.spotter.getResult(session.stream).keyword
                 if (detected.isNotBlank()) {
                     session.spotter.reset(session.stream)
-                    updateNotification("Hey ChatWork detected · Listening for your question…")
+                    updateNotification("JARVIS detected · Listening for your question…")
                     try {
                         val commandSamples = captureCommand(activeAudio, buffer)
                         if (commandSamples.isEmpty()) {
-                            updateNotification("No question heard · Say Hey ChatWork, pause, then ask.")
+                            updateNotification("No question heard · Say JARVIS, pause, then ask.")
                         } else {
                             updateNotification("Converting your speech offline…")
                             val userText = activeSpeechRecognizer.transcribe(commandSamples).trim()
@@ -220,7 +223,7 @@ class WakeWordAssistantService : Service() {
                     } catch (turnError: Exception) {
                         // A single STT/LLM/TTS failure must not kill the always-on
                         // wake-word loop. Keep listening and expose the exact stage error.
-                        updateNotification("Reply error · ${turnError.message ?: turnError.javaClass.simpleName}. Say Hey ChatWork to retry.")
+                        updateNotification("Reply error · ${turnError.message ?: turnError.javaClass.simpleName}. Say JARVIS to retry.")
                     } finally {
                         session.spotter.reset(session.stream)
                     }
@@ -338,7 +341,7 @@ class WakeWordAssistantService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(CHANNEL_ID, "ChatWork AI Assistant", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Visible notification while Hey ChatWork wake-word listening is enabled."
+                description = "Visible notification while JARVIS wake-word listening is enabled."
                 setShowBadge(false)
             }
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
@@ -358,7 +361,7 @@ class WakeWordAssistantService : Service() {
             else Notification.Builder(this)
         return builder
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("ChatWork · Hey ChatWork")
+            .setContentTitle("ChatWork · JARVIS")
             .setContentText(message)
             .setContentIntent(openIntent)
             .setOngoing(true)
