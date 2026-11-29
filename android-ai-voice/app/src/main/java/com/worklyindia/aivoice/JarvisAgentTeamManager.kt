@@ -37,7 +37,7 @@ object JarvisAgentTeamManager {
             if (words.any { s.contains(it) }) teams.firstOrNull { it.id == id }?.let { if (it !in selected) selected.add(it) }
         }
         add("mobile", listOf("phone", "mobile", "app", "open", "launch", "start", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "kholo", "khol", "chalao", "फोन", "मोबाइल", "ऐप", "खोल"))
-        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
+        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "news", "weather", "mausam", "मौसम", "खबर", "google pe", "internet pe", "web search", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
         add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "banao", "anuvad", "लिख", "अनुवाद", "सारांश"))
         add("memory", listOf("remember", "memory", "yaad rakh", "yaad rakhna", "याद रख"))
         add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "yaad dilana", "yaad karwana", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
