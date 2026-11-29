@@ -15,7 +15,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 
-/** Installs and opens the official small English Sherpa-ONNX keyword spotter. */
+/** Installs and opens the free, on-device Sherpa-ONNX JARVIS keyword spotter. */
 object WakeWordEngineFactory {
     private data class RequiredFile(val name: String, val bytes: Long, val sha256: String)
 
@@ -77,8 +77,10 @@ object WakeWordEngineFactory {
         val tokens = File(modelDir, requiredFiles[3].name)
         val bpe = File(modelDir, requiredFiles[4].name)
         val keywords = File(modelDir, "keywords.txt")
-        if (!keywords.isFile || keywords.readText() != WAKE_KEYWORD_LINE + "\n") {
-            keywords.writeText(WAKE_KEYWORD_LINE + "\n")
+        val generatedKeywords = context.assets.open("jarvis_keywords.txt").bufferedReader().use { it.readText().trim() }
+        check(generatedKeywords.isNotBlank()) { "The generated JARVIS keyword list is empty. Rebuild ChatWork to regenerate it." }
+        if (!keywords.isFile || keywords.readText().trim() != generatedKeywords) {
+            keywords.writeText(generatedKeywords + "\n")
         }
 
         val modelConfig = OnlineModelConfig(
@@ -154,10 +156,5 @@ object WakeWordEngineFactory {
     }
 
     const val SAMPLE_RATE = 16_000
-    const val WAKE_PHRASE = "Hey ChatWork"
-    // BPE tokens verified against the released GigaSpeech vocabulary.
-    // Accept both the single-word brand pronunciation and a separated "Chat Work".
-    private const val WAKE_KEYWORD_LINE =
-        "▁HE Y ▁CHA T W OR K :2.0 #0.35 @HEY_CHATWORK_COMPOUND\n" +
-            "▁HE Y ▁CHA T ▁WORK :2.0 #0.35 @HEY_CHATWORK_SPACED"
+    const val WAKE_PHRASE = "JARVIS"
 }
