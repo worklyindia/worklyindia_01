@@ -112,9 +112,7 @@ object WakeWordEngineFactory {
             File(dir, "graph/phones/word_boundary.int").isFile
 
     private fun installArchive(downloadDir: File, modelDir: File) {
-        if (File(modelDir, "am/final.mdl").isFile &&
-            File(modelDir, "conf/mfcc.conf").isFile &&
-            File(modelDir, "graph/HCLG.fst").isFile) return
+        if (isCompatibleModelDirectory(modelDir)) return
 
         val archive = File(downloadDir, ARCHIVE_NAME)
         check(archive.isFile && archive.length() == 41_205_931L) {
