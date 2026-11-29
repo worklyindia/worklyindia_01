@@ -143,6 +143,8 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
         return changed
     }
 
+    fun saveTask(context: Context, task: Task) { save(context, listOf(task) + tasks(context).filterNot { it.id == task.id }) }
+
     private fun save(context: Context, list: List<Task>) {
         val array = JSONArray()
         list.take(MAX_TASKS).forEach { t ->
