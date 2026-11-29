@@ -27,6 +27,10 @@ class JarvisAgentTeamActivity : Activity() {
             text = "One manager assigns each task to a specialist team, tracks checklist progress and asks for final verification. A plan is not proof that the task was completed."
             textSize = 14f; setPadding(0, 10, 0, 14)
         })
+        root.addView(TextView(this).apply {
+            text = "Available teams:\\n" + JarvisAgentTeamManager.teams.joinToString("\\n") { "• " + it.title + " — " + it.manager }
+            textSize = 13f; setPadding(0, 0, 0, 12)
+        })
         root.addView(Button(this).apply { text = "Create new Agent task"; isAllCaps = false; setOnClickListener { createTask() } })
         root.addView(Button(this).apply { text = "Refresh task status"; isAllCaps = false; setOnClickListener { renderTasks() } })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
