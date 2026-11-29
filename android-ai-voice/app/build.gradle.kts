@@ -7,6 +7,7 @@ import java.security.MessageDigest
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.gms.google-services")
 }
 
@@ -90,8 +91,56 @@ android {
     bundle {
         abi { enableSplit = true }
     }
-    buildFeatures { buildConfig = true }
+    buildFeatures { buildConfig = true; compose = true }
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/jarvis-avatar-assets"))
     kotlinOptions { jvmTarget = "17" }
+}
+
+
+// Download the small, rigged female GLB once during the build and package it
+// inside the APK so the JARVIS avatar works offline after installation.
+// Source model: "Casual Woman" by vinish.dev, CC BY 4.0 (credit shown in UI).
+val jarvisAvatarAssets = layout.buildDirectory.dir("generated/jarvis-avatar-assets")
+val jarvisAvatarModel = jarvisAvatarAssets.map { it.file("models/casual-woman.glb") }
+val downloadJarvisFemaleAvatar by tasks.registering {
+    outputs.file(jarvisAvatarModel)
+    doLast {
+        val target = jarvisAvatarModel.get().asFile
+        if (target.isFile && target.length() in 500_000L..2_000_000L) {
+            val magic = target.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
+            if (String(magic, Charsets.US_ASCII) == "glTF") {
+                logger.lifecycle("Verified cached JARVIS female GLB avatar.")
+                return@doLast
+            }
+        }
+        target.parentFile.mkdirs()
+        val partial = File(target.parentFile, target.name + ".part")
+        partial.delete()
+        val connection = URL("https://models.vinish.dev/people/casual-woman.glb").openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 120_000
+        }
+        try {
+            connection.getInputStream().buffered().use { input ->
+                partial.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+        } finally {
+            (connection as? HttpURLConnection)?.disconnect()
+        }
+        check(partial.length() in 500_000L..2_000_000L) {
+            "JARVIS female avatar download has an unexpected size: " + partial.length()
+        }
+        val magic = partial.inputStream().use { input -> ByteArray(4).also { input.read(it) } }
+        check(String(magic, Charsets.US_ASCII) == "glTF") {
+            "JARVIS female avatar download is not a valid GLB file."
+        }
+        if (target.exists()) target.delete()
+        check(partial.renameTo(target)) { "Could not install the JARVIS female avatar model." }
+        logger.lifecycle("Downloaded and verified JARVIS female 3D avatar.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadJarvisFemaleAvatar)
 }
 
 // Download the official Sherpa-ONNX Android AAR from the signed upstream release.
@@ -194,6 +243,11 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
 }
 dependencies {
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("io.github.sceneview:sceneview:4.18.0")
     // Vosk Android offline speech recognition; used only by the wake-word engine.
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
