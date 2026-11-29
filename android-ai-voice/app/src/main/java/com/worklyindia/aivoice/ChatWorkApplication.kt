@@ -15,6 +15,9 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
+        // A process restart must never leave a stale RUNNING task that looks active.
+        // Keep its last in-flight step for review; do not automatically replay phone actions.
+        runCatching { JarvisAgentTaskManager.recoverInterrupted(this) }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
