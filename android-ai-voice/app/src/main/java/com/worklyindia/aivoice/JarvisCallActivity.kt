@@ -157,18 +157,6 @@ class JarvisCallActivity : Activity() {
                     }
                     return@execute
                 }
-                if (ended.get()) return@execute
-                if (spoken.isBlank()) {
-                    turnRunning.set(false)
-                    runOnUiThread {
-                        if (!ended.get()) {
-                            status.text = "Speech not clear. Please speak again…"
-                            status.postDelayed({ startListening() }, 600L)
-                        }
-                    }
-                    return@execute
-                }
-
                 val userEmotion = JarvisEmotionEngine.detect(spoken)
                 val assistantEmotion = JarvisEmotionEngine.assistantResponse(userEmotion)
                 history.append("User: ").append(spoken).append("\n")
@@ -210,7 +198,7 @@ class JarvisCallActivity : Activity() {
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
-                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage)
+                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion)
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
