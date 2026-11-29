@@ -144,8 +144,11 @@ class JarvisSetupActivity:Activity(){
  }
  private fun save(show:Boolean):Boolean{
   val key=api.text?.toString()?.trim().orEmpty()
+  val primaryCode=listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" }
+  selectedStt.add(primaryCode)
+  selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,providerValue(),key,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" })
+   JarvisSettingsStore.save(this,providerValue(),key,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode)
    api.setText("")
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    apiStatus.text=if(JarvisSettingsStore.read(this).apiKey.isBlank())"No API key saved." else "API key saved securely · ${providerValue().uppercase()} · ••••••••••••"
