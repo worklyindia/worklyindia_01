@@ -94,6 +94,55 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
+// Download the official Sherpa-ONNX Android AAR from the signed upstream release.
+// Avoid relying on JitPack's generated Maven metadata for this 50 MB binary.
+val sherpaOnnxAar = layout.projectDirectory.file("libs/sherpa-onnx-2.0.3.aar")
+val downloadSherpaOnnxAar by tasks.registering {
+    outputs.file(sherpaOnnxAar)
+    doLast {
+        val target = sherpaOnnxAar.asFile
+        val expectedBytes = 52_428_800L // verified below by SHA-256; size is informational only
+        val expectedSha256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
+        fun digest(file: File): String {
+            val md = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered(1024 * 1024).use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    md.update(buffer, 0, count)
+                }
+            }
+            return md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }
+        if (target.isFile && digest(target) == expectedSha256) {
+            logger.lifecycle("Verified cached Sherpa-ONNX 2.0.3 Android AAR.")
+            return@doLast
+        }
+        target.parentFile.mkdirs()
+        val partial = File(target.parentFile, target.name + ".part")
+        partial.delete()
+        val connection = URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar").openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 240_000
+        }
+        try {
+            connection.getInputStream().buffered(1024 * 1024).use { input ->
+                partial.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output) }
+            }
+        } finally {
+            (connection as? HttpURLConnection)?.disconnect()
+        }
+        check(digest(partial) == expectedSha256) { "Sherpa-ONNX 2.0.3 Android AAR failed SHA-256 verification." }
+        if (target.exists()) target.delete()
+        check(partial.renameTo(target)) { "Could not install the verified Sherpa-ONNX AAR." }
+        logger.lifecycle("Downloaded and verified Sherpa-ONNX 2.0.3 Android AAR.")
+    }
+}
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(downloadSherpaOnnxAar)
+}
+
 // Sherpa-ONNX 2.0.3 uses the matching ONNX Runtime 1.28.2 runtime. Fetch the exact
 // Android AAR bundle (Java classes + matching JNI/native libraries) from the
 // sherpa-onnx maintainer release repository and verify its published SHA-256.
