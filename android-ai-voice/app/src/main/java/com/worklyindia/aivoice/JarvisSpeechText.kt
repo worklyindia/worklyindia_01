@@ -43,8 +43,10 @@ internal object JarvisSpeechText {
     }
 
     fun responseLanguage(spokenText: String, recognizedLanguage: String, primaryLanguage: String, availableTts: List<String>): String {
-        val detected = detectLanguage(spokenText, recognizedLanguage)
-        return detected.takeIf { it in availableTts } ?: primaryLanguage
+        // Primary Conversation Language is an explicit user setting. Do not let
+        // script/word detection silently switch a Hindi conversation into Gujarati.
+        val selected = primaryLanguage.takeIf { it in setOf("hi", "gu", "en") } ?: recognizedLanguage
+        return selected.takeIf { it in availableTts } ?: selected
     }
 
     fun conversationPrompt(history: String, language: String): String {
