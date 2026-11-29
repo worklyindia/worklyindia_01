@@ -8,6 +8,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 val releaseStoreFile = System.getenv("WORKLY_VOICE_KEYSTORE_PATH")
@@ -60,6 +61,9 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            configure<com.google.firebase.crashlytics.buildtools.gradle.CrashlyticsExtension> {
+                nativeSymbolUploadEnabled = true
+            }
             if (releaseSigningReady) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -150,6 +154,8 @@ dependencies {
     implementation("com.airbnb.android:lottie:6.7.1")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.firebase:firebase-messaging:24.1.2")
+    // Capture native Sherpa-ONNX / ONNX Runtime crashes with NDK stack traces.
+    implementation("com.google.firebase:firebase-crashlytics-ndk:21.1.0")
     // Keep the ORT Java API for Indic Tiny and Moss; Sherpa supplies the matching native ORT runtime.
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
