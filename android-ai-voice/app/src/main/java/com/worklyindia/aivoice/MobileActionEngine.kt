@@ -23,6 +23,7 @@ object MobileActionEngine {
             if (success) JarvisAgentTaskManager.complete(context) else JarvisAgentTaskManager.fail(context, result)
             return result
         }
+        val screenSnapshot = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
         val prompt = """
 You are JARVIS's Android phone-action planner. Understand natural Hindi, Hinglish, Gujarati and English, including casual spoken phrasing. Decide whether the user is asking you to do something on the phone. JARVIS is designed for phone help: if the request maps to one or more supported actions below, create the action plan instead of refusing or giving generic advice.
 Return ONLY valid JSON, no markdown, in this exact shape:
@@ -34,8 +35,14 @@ Supported action types:
 - tap_text: target is the exact visible button/link text to tap
 - type_text: value is the exact text to enter into the currently focused text field
 - open_settings: target is exactly wifi, bluetooth, display, sound, notifications, or location
-Use 1 to 5 ordered actions in the order required. Examples: "open YouTube" means open_app; "go back" means global/back; "scroll down" means scroll/down; "open Wi-Fi settings" means open_settings/wifi. Return {"actions":[]} only for ordinary conversation or when none of the supported actions can help. If only part of a request is supported, plan the supported part.
+- swipe: target is four comma-separated normalized coordinates x1,y1,x2,y2 (0.0 to 1.0)
+- drag: target is four comma-separated normalized coordinates x1,y1,x2,y2 (0.0 to 1.0)
+- long_press: target is two comma-separated normalized coordinates x,y (0.0 to 1.0)
+- tap_point: target is two comma-separated normalized coordinates x,y (0.0 to 1.0)
+Use the visible screen summary below to select exact labels and coordinates. Prefer tap_text over coordinates when a readable control exists. Re-check the screen after navigation or scrolling; do not assume the previous screen remains visible. Use 1 to 5 ordered actions in the order required. Examples: "open YouTube" means open_app; "go back" means global/back; "scroll down" means scroll/down; "open Wi-Fi settings" means open_settings/wifi. Return {"actions":[]} only for ordinary conversation or when none of the supported actions can help. If only part of a request is supported, plan the supported part.
 Never plan payment, purchases, money transfers, password entry, security changes, sending messages/emails/posts, deleting data/files/accounts, publishing, installing apps, or accepting permissions. Do not tap any control that could do those things. Do not invent app names, visible screen content, or success. For tap_text, use only a short exact control label the user named or that is explicitly present in the request; never guess a hidden button. For type_text, preserve the user's exact requested text.
+Current visible screen (locally inspected; may be incomplete):
+${screenSnapshot.take(6500)}
 User request: ${spokenRequest.take(700)}
 """.trimIndent()
         val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
@@ -171,6 +178,34 @@ User request: ${spokenRequest.take(700)}
                 if (isSensitive(target)) return "I won't tap '$target' automatically because it may send, delete, pay, publish, or change account/security data. Please do that step yourself."
                 if (control?.clickVisibleText(target) == true) "Done: tapped $target."
                 else "I couldn't find a visible control named '$target'."
+            }
+            "swipe", "drag" -> {
+                val values = action.target.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (values.size != 4 || values.any { it !in 0f..1f }) {
+                    return "I couldn't understand the gesture coordinates."
+                }
+                val sent = if (action.type == "swipe") {
+                    control?.swipeScreen(values[0], values[1], values[2], values[3]) == true
+                } else {
+                    control?.dragScreen(values[0], values[1], values[2], values[3]) == true
+                }
+                if (sent) "Done: ${action.type} gesture dispatched." else "I couldn't dispatch the gesture. Check Mobile Control permission."
+            }
+            "long_press" -> {
+                val values = action.target.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (values.size != 2 || values.any { it !in 0f..1f }) {
+                    return "I couldn't understand the long-press coordinates."
+                }
+                if (control?.longPressScreen(values[0], values[1]) == true) "Done: long-press gesture dispatched."
+                else "I couldn't dispatch the long-press gesture."
+            }
+            "tap_point" -> {
+                val values = action.target.split(",").mapNotNull { it.trim().toFloatOrNull() }
+                if (values.size != 2 || values.any { it !in 0f..1f }) {
+                    return "I couldn't understand the tap coordinates."
+                }
+                if (control?.tapScreen(values[0], values[1]) == true) "Done: tap gesture dispatched."
+                else "I couldn't dispatch the tap gesture."
             }
             "type_text" -> {
                 if (action.value.isBlank()) return "I need the text you want entered."
