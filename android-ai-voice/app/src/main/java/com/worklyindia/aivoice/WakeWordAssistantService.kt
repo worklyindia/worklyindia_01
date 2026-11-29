@@ -196,7 +196,7 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer)
+                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "FOLLOW_UP") count else 0)
                             if (commandSamples.isEmpty()) "" to sttLanguage else {
                                 updateNotification("Converting your speech offline…")
                                 transcribeSelectedLanguages(commandSamples, sttLanguages)
@@ -413,11 +413,25 @@ class WakeWordAssistantService : Service() {
         }
     }
     /** Record the command after the wake phrase until 1.2 s of silence or 12 s maximum. */
-    private fun captureCommand(audio: AudioRecord, buffer: ShortArray): FloatArray {
+    private fun captureCommand(audio: AudioRecord, buffer: ShortArray, initialCount: Int = 0): FloatArray {
         val samples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 8)
         val startedAt = SystemClock.elapsedRealtime()
         var lastVoiceAt = 0L
-        var voiceStarted = false
+        // A follow-up turn is detected from this already-read PCM buffer. Preserve it:
+        // otherwise the first syllable is discarded before the capture loop starts.
+        if (initialCount > 0) {
+            val count = initialCount.coerceAtMost(buffer.size)
+            var sum = 0.0
+            for (i in 0 until count) {
+                val value = buffer[i] / 32768.0
+                sum += value * value
+                samples.add(value.toFloat())
+            }
+            if (sqrt(sum / count) >= VOICE_RMS_THRESHOLD) {
+                lastVoiceAt = startedAt
+            }
+        }
+        var voiceStarted = samples.isNotEmpty()
         while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
             val count = audio.read(buffer, 0, buffer.size)
             if (count < 0) throw IllegalStateException("Microphone read failed ($count).")
