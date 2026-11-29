@@ -131,7 +131,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             val phoneResult = result ?: "Mobile Manager could not identify a supported phone action."
             if (draft != null || research != null) {
                 val handoff = listOfNotNull(research?.let { "Research Team: $it" }, draft?.let { "Communication Team draft: $it" }, "Mobile Team: $phoneResult")
-                    .joinToString("\\n\\n")
+                    .joinToString("\n\n")
                 return Outcome("NEEDS_USER", "$handoff. Any message, post or external action still needs your explicit confirmation.")
             }
             return if (result == null) {
