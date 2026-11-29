@@ -216,9 +216,9 @@ ${screen.take(6500)}
         startIndex: Int,
         checkpointLimit: Int
     ): String {
-        // Re-enter the planner using the durable journal. New pending checkpoints
-        // were appended before recursion, so the next pass resumes automatically
-        // and re-reads the live screen instead of replaying the previous actions.
+        // Persist the checkpoint boundary as PAUSED, then immediately resume
+        // through the normal recovery path. The next pass re-reads the live screen.
+        JarvisAgentTaskManager.pause(context, "Continuing automatically at the next checkpoint batch.")
         return executeAdaptive(context, "continue task", config)
             ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
     }
