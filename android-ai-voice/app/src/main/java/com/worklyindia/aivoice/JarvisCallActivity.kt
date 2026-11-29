@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -32,6 +33,7 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var activeRecorder: AudioRecord? = null
     @Volatile private var bargeInMonitor: JarvisBargeInMonitor? = null
     private var player: MediaPlayer? = null
+    @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
@@ -59,10 +61,81 @@ class JarvisCallActivity : ComponentActivity() {
             return
         }
         status.text = "Preparing selected speech models…"
+        if (offerInterruptedTaskRecovery(cfg)) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
         } else {
             startListening()
+        }
+    }
+
+    /** Recover a task interrupted by process death before reopening the microphone. */
+    private fun offerInterruptedTaskRecovery(cfg: JarvisSettingsStore.Config): Boolean {
+        val task = JarvisAgentTaskManager.recoverInterrupted(this) ?: return false
+        if (task.state != JarvisAgentTaskManager.State.PAUSED) return false
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Resume previous JARVIS task?")
+            .setMessage(
+                "Task: \${task.request.take(260)}\\n\\nProgress: \${task.completedSteps}/\${task.totalSteps} steps. " +
+                    "The interrupted step will be checked again against the current phone screen."
+            )
+            .setPositiveButton("Review & resume") { _, _ ->
+                status.text = "Recovering saved task…"
+                executor.execute {
+                    val result = runCatching {
+                        MobileActionEngine.execute(this, "continue task", cfg)
+                    }.getOrElse { "Task recovery paused: \${it.message ?: "unknown error"}" }
+                    runOnUiThread {
+                        if (!ended.get()) {
+                            reply.text = "JARVIS: $result"
+                            status.text = "Recovery result ready. Review the screen before continuing."
+                            startListening()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Keep paused") { _, _ ->
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            }
+            .setOnCancelListener {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening()
+            }
+            .show()
+        return true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (waitingForManualStep && !ended.get()) {
+            waitingForManualStep = false
+            status.postDelayed({ startListening() }, 450L)
+        }
+    }
+
+    /** Native approval gate for consequential steps. Sensitive actions remain manual. */
+    private fun showNativeActionConfirmation(reason: String) {
+        runOnUiThread {
+            if (ended.get() || isFinishing) return@runOnUiThread
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("JARVIS needs your confirmation")
+                .setMessage(
+                    "$reason\\n\\nFor your safety, JARVIS will not automatically send, pay, delete, publish, install, or change security settings. " +
+                        "Complete the sensitive step yourself, then return to ChatWork and say 'continue task'."
+                )
+                .setPositiveButton("I'll do it manually") { _, _ ->
+                    waitingForManualStep = true
+                    status.text = "Complete the step in the other app, then return and say 'continue task'."
+                }
+                .setNegativeButton("Cancel task") { _, _ ->
+                    runCatching { JarvisAgentTaskManager.cancel(this) }
+                    status.text = "JARVIS task cancelled."
+                    turnRunning.set(false)
+                }
+                .setOnCancelListener {
+                    status.text = "Task remains paused. Say 'continue task' when ready."
+                    turnRunning.set(false)
+                }
+                .show()
         }
     }
 
@@ -200,6 +273,12 @@ class JarvisCallActivity : ComponentActivity() {
                 startBargeInMonitoring()
                 val memoryResult = JarvisVoiceMemory.handle(this, spoken)
                 val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, spoken, cfg) else null
+                if (actionResult?.startsWith("JARVIS needs your answer:", ignoreCase = true) == true) {
+                    val reason = actionResult.substringAfter(':').trim()
+                    turnRunning.set(false)
+                    showNativeActionConfirmation(reason)
+                    return@execute
+                }
                 val responseLanguage = JarvisSpeechText.responseLanguage(spoken, cfg.sttLanguage, cfg.primaryLanguage, cfg.ttsLanguages)
                 val memoryContext = JarvisVoiceMemory.context(this)
                 val emotionalContext = "Current emotional cue (heuristic, uncertain): ${userEmotion.name}. " +
@@ -213,7 +292,15 @@ class JarvisCallActivity : ComponentActivity() {
                 stopBargeInMonitoring()
                 val interruptedDuringThinking = JarvisInterruptionSignal.consume()
                 if (interruptedDuringThinking) {
-                    rawAnswer = "I paused the current task because you started speaking. Please repeat your new instruction."
+                    turnRunning.set(false)
+                    runOnUiThread {
+                        if (!ended.get()) {
+                            status.text = "I heard you. Finish your new instruction now…"
+                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            status.postDelayed({ startListening() }, 180L)
+                        }
+                    }
+                    return@execute
                 }
                 val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
                     this,
@@ -240,7 +327,7 @@ class JarvisCallActivity : ComponentActivity() {
                     runOnUiThread {
                         if (!ended.get()) {
                             hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                            status.text = if (interruptedDuringSpeech) "I heard you. Please repeat your new instruction…" else "Listening automatically…"
+                            status.text = if (interruptedDuringSpeech) "I heard you. Finish your new instruction now…" else "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
                     }
@@ -388,7 +475,7 @@ class JarvisCallActivity : ComponentActivity() {
                 val interrupted = JarvisInterruptionSignal.consume()
                 if (!ended.get()) {
                     hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                    status.text = if (interrupted) "I heard you. Please repeat your new instruction…" else "Listening automatically…"
+                    status.text = if (interrupted) "I heard you. Finish your new instruction now…" else "Listening automatically…"
                     status.postDelayed({ startListening() }, 350L)
                 }
             }
@@ -427,8 +514,8 @@ class JarvisCallActivity : ComponentActivity() {
                         stopBargeInMonitoring()
                         JarvisInterruptionSignal.consume()
                         hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                        status.text = "I heard you. Please repeat your new instruction…"
-                        status.postDelayed({ startListening() }, 350L)
+                        status.text = "I heard you. Finish your new instruction now…"
+                        status.postDelayed({ startListening() }, 180L)
                     }
                 }
             }
