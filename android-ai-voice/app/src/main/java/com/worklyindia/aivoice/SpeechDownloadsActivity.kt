@@ -3,6 +3,11 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
@@ -26,6 +31,7 @@ import android.widget.TextView
 import java.util.Locale
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.sqrt
 
 class SpeechDownloadsActivity : Activity() {
     private val speechManager by lazy { SpeechPackDownloadManager(this) }
@@ -37,6 +43,7 @@ class SpeechDownloadsActivity : Activity() {
     private var choiceShowing = false
     private var availableRam = 0L
     private var activeMossPlayer: MediaPlayer? = null
+    private var pendingWakeWordTest = false
     private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
@@ -410,23 +417,89 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun showWakeWordTest() {
-        Toast.makeText(this, "Loading the offline Hey ChatWork keyword model…", Toast.LENGTH_SHORT).show()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeWordTest = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8421)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Live Wake Word Test")
+            .setMessage("Microphone test will run for up to 20 seconds. Speak clearly: “Hey ChatWork”. Keep the phone near you and allow microphone access.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start microphone test") { _, _ -> runWakeWordMicrophoneTest() }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8421) {
+            pendingWakeWordTest = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                runWakeWordMicrophoneTest()
+            } else {
+                Toast.makeText(this, "Microphone permission is required for the live wake-word test.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun runWakeWordMicrophoneTest() {
+        Toast.makeText(this, "Listening… say Hey ChatWork now", Toast.LENGTH_LONG).show()
         ttsExecutor.execute {
+            var audio: AudioRecord? = null
             val result = runCatching {
-                WakeWordEngineFactory.open(this).use { }
+                val session = WakeWordEngineFactory.open(this)
+                try {
+                    val minBuffer = AudioRecord.getMinBufferSize(
+                        WakeWordEngineFactory.SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT
+                    )
+                    check(minBuffer > 0) { "This phone cannot open 16 kHz microphone input (AudioRecord=$minBuffer)." }
+                    audio = AudioRecord(
+                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                        WakeWordEngineFactory.SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        maxOf(minBuffer * 2, 6400)
+                    )
+                    check(audio?.state == AudioRecord.STATE_INITIALIZED) { "Android could not initialize the microphone." }
+                    audio?.startRecording()
+                    check(audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
+                    val buffer = ShortArray(1600)
+                    val deadline = SystemClock.elapsedRealtime() + 20_000L
+                    var detected = ""
+                    while (SystemClock.elapsedRealtime() < deadline && detected.isBlank()) {
+                        val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
+                        check(count > 0) { "Microphone read failed ($count)." }
+                        val samples = FloatArray(count) { buffer[it] / 32768.0f }
+                        session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
+                        while (session.spotter.isReady(session.stream)) {
+                            session.spotter.decode(session.stream)
+                            detected = session.spotter.getResult(session.stream).keyword
+                            if (detected.isNotBlank()) break
+                        }
+                    }
+                    check(detected.isNotBlank()) { "No wake phrase was detected in 20 seconds. Check microphone permission, distance and background noise, then try again." }
+                    detected
+                } finally {
+                    runCatching { audio?.stop() }
+                    runCatching { audio?.release() }
+                    audio = null
+                    session.close()
+                }
             }
             SpeechPackDownloadManager(this).markModelTested(SpeechModelCatalog.chatWorkWakeWord(), result.isSuccess)
             runOnUiThread {
                 if (result.isSuccess) {
                     AlertDialog.Builder(this)
-                        .setTitle("Wake Word Model Ready")
-                        .setMessage("The offline English keyword model and Hey ChatWork phrase loaded successfully. Enable listening from AI Assistant to start the microphone foreground service.")
+                        .setTitle("Wake Word Test Passed")
+                        .setMessage("Microphone input is working and the wake-word detector recognized: ${result.getOrThrow()}. You can now activate JARVIS. This test confirms live wake-word detection; background-service stability must still be tested separately on this phone.")
                         .setPositiveButton("OK", null)
                         .show()
                 } else {
                     AlertDialog.Builder(this)
                         .setTitle("Wake Word Test Failed")
-                        .setMessage(result.exceptionOrNull()?.message ?: "Could not initialize the wake-word model.")
+                        .setMessage(result.exceptionOrNull()?.message ?: "Microphone or wake-word detection failed.")
                         .setPositiveButton("OK", null)
                         .show()
                 }
