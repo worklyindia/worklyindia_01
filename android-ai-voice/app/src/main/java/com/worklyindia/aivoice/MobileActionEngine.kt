@@ -43,7 +43,17 @@ object MobileActionEngine {
             return "JARVIS Mobile Control is not connected. Open Assistant Tools → JARVIS Mobile Control and enable its Accessibility permission first."
         }
         val existing = JarvisAgentTaskManager.current(context)
-        val resumeRequested = spokenRequest.contains("resume", true) ||
+        val normalizedRequest = spokenRequest.trim().lowercase(Locale.ROOT)
+        if (existing?.state == JarvisAgentTaskManager.State.PAUSED &&
+            listOf("cancel task", "stop task", "cancel it", "kaam cancel", "band karo").any { normalizedRequest.contains(it) }
+        ) {
+            JarvisAgentTaskManager.cancel(context)
+            return "JARVIS task cancelled. No further actions will be performed."
+        }
+        val awaitingUserInput = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
+            existing.lastError.startsWith("WAITING_FOR_USER:")
+        val resumeRequested = awaitingUserInput ||
+            spokenRequest.contains("resume", true) ||
             spokenRequest.contains("continue task", true) ||
             spokenRequest.contains("task continue", true) ||
             spokenRequest.contains("aage chalao", true) ||
@@ -84,8 +94,9 @@ Decide ONLY the next single action from the current screen. Re-plan after every 
 Return JSON only:
 {"done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""}}
 If complete: {"done":true,"needs_user":false,"message":"...","action":null}.
-If confirmation, manual choice, sign-in, CAPTCHA, permission, or sensitive step is needed:
-{"done":false,"needs_user":true,"message":"...","action":null}.
+If confirmation, manual choice, sign-in, CAPTCHA, permission, sensitive step, an ambiguous request, or an unclear screen is encountered:
+{"done":false,"needs_user":true,"message":"Ask one specific question in the user's language; explain exactly what choice or clarification is needed.","action":null}.
+Never guess when the user's intent or the visible control is unclear. If the task is paused awaiting the user's answer, treat their next spoken reply as the clarification and continue the same task from the current screen.
 Supported actions:
 open_app, global (back/home/recents), scroll (up/down), scroll_horizontal (left/right), tap_text, type_text,
 open_settings (wifi/bluetooth/display/sound/notifications/location),
@@ -122,8 +133,8 @@ ${screen.take(6500)}
             }
             if (root.optBoolean("needs_user", false)) {
                 val reason = root.optString("message").ifBlank { "A user decision is required." }
-                JarvisAgentTaskManager.pause(context, reason)
-                return "JARVIS paused: $reason"
+                JarvisAgentTaskManager.pause(context, "WAITING_FOR_USER: $reason")
+                return "JARVIS needs your answer: $reason"
             }
             if (root.optBoolean("done", false)) {
                 val message = root.optString("message").ifBlank { "Requested task appears complete." }
