@@ -100,7 +100,7 @@ object WakeWordEngineFactory {
         val compact = normalized.replace(" ", "")
         return compact.contains("heychatwork") ||
             Regex("""\\bhey\\s+chat\\s+work\\b""").containsMatchIn(normalized) ||
-            Regex("""\\bhey\\s+chatwork\\b""").containsMatchIn(normalized)
+            Regex("""\bhey\s+chatwork\b""").containsMatchIn(normalized)
     }
 
     private fun installArchive(downloadDir: File, modelDir: File) {
@@ -120,7 +120,7 @@ object WakeWordEngineFactory {
             ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
-                    val segments = entry.name.replace('\\\\', '/').split('/').filter { it.isNotBlank() }
+                    val segments = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
                     if (segments.size <= 1) continue
                     // Strip the archive's single top-level folder.
                     val relative = segments.drop(1).joinToString("/")
