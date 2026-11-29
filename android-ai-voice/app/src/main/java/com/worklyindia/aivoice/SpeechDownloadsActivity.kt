@@ -83,7 +83,7 @@ class SpeechDownloadsActivity : Activity() {
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
-        addSpeechPack(list,"Hey ChatWork · English Wake Word","Vosk offline English model · about 40 MB · runs on this phone; microphone foreground notification is required while listening",SpeechModelCatalog.chatWorkWakeWord())
+        addSpeechPack(list,"JARVIS · English Wake Word","Vosk offline English model · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
         list.addView(label("OFFLINE AI CHAT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
         qwenManager.models.forEach { addQwenCard(list,it) }
         list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
@@ -306,10 +306,17 @@ class SpeechDownloadsActivity : Activity() {
             minHeight = dp(42)
             visibility = View.GONE
         }
+        val editWakePhrase = Button(this).apply {
+            text = "Edit Voice Command"
+            isAllCaps = false
+            minHeight = dp(42)
+            visibility = if (isWakeWord) View.VISIBLE else View.GONE
+        }
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
         modelCard.addView(test)
+        if (isWakeWord) modelCard.addView(editWakePhrase)
         test.setOnClickListener {
             when {
                 isKokoro -> showKokoroTest(pack)
@@ -318,6 +325,7 @@ class SpeechDownloadsActivity : Activity() {
                 else -> showTtsTest(pack)
             }
         }
+        editWakePhrase.setOnClickListener { showWakePhraseEditor() }
         val row = DownloadRow(status, progress, action) {
             val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull() ?: return@DownloadRow
             val supportedReason = speechPackSupportReason(pack)
@@ -416,6 +424,29 @@ class SpeechDownloadsActivity : Activity() {
         "%.0f MB".format(Locale.US, bytes / 1_000_000.0)
     }
 
+    private fun showWakePhraseEditor() {
+        if (WakeWordAssistantService.isRunning || getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
+            Toast.makeText(this, "Stop JARVIS before editing its wake phrase.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val current = JarvisSettingsStore.read(this).wakeWordPhrase
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(current)
+            hint = "Example: JARVIS"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        AlertDialog.Builder(this).setTitle("Edit Voice Command / Wake Word")
+            .setMessage("Set an English phrase of up to 4 words. Examples: JARVIS, Hello JARVIS, Wake Up JARVIS.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                runCatching { JarvisSettingsStore.setWakeWordPhrase(this, input.text.toString()) }
+                    .onSuccess { Toast.makeText(this, "Wake phrase saved: ${JarvisSettingsStore.read(this).wakeWordPhrase}", Toast.LENGTH_LONG).show(); refreshAll() }
+                    .onFailure { Toast.makeText(this, it.message ?: "Could not save wake phrase.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+
     private fun showWakeWordTest() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeWordTest = true
@@ -424,7 +455,7 @@ class SpeechDownloadsActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Live Wake Word Test")
-            .setMessage("Microphone test will run for up to 20 seconds. Speak clearly: “Hey ChatWork”. Keep the phone near you and allow microphone access.")
+            .setMessage("Microphone test will run for up to 20 seconds. Speak clearly: “${JarvisSettingsStore.read(this).wakeWordPhrase}”. Keep the phone near you and allow microphone access.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Start microphone test") { _, _ -> runWakeWordMicrophoneTest() }
             .show()
@@ -443,12 +474,13 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun runWakeWordMicrophoneTest() {
-        Toast.makeText(this, "Listening… say Hey ChatWork, then speak a short command", Toast.LENGTH_LONG).show()
+        val wakePhrase = JarvisSettingsStore.read(this).wakeWordPhrase
+        Toast.makeText(this, "Listening… say $wakePhrase, then speak a short command", Toast.LENGTH_LONG).show()
         ttsExecutor.execute {
             var audio: AudioRecord? = null
             val finalResult = runCatching {
                 val cfg = JarvisSettingsStore.read(this)
-                val session = WakeWordEngineFactory.open(this)
+                val session = WakeWordEngineFactory.open(this, cfg.wakeWordModel, cfg.wakeWordPhrase)
                 try {
                     val minBuffer = AudioRecord.getMinBufferSize(WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                     check(minBuffer > 0) { "This phone cannot open 16 kHz microphone input (AudioRecord=$minBuffer)." }
