@@ -162,5 +162,5 @@ object WakeWordEngineFactory {
     }
 
     const val SAMPLE_RATE = 16_000
-    const val WAKE_PHRASE = "JARVIS"
+    const val WAKE_PHRASE = "Hey ChatWork"
 }
