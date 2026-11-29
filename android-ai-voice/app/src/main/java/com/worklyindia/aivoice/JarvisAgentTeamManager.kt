@@ -116,10 +116,13 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
     }
 
     fun markNextStepDone(context: Context, id: String): Task? = update(context, id) {
-        val next = it.steps.indices.firstOrNull { index -> index !in it.completedSteps } ?: return@updateTransform it
-        val completed = it.completedSteps + next
-        val progress = if (it.steps.isEmpty()) 0 else completed.size * 100 / it.steps.size
-        it.copy(completedSteps = completed, progress = progress, status = if (progress == 100) "READY_FOR_VERIFICATION" else "IN_PROGRESS", report = "Step ${next + 1} marked complete by the user. This is not automatic device verification.", updatedAt = System.currentTimeMillis())
+        val next = it.steps.indices.firstOrNull { index -> index !in it.completedSteps }
+        if (next == null) it
+        else {
+            val completed = it.completedSteps + next
+            val progress = if (it.steps.isEmpty()) 0 else completed.size * 100 / it.steps.size
+            it.copy(completedSteps = completed, progress = progress, status = if (progress == 100) "READY_FOR_VERIFICATION" else "IN_PROGRESS", report = "Step ${next + 1} marked complete by the user. This is not automatic device verification.", updatedAt = System.currentTimeMillis())
+        }
     }
 
     fun verifyComplete(context: Context, id: String): Task? = update(context, id) {
@@ -163,5 +166,4 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
         return (0 until length()).mapNotNull { optInt(it, -1).takeIf { n -> n >= 0 } }.toSet()
     }
 
-    private inline fun <T> updateTransform(block: () -> T): T = block()
 }
