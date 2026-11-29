@@ -129,7 +129,7 @@ class WakeWordAssistantService : Service() {
             var activeAudio = createWakeWordRecorder()
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
-            publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · STT ${sttLanguages.joinToString()} · TTS ${ttsLanguages.joinToString()}")
+            publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
 
             val history = StringBuilder()
             history.append("System: You are JARVIS, ChatWork’s calm, concise voice assistant. Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user’s language, keep spoken answers clear and brief, and ask before any consequential action. You cannot control phone settings, read private device data, or perform actions outside this conversation.\n")
@@ -165,7 +165,7 @@ class WakeWordAssistantService : Service() {
                         "Microphone could not reconnect after 5 attempts: ${lastFailure?.message ?: "recording was interrupted"}"
                     )
                     audio = activeAudio
-                    publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguages.joinToString()} · On-device")
+                    publishStatus(STATUS_LISTENING, "Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
                     continue
                 }
                 if (count == 0) continue
@@ -193,7 +193,9 @@ class WakeWordAssistantService : Service() {
                             runCatching { activeAudio.release() }
                             recorder = null
                             audio = null
-                            val text = MobileSpeechBridge.recognize(this, sttLanguage)
+                            val text = runCatching { MobileSpeechBridge.recognize(this, sttLanguage) }
+                                .onFailure { updateNotification("Mobile Google Mic error · ${it.message ?: "Try again"}") }
+                                .getOrDefault("")
                             activeAudio = createWakeWordRecorder()
                             audio = activeAudio
                             text to sttLanguage
