@@ -55,10 +55,12 @@ object WakeWordEngineFactory {
         require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val pack = SpeechModelCatalog.chatWorkWakeWord()
         if (SpeechPackDownloadManager(context).snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) return false
-        val dir = File(SpeechPackDownloadManager(context).modelDirectory(pack), MODEL_FOLDER)
-        return File(dir, "am/final.mdl").isFile &&
-            File(dir, "conf/mfcc.conf").isFile &&
-            File(dir, "graph/HCLG.fst").isFile
+        val downloadDir = manager.modelDirectory(pack)
+        val dir = File(downloadDir, MODEL_FOLDER)
+        // The small en-us-0.15 model uses the split HCLr.fst + Gr.fst graph,
+        // not HCLG.fst (that filename belongs to other Vosk model packages).
+        return isCompatibleModelDirectory(dir) ||
+            File(downloadDir, ARCHIVE_NAME).let { it.isFile && it.length() == 41_205_931L }
     }
 
     fun open(context: Context, modelId: String = DEFAULT_MODEL_ID): Session {
@@ -71,10 +73,8 @@ object WakeWordEngineFactory {
         }
         val modelDir = File(manager.modelDirectory(pack), MODEL_FOLDER)
         installArchive(manager.modelDirectory(pack), modelDir)
-        check(File(modelDir, "am/final.mdl").isFile &&
-            File(modelDir, "conf/mfcc.conf").isFile &&
-            File(modelDir, "graph/HCLG.fst").isFile) {
-            "The Vosk English model is incomplete. Delete it and download again."
+        check(isCompatibleModelDirectory(modelDir)) {
+            "The Vosk English model is incomplete. Delete the model and download it again."
         }
 
         val model = Model(modelDir.absolutePath)
@@ -102,6 +102,13 @@ object WakeWordEngineFactory {
             Regex("""\bhey\s+chat\s+work\b""").containsMatchIn(normalized) ||
             Regex("""\bhey\s+chatwork\b""").containsMatchIn(normalized)
     }
+
+    private fun isCompatibleModelDirectory(dir: File): Boolean =
+        File(dir, "am/final.mdl").isFile &&
+            File(dir, "conf/mfcc.conf").isFile &&
+            File(dir, "graph/HCLr.fst").isFile &&
+            File(dir, "graph/Gr.fst").isFile &&
+            File(dir, "graph/phones/word_boundary.int").isFile
 
     private fun installArchive(downloadDir: File, modelDir: File) {
         if (File(modelDir, "am/final.mdl").isFile &&
@@ -135,10 +142,8 @@ object WakeWordEngineFactory {
                     zip.closeEntry()
                 }
             }
-            check(File(staging, "am/final.mdl").isFile &&
-                File(staging, "conf/mfcc.conf").isFile &&
-                File(staging, "graph/HCLG.fst").isFile) {
-                "The downloaded archive is not a compatible Vosk English model."
+            check(isCompatibleModelDirectory(staging)) {
+                "The downloaded archive is not a compatible Vosk English model. Expected am/final.mdl, conf/mfcc.conf, graph/HCLr.fst and graph/Gr.fst."
             }
             modelDir.deleteRecursively()
             check(staging.renameTo(modelDir)) { "Could not install the Vosk English model." }
