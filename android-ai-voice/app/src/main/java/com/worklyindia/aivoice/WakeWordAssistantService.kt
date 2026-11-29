@@ -193,42 +193,36 @@ class WakeWordAssistantService : Service() {
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_BEGIN", "samples=" + count)
-                session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
-                if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_OK")
-                while (session.spotter.isReady(session.stream)) {
-                    if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_BEGIN")
-                    session.spotter.decode(session.stream)
-                    if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_OK")
-                    val detected = session.spotter.getResult(session.stream).keyword
-                    if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_RESULT_OK", "keywordDetected=" + detected.isNotBlank())
-                    firstWakeDecode = false
-                    if (detected.isNotBlank()) {
-                        session.spotter.reset(session.stream)
-                        updateNotification("Hey ChatWork detected · Speak now")
-                        val commandSamples = captureCommand(activeAudio, buffer)
-                        if (commandSamples.isNotEmpty()) {
-                            updateNotification("Converting your speech offline…")
-                            val (userText, recognizedLanguage) = transcribeSelectedLanguages(commandSamples, sttLanguages)
-                            if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
-                            if (userText.isNotBlank()) {
-                                history.append("User: ").append(userText).append("\n")
-                                if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                                updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
-                                val answer = JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
-                                history.append("Assistant: ").append(answer).append("\n")
-                                if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                                updateNotification("Speaking with selected ${ttsModel.uppercase(Locale.ROOT)} voice…")
-                                speakWithSelectedLanguage(answer, ttsLanguages, ttsModel)
-                                discardPlaybackAudio(activeAudio, buffer)
-                            } else {
-                                updateNotification("No speech recognized · Listening for Hey ChatWork")
-                            }
+                if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_BEGIN")
+                val detected = session.processAudioFrame(samples)
+                if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_OK")
+                if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_RESULT_OK", "keywordDetected=" + !detected.isNullOrBlank())
+                firstWakeDecode = false
+                if (!detected.isNullOrBlank()) {
+                    updateNotification("Hey ChatWork detected · Speak now")
+                    val commandSamples = captureCommand(activeAudio, buffer)
+                    if (commandSamples.isNotEmpty()) {
+                        updateNotification("Converting your speech offline…")
+                        val (userText, recognizedLanguage) = transcribeSelectedLanguages(commandSamples, sttLanguages)
+                        if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
+                        if (userText.isNotBlank()) {
+                            history.append("User: ").append(userText).append("\\n")
+                            if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
+                            updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
+                            val answer = JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
+                            history.append("Assistant: ").append(answer).append("\\n")
+                            if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
+                            updateNotification("Speaking with selected ${ttsModel.uppercase(Locale.ROOT)} voice…")
+                            speakWithSelectedLanguage(answer, ttsLanguages, ttsModel)
+                            discardPlaybackAudio(activeAudio, buffer)
                         } else {
-                            updateNotification("No command heard · Listening for Hey ChatWork")
+                            updateNotification("No speech recognized · Listening for Hey ChatWork")
                         }
-                        session.spotter.reset(session.stream)
-                        updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
+                    } else {
+                        updateNotification("No command heard · Listening for Hey ChatWork")
                     }
+                    session.reset()
+                    updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
                 }
                 firstAudioFrame = false
             }
