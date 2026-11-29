@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Account-scoped settings; API keys are encrypted with Android Keystore. */
 object JarvisSettingsStore {
- data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline")
+ data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID)
  private const val PREFS="chatwork_jarvis_account_settings"; private const val ALIAS="chatwork_jarvis_api_key_v1"
  private fun scope(c:Context):String {
   val token=SecureDeviceTokenStore.readAccessToken(c)?:return "signed_in"
@@ -37,12 +37,13 @@ object JarvisSettingsStore {
   }
   val stt=p.getString(k(c,"stt"),"hi")?:"hi";val tts=p.getString(k(c,"tts"),"hi")?:"hi"
   fun list(name:String,fallback:String):List<String> = runCatching { val a=JSONArray(p.getString(k(c,name),"[]")?:"[]");(0 until a.length()).map{a.getString(it)}.distinct() }.getOrDefault(emptyList()).ifEmpty{listOf(fallback)}
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline")
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",p.getString(k(c,"wake_word_model"),WakeWordEngineFactory.DEFAULT_MODEL_ID)?:WakeWordEngineFactory.DEFAULT_MODEL_ID)
  }
- fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline") {
+ fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID) {
   require(provider in setOf("groq","gemini"))
    require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
   require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
+   require(wakeWordModel in WakeWordEngineFactory.supportedModelIds()) { "Unsupported JARVIS wake-word model." }
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
   val old=read(c)
@@ -51,7 +52,7 @@ object JarvisSettingsStore {
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first())
    .putString(k(c,"stt_languages"),JSONArray(stt).toString()).putString(k(c,"tts_languages"),JSONArray(tts).toString()).putString(k(c,"tts_model"),ttsModel)
-   .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine)
+   .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine).putString(k(c,"wake_word_model"),wakeWordModel)
   if(key.isNotBlank())e.putString(k(c,"key"),encrypt(key.trim()))
   check(e.commit()) { "Could not persist JARVIS settings to app storage." }
  }
