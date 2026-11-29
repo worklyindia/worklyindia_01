@@ -29,17 +29,22 @@ object SpeechModelCatalog {
         val totalBytes: Long get() = files.sumOf { it.expectedBytes }
     }
 
-    private const val CHATWORK_WAKE_WORD_ARCHIVE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01-mobile.tar.bz2"
+    private const val CHATWORK_WAKE_WORD_ARCHIVE = "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
 
-    /** Free, on-device Sherpa-ONNX English keyword-spotting pack for JARVIS. */
+    /** Free, on-device Vosk English model for the ChatWork wake phrase. */
     fun chatWorkWakeWord(): Pack = Pack(
-        id = "chatwork-wake-word-en",
-        title = "JARVIS Wake Word · English",
+        id = "chatwork-wake-word-vosk-en",
+        title = "ChatWork Wake Word · Vosk English",
         languageCode = "en",
-        license = "Apache-2.0 (Sherpa-ONNX model; see upstream release)",
-        repository = "k2-fsa/sherpa-onnx · kws-models release",
+        license = "Apache-2.0 (Vosk model)",
+        repository = "alphacep/vosk-api · vosk-model-small-en-us-0.15",
         files = listOf(
-            ModelFile("kws-model.tar.bz2", CHATWORK_WAKE_WORD_ARCHIVE, 15_667_804L)
+            ModelFile(
+                "vosk-model-small-en-us-0.15.zip",
+                CHATWORK_WAKE_WORD_ARCHIVE,
+                41_205_931L,
+                "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"
+            )
         )
     )
     private const val INDICCONFORMER = "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/main"

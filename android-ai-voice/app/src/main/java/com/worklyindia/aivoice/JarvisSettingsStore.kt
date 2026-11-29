@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Account-scoped settings; API keys are encrypted with Android Keystore. */
 object JarvisSettingsStore {
- data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra")
+ data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE,val primaryLanguage:String = ttsLanguage)
  private const val PREFS="chatwork_jarvis_account_settings"; private const val ALIAS="chatwork_jarvis_api_key_v1"
  private fun scope(c:Context):String {
   val token=SecureDeviceTokenStore.readAccessToken(c)?:return "signed_in"
@@ -37,30 +37,85 @@ object JarvisSettingsStore {
   }
   val stt=p.getString(k(c,"stt"),"hi")?:"hi";val tts=p.getString(k(c,"tts"),"hi")?:"hi"
   fun list(name:String,fallback:String):List<String> = runCatching { val a=JSONArray(p.getString(k(c,name),"[]")?:"[]");(0 until a.length()).map{a.getString(it)}.distinct() }.getOrDefault(emptyList()).ifEmpty{listOf(fallback)}
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra")
+  val primary = p.getString(k(c,"primary_language"), tts)?.takeIf { it in TTS_CODES } ?: "hi"
+  val savedWakeModel = p.getString(k(c,"wake_word_model"), null)
+  val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
+      ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
+  if (savedWakeModel != wakeModel) p.edit().putString(k(c,"wake_word_model"), wakeModel).apply()
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,p.getString(k(c,"wake_word_phrase"),WakeWordEngineFactory.WAKE_PHRASE) ?: WakeWordEngineFactory.WAKE_PHRASE,primary)
  }
- fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra") {
+ fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi") {
   require(provider in setOf("groq","gemini"))
    require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
+  require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
+   require(wakeWordModel in WakeWordEngineFactory.supportedModelIds()) { "Unsupported JARVIS wake-word model." }
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
+  require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   val old=read(c)
   require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider)) { "Enter a new API key when changing provider." }
-  val stt=sttLanguages.distinct();val tts=ttsLanguages.distinct()
+  val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
-   .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first())
+   .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
    .putString(k(c,"stt_languages"),JSONArray(stt).toString()).putString(k(c,"tts_languages"),JSONArray(tts).toString()).putString(k(c,"tts_model"),ttsModel)
+   .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine).putString(k(c,"wake_word_model"),wakeWordModel)
   if(key.isNotBlank())e.putString(k(c,"key"),encrypt(key.trim()))
   check(e.commit()) { "Could not persist JARVIS settings to app storage." }
  }
+ fun setWakeWordPhrase(c:Context, phrase:String) {
+  val normalized=WakeWordEngineFactory.normalizePhrase(phrase)
+  require(normalized.isNotBlank() && normalized.length in 2..32 && normalized.split(" ").size <= 4) { "Wake phrase must be 1–4 English words (2–32 characters)." }
+  require(normalized.all { it in 'a'..'z' || it==' ' }) { "Use English letters only for the wake phrase." }
+  check(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(k(c,"wake_word_phrase"),normalized).commit()) { "Could not save the wake phrase." }
+ }
  fun setActive(c:Context,v:Boolean)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(k(c,"active"),v).commit()
+
+ /** Live research using Gemini's Google Search grounding. Groq does not expose web search here. */
+ fun generateResearchReply(c:Context,prompt:String,cfg:Config):String {
+  check(cfg.provider=="gemini") { "Live web research in JARVIS currently requires Gemini. Select Gemini in JARVIS Setup and save its API key." }
+  check(cfg.apiKey.isNotBlank()) { "Save your Gemini API key in JARVIS Setup before starting live research." }
+  val url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}"
+  val connection=(URL(url).openConnection() as HttpURLConnection).apply {
+   requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
+   setRequestProperty("Content-Type","application/json")
+  }
+  try {
+   val body=JSONObject()
+    .put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(10000))))))
+    .put("tools",JSONArray().put(JSONObject().put("google_search",JSONObject())))
+    .put("generationConfig",JSONObject().put("temperature",0.3).put("maxOutputTokens",1200))
+   connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+   val code=connection.responseCode
+   val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+   val root=runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+   check(code in 200..299) {
+    root.optJSONObject("error")?.optString("message")?.ifBlank { "Gemini Search HTTP $code" }
+     ?: "Gemini Search HTTP $code"
+   }
+   val candidate=root.optJSONArray("candidates")?.optJSONObject(0)
+    ?: error("Gemini Search returned no candidate.")
+   val parts=candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+   val answer=(0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\n").trim()
+   check(answer.isNotBlank()) { "Gemini Search returned an empty answer." }
+   val chunks=candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
+   val sources=linkedMapOf<String,String>()
+   if(chunks!=null) for(i in 0 until chunks.length()) {
+    val web=chunks.optJSONObject(i)?.optJSONObject("web") ?: continue
+    val uri=web.optString("uri").trim()
+    val title=web.optString("title").trim().ifBlank { uri }
+    if(uri.startsWith("https://") || uri.startsWith("http://")) sources.putIfAbsent(uri,title)
+   }
+   return if(sources.isEmpty()) answer + "\n\nGoogle Search did not return source links for this response; verify important details."
+    else answer + "\n\nSources:\n" + sources.entries.take(8).joinToString("\n") { "- ${it.value}: ${it.key}" }
+  } finally { connection.disconnect() }
+ }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   val h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
   try {
-   val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
-   else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, ChatWork's concise multilingual assistant. Reply in the user's language.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
+   val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow the explicit response-language instructions. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be warm, empathetic and natural.")))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
+   else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
    h.outputStream.use{it.write(body.toString().toByteArray())};val code=h.responseCode
    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();val o=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
    check(code in 200..299){o.optJSONObject("error")?.optString("message")?.ifBlank{"AI provider HTTP $code"}?:o.optString("message").ifBlank{"AI provider HTTP $code"}}

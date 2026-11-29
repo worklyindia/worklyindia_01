@@ -3,6 +3,9 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 
 /**
  * Applies the same visible status/navigation bars and safe content insets to
@@ -12,6 +15,9 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
+        // A process restart must never leave a stale RUNNING task that looks active.
+        // Keep its last in-flight step for review; do not automatically replay phone actions.
+        runCatching { JarvisAgentTaskManager.recoverInterrupted(this) }
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -21,6 +27,22 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityStarted(activity: Activity) = Unit
     override fun onActivityResumed(activity: Activity) {
         ChatWorkTheme.applyContentInsets(activity)
+        // When Android/ an OEM reclaims the process, report the last durable
+        // JARVIS stage and make one rate-limited restart attempt while the app
+        // is visibly foregrounded (the safe window for a microphone FGS start).
+        JarvisCrashBreadcrumbs.reportIfUnclean(activity)
+        val config = runCatching { JarvisSettingsStore.read(activity) }.getOrNull() ?: return
+        if (!config.active || WakeWordAssistantService.isRunning) return
+        if (activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val recovery = activity.getSharedPreferences("jarvis_service_recovery", Activity.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - recovery.getLong("last_attempt_at", 0L) < 30_000L) return
+        recovery.edit().putLong("last_attempt_at", now).apply()
+        runCatching {
+            val service = Intent(activity, WakeWordAssistantService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) activity.startForegroundService(service)
+            else activity.startService(service)
+        }
     }
     override fun onActivityPaused(activity: Activity) = Unit
     override fun onActivityStopped(activity: Activity) = Unit

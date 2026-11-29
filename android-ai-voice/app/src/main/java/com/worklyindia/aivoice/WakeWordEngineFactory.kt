@@ -1,160 +1,152 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.KeywordSpotter
-import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineStream
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import org.json.JSONObject
+import org.vosk.Model
+import org.vosk.Recognizer
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.security.MessageDigest
+import java.util.Locale
+import java.util.zip.ZipInputStream
 
-/** Installs and opens the free, on-device Sherpa-ONNX JARVIS keyword spotter. */
+/**
+ * Vosk-based on-device wake-word recognizer.
+ *
+ * Sherpa-ONNX is intentionally not used in this wake-word path. Sherpa remains
+ * available to the app's separate offline TTS engines.
+ */
 object WakeWordEngineFactory {
-    private data class RequiredFile(val name: String, val bytes: Long, val sha256: String)
+    const val DEFAULT_MODEL_ID = "chatwork-wake-word-vosk-en"
+    const val SAMPLE_RATE = 16_000
+    const val WAKE_PHRASE = "JARVIS"
 
-    private val requiredFiles = listOf(
-        RequiredFile(
-            "encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-            4_000_908L,
-            "7d5a25fbc14b423074fe0c58e1be388ccf3f1a815c649980232a0c47f81875e4"
-        ),
-        RequiredFile(
-            "decoder-epoch-12-avg-2-chunk-16-left-64.onnx",
-            1_063_189L,
-            "f61ebd3eed3773a44d088d53dfae92dbb6aec4839f4dcaee2d402414741663a3"
-        ),
-        RequiredFile(
-            "joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx",
-            163_380L,
-            "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c"
-        ),
-        RequiredFile(
-            "tokens.txt",
-            5_006L,
-            "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53"
-        ),
-        RequiredFile(
-            "bpe.model",
-            244_837L,
-            "c8a2a0129c4ab8e463164c142f82d25649661b122c8cd0b7aab5c9e80b90ad24"
-        )
-    )
+    private const val ARCHIVE_NAME = "vosk-model-small-en-us-0.15.zip"
+    private const val MODEL_FOLDER = "model"
 
     class Session internal constructor(
-        val spotter: KeywordSpotter,
-        val stream: OnlineStream
+        private val model: Model,
+        private val recognizer: Recognizer,
+        private val wakePhrase: String
     ) : AutoCloseable {
+        /** Returns the recognized wake phrase when it is present in the current partial/final result. */
+        fun accept(samples: ShortArray, count: Int): String? {
+            require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
+            val completed = recognizer.acceptWaveForm(samples, count)
+            val json = if (completed) recognizer.result else recognizer.partialResult
+            val text = runCatching {
+                val result = JSONObject(json)
+                if (completed) result.optString("text") else result.optString("partial")
+            }.getOrDefault("")
+            return text.takeIf { matchesWakePhrase(it, wakePhrase) }
+        }
+
+        fun reset() = recognizer.reset()
+
         override fun close() {
-            runCatching { stream.release() }
-            runCatching { spotter.release() }
+            runCatching { recognizer.close() }
+            runCatching { model.close() }
         }
     }
 
-    fun isReady(context: Context): Boolean {
+    fun supportedModelIds(): List<String> = listOf(DEFAULT_MODEL_ID)
+
+    fun isReady(context: Context, modelId: String = DEFAULT_MODEL_ID): Boolean {
+        require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val pack = SpeechModelCatalog.chatWorkWakeWord()
-        return SpeechPackDownloadManager(context).snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE
+        val manager = SpeechPackDownloadManager(context)
+        if (manager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) return false
+        val downloadDir = manager.modelDirectory(pack)
+        val dir = File(downloadDir, MODEL_FOLDER)
+        // The small en-us-0.15 model uses the split HCLr.fst + Gr.fst graph,
+        // not HCLG.fst (that filename belongs to other Vosk model packages).
+        return isCompatibleModelDirectory(dir) ||
+            File(downloadDir, ARCHIVE_NAME).let { it.isFile && it.length() == 41_205_931L }
     }
 
-    fun open(context: Context): Session {
+    fun open(context: Context, modelId: String = DEFAULT_MODEL_ID, wakePhrase: String = WAKE_PHRASE): Session {
+        val normalizedPhrase = normalizePhrase(wakePhrase)
+        require(normalizedPhrase.isNotBlank()) { "Enter an English JARVIS wake phrase." }
+        require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val app = context.applicationContext
         val pack = SpeechModelCatalog.chatWorkWakeWord()
         val manager = SpeechPackDownloadManager(app)
         check(manager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) {
-            "Download the ChatWork Wake Word model from Download Models first."
+            "Download the Vosk English Wake Word model from Download Models first."
         }
-        val modelDir = File(manager.modelDirectory(pack), "model")
+        val modelDir = File(manager.modelDirectory(pack), MODEL_FOLDER)
         installArchive(manager.modelDirectory(pack), modelDir)
-        val encoder = File(modelDir, requiredFiles[0].name)
-        val decoder = File(modelDir, requiredFiles[1].name)
-        val joiner = File(modelDir, requiredFiles[2].name)
-        val tokens = File(modelDir, requiredFiles[3].name)
-        val bpe = File(modelDir, requiredFiles[4].name)
-        val keywords = File(modelDir, "keywords.txt")
-        val generatedKeywords = context.assets.open("jarvis_keywords.txt").bufferedReader().use { it.readText().trim() }
-        check(generatedKeywords.isNotBlank()) { "The generated JARVIS keyword list is empty. Rebuild ChatWork to regenerate it." }
-        if (!keywords.isFile || keywords.readText().trim() != generatedKeywords) {
-            keywords.writeText(generatedKeywords + "\n")
+        check(isCompatibleModelDirectory(modelDir)) {
+            "The Vosk English model is incomplete. Delete the model and download it again."
         }
 
-        val modelConfig = OnlineModelConfig(
-            transducer = OnlineTransducerModelConfig(
-                encoder = encoder.absolutePath,
-                decoder = decoder.absolutePath,
-                joiner = joiner.absolutePath
-            ),
-            tokens = tokens.absolutePath,
-            numThreads = 1,
-            provider = "cpu",
-            modelType = "zipformer2",
-            modelingUnit = "bpe",
-            bpeVocab = bpe.absolutePath
-        )
-        val spotter = KeywordSpotter(
-            config = KeywordSpotterConfig(
-                featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
-                modelConfig = modelConfig,
-                keywordsFile = keywords.absolutePath,
-                keywordsScore = 2.0f,
-                keywordsThreshold = 0.35f,
-                numTrailingBlanks = 2
-            )
-        )
+        val model = Model(modelDir.absolutePath)
         return try {
-            Session(spotter, spotter.createStream())
+            // Restrict decoding to the user's editable English wake phrase.
+            val grammar = org.json.JSONArray().put(normalizedPhrase).put("[unk]").toString()
+            val recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
+            Session(model, recognizer, normalizedPhrase)
         } catch (error: Throwable) {
-            spotter.release()
+            model.close()
             throw error
         }
     }
 
+    fun normalizePhrase(value: String): String =
+        value.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+
+    private fun matchesWakePhrase(text: String, wakePhrase: String): Boolean {
+        val normalized = normalizePhrase(text)
+        return normalized == wakePhrase || normalized.contains(" $wakePhrase ") ||
+            normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
+    }
+
+    private fun isCompatibleModelDirectory(dir: File): Boolean =
+        File(dir, "am/final.mdl").isFile &&
+            File(dir, "conf/mfcc.conf").isFile &&
+            File(dir, "graph/HCLr.fst").isFile &&
+            File(dir, "graph/Gr.fst").isFile &&
+            File(dir, "graph/phones/word_boundary.int").isFile
+
     private fun installArchive(downloadDir: File, modelDir: File) {
-        if (requiredFiles.all { verify(File(modelDir, it.name), it) }) return
-        val archive = File(downloadDir, "kws-model.tar.bz2")
-        check(archive.isFile && archive.length() == 15_667_804L) {
-            "The downloaded wake-word archive is incomplete. Delete it and download again."
+        if (isCompatibleModelDirectory(modelDir)) return
+
+        val archive = File(downloadDir, ARCHIVE_NAME)
+        check(archive.isFile && archive.length() == 41_205_931L) {
+            "The Vosk English model archive is incomplete. Delete it and download again."
         }
-        if (modelDir.exists()) modelDir.deleteRecursively()
-        check(modelDir.mkdirs() || modelDir.isDirectory) { "Could not create the wake-word model folder." }
-        val wanted = requiredFiles.associateBy { it.name }
-        TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(FileInputStream(archive)))).use { tar ->
-            while (true) {
-                val entry = tar.nextTarEntry ?: break
-                if (!entry.isFile) continue
-                val name = entry.name.substringAfterLast('/')
-                if (name !in wanted) continue
-                val target = File(modelDir, name)
-                FileOutputStream(target).use { output -> tar.copyTo(output) }
+        val staging = File(downloadDir, "vosk-unpack")
+        staging.deleteRecursively()
+        check(staging.mkdirs() || staging.isDirectory) { "Could not create the Vosk model folder." }
+
+        try {
+            ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val segments = entry.name.replace('\\', '/').split('/').filter { it.isNotBlank() }
+                    if (segments.size <= 1) continue
+                    // Strip the archive's single top-level folder.
+                    val relative = segments.drop(1).joinToString("/")
+                    val target = File(staging, relative)
+                    check(target.canonicalPath.startsWith(staging.canonicalPath + File.separator) || target.canonicalPath == staging.canonicalPath) {
+                        "Unsafe path in Vosk model archive."
+                    }
+                    if (entry.isDirectory) target.mkdirs() else {
+                        target.parentFile?.mkdirs()
+                        FileOutputStream(target).use { output -> zip.copyTo(output) }
+                    }
+                    zip.closeEntry()
+                }
             }
-        }
-        requiredFiles.forEach { required ->
-            check(verify(File(modelDir, required.name), required)) {
-                "Wake-word model validation failed for ${required.name}. Delete the model and download it again."
+            check(isCompatibleModelDirectory(staging)) {
+                "The downloaded archive is not a compatible Vosk English model. Expected am/final.mdl, conf/mfcc.conf, graph/HCLr.fst and graph/Gr.fst."
             }
+            modelDir.deleteRecursively()
+            check(staging.renameTo(modelDir)) { "Could not install the Vosk English model." }
+        } catch (error: Throwable) {
+            staging.deleteRecursively()
+            throw error
         }
     }
-
-    private fun verify(file: File, required: RequiredFile): Boolean {
-        if (!file.isFile || file.length() != required.bytes) return false
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        return actual.equals(required.sha256, ignoreCase = true)
-    }
-
-    const val SAMPLE_RATE = 16_000
-    const val WAKE_PHRASE = "JARVIS"
 }

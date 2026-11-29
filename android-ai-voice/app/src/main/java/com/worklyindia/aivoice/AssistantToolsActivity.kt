@@ -29,6 +29,7 @@ class AssistantToolsActivity : Activity() {
     private val toolsPrefs by lazy { getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
     private lateinit var assistantToggleButton: Button
+    private lateinit var aiConnectionStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,24 +38,34 @@ class AssistantToolsActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         root.addView(TextView(this).apply {
-            text = "ChatWork Assistant Tools"
+            text = "JARVIS Assistant Tools"
             textSize = 22f
         })
         root.addView(TextView(this).apply {
-            text = "Memories are stored locally. Files are only read after you choose them."
+            text = "AI-connected mobile assistant. Voice commands can control supported phone actions after you enable Mobile Control."
             setPadding(0, 12, 0, 12)
         })
         assistantToggleButton = addButton(assistantToggleLabel()) { toggleAssistant() }
+        aiConnectionStatus = TextView(this).apply {
+            text = aiConnectionLabel()
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(aiConnectionStatus)
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
+        addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
+        addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
+        addButton("JARVIS Call Manager · Open dialer") { openCallManager() }
+        addButton("Choose contact to call") { chooseContactToCall() }
+        addButton("JARVIS Agent Team Manager") { startActivity(Intent(this, JarvisAgentTeamActivity::class.java)) }
         addButton("AI Agent - Plan & Approval History") { startActivity(Intent(this, ChatWorkAgentActivity::class.java)) }
         addButton("Schedule phone reminder") { scheduleReminder() }
         addButton("Manage / cancel reminders") { manageReminders() }
         addButton("Add event to phone calendar") { addCalendarEvent() }
-        addButton("Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
+        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
         setContentView(root)
@@ -68,6 +79,61 @@ class AssistantToolsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::assistantToggleButton.isInitialized) refreshAssistantToggle()
+    }
+
+    private fun aiConnectionLabel(): String {
+        val config = JarvisSettingsStore.read(this)
+        return if (config.apiKey.isBlank()) "AI Connection: API key not saved"
+        else "AI Connection: API key saved · ${config.provider.uppercase(Locale.ROOT)} (tap Test AI Connection)"
+    }
+
+    private fun testAiConnection() {
+        val config = JarvisSettingsStore.read(this)
+        if (config.apiKey.isBlank()) {
+            Toast.makeText(this, "Save your AI provider API key in AI Settings first.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, JarvisSetupActivity::class.java))
+            return
+        }
+        aiConnectionStatus.text = "AI Connection: Testing…"
+        Thread {
+            val result = runCatching {
+                JarvisSettingsStore.generateReply(this, "Reply with exactly: JARVIS connected", config)
+            }
+            runOnUiThread {
+                if (result.isSuccess) {
+                    aiConnectionStatus.text = "AI Connection: Connected · ${config.provider.uppercase(Locale.ROOT)}"
+                    Toast.makeText(this, "JARVIS AI connected successfully.", Toast.LENGTH_LONG).show()
+                } else {
+                    aiConnectionStatus.text = "AI Connection: Failed · Check provider and API key"
+                    Toast.makeText(this, result.exceptionOrNull()?.message ?: "AI connection failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+
+
+    private fun chooseContactToCall() {
+        val intent = Intent(Intent.ACTION_PICK, android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        runCatching { startActivityForResult(intent, 7202) }
+            .onFailure { Toast.makeText(this, "No compatible contacts app is available.", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun openCallManager() {
+        val number = EditText(this).apply {
+            hint = "Phone number (include country code if needed)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+        }
+        AlertDialog.Builder(this).setTitle("JARVIS Call Manager")
+            .setMessage("JARVIS opens the phone dialer with this number. Review it and tap Call yourself.")
+            .setView(number).setNegativeButton("Cancel", null)
+            .setPositiveButton("Open Dialer") { _, _ ->
+                val value = number.text.toString().trim()
+                if (value.isBlank()) Toast.makeText(this, "Enter a phone number first.", Toast.LENGTH_SHORT).show()
+                else runCatching {
+                    startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(value))))
+                }.onFailure { Toast.makeText(this, "Could not open the phone dialer.", Toast.LENGTH_LONG).show() }
+            }.show()
     }
 
     private fun assistantToggleLabel(): String {
@@ -90,7 +156,7 @@ class AssistantToolsActivity : Activity() {
             runCatching { startService(stop) }.onFailure {
                 stopService(Intent(this, WakeWordAssistantService::class.java))
             }
-            Toast.makeText(this, "Hey ChatWork stopping…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "JARVIS stopping…", Toast.LENGTH_SHORT).show()
             assistantToggleButton.text = "AI Active · OFF — Tap to enable"
             return
         }
@@ -103,7 +169,7 @@ class AssistantToolsActivity : Activity() {
         val codes = arrayOf("hi", "gu", "en")
         val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         var selected = codes.indexOf(prefs.getString(WakeWordAssistantService.KEY_LANGUAGE, "hi")).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("Enable Hey ChatWork")
+        AlertDialog.Builder(this).setTitle("Enable JARVIS")
             .setMessage("Listening uses the microphone with a visible foreground notification. Processing stays on this phone.")
             .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
             .setNegativeButton("Cancel", null)
@@ -114,8 +180,8 @@ class AssistantToolsActivity : Activity() {
         val packs = SpeechPackDownloadManager(this)
         val missing = mutableListOf<String>()
         val wakePack = SpeechModelCatalog.chatWorkWakeWord()
-        if (!WakeWordEngineFactory.isReady(this)) missing.add("ChatWork Wake Word · English")
-        else if (!packs.isModelTested(wakePack)) missing.add("Test Model · ChatWork Wake Word")
+        if (!WakeWordEngineFactory.isReady(this)) missing.add("JARVIS Wake Word · English")
+        else if (!packs.isModelTested(wakePack)) missing.add("Test Model · JARVIS Wake Word")
         if (!OfflineSpeechEngineFactory.isReady(this, SpeechModelCatalog.indicConformer(language)))
             missing.add("IndicConformer ${language.uppercase(Locale.ROOT)} · Voice to Text")
         if (packs.snapshot(SpeechModelCatalog.indicTinyTts(language)).state != SpeechPackDownloadManager.State.COMPLETE)
@@ -159,7 +225,7 @@ class AssistantToolsActivity : Activity() {
         try {
             val intent = Intent(this, WakeWordAssistantService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            Toast.makeText(this, "Starting Hey ChatWork…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Starting JARVIS…", Toast.LENGTH_SHORT).show()
             assistantToggleButton.text = "AI Active · STARTING…"
             assistantToggleButton.isEnabled = false
             assistantToggleButton.postDelayed({
@@ -323,6 +389,29 @@ class AssistantToolsActivity : Activity() {
     @Deprecated("Legacy result callback for compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7202) {
+            if (resultCode != RESULT_OK || data?.data == null) return
+            val uri = data.data!!
+            val nameColumn = android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME
+            val numberColumn = android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+            runCatching {
+                contentResolver.query(uri, arrayOf(nameColumn, numberColumn), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val name = cursor.getString(cursor.getColumnIndexOrThrow(nameColumn))
+                        val number = cursor.getString(cursor.getColumnIndexOrThrow(numberColumn))
+                        AlertDialog.Builder(this)
+                            .setTitle("Call $name?")
+                            .setMessage("$number\\nJARVIS will open the dialer. You must review and tap Call.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Open Dialer") { _, _ ->
+                                startActivity(Intent(Intent.ACTION_DIAL,
+                                    android.net.Uri.parse("tel:" + android.net.Uri.encode(number))))
+                            }.show()
+                    }
+                }
+            }.onFailure { Toast.makeText(this, "Could not read the selected contact.", Toast.LENGTH_LONG).show() }
+            return
+        }
         if (requestCode != 7201 || resultCode != RESULT_OK || data == null) return
         val selectedUris = buildList {
             val clip = data.clipData

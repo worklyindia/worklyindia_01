@@ -1,4 +1,4 @@
 package com.worklyindia.aivoice
 
 /** Holds only the live service instance; never retains an Activity. */
-object MobileControlServiceRegistry { var service: ChatWorkMobileControlService? = null }
+object MobileControlServiceRegistry { @Volatile var service: ChatWorkMobileControlService? = null }

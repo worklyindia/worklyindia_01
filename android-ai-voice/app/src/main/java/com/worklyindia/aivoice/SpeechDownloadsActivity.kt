@@ -3,6 +3,11 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.AlertDialog
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.content.res.Configuration
 import android.content.Intent
 import android.net.Uri
@@ -26,6 +31,7 @@ import android.widget.TextView
 import java.util.Locale
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.sqrt
 
 class SpeechDownloadsActivity : Activity() {
     private val speechManager by lazy { SpeechPackDownloadManager(this) }
@@ -37,6 +43,7 @@ class SpeechDownloadsActivity : Activity() {
     private var choiceShowing = false
     private var availableRam = 0L
     private var activeMossPlayer: MediaPlayer? = null
+    private var pendingWakeWordTest = false
     private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
@@ -76,7 +83,7 @@ class SpeechDownloadsActivity : Activity() {
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
-        addSpeechPack(list,"Hey ChatWork · English Wake Word","Offline keyword spotting model · downloaded separately · requires microphone permission and a visible foreground notification when listening",SpeechModelCatalog.chatWorkWakeWord())
+        addSpeechPack(list,"JARVIS · English Wake Word","Vosk offline English model · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
         list.addView(label("OFFLINE AI CHAT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
         qwenManager.models.forEach { addQwenCard(list,it) }
         list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
@@ -292,17 +299,24 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
-        val isWakeWord = pack.id == "chatwork-wake-word-en"
+        val isWakeWord = pack.id == "chatwork-wake-word-vosk-en"
         val test = Button(this).apply {
             text = "Test Model"
             isAllCaps = false
             minHeight = dp(42)
             visibility = View.GONE
         }
+        val editWakePhrase = Button(this).apply {
+            text = "Edit Voice Command"
+            isAllCaps = false
+            minHeight = dp(42)
+            visibility = if (isWakeWord) View.VISIBLE else View.GONE
+        }
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
         modelCard.addView(test)
+        if (isWakeWord) modelCard.addView(editWakePhrase)
         test.setOnClickListener {
             when {
                 isKokoro -> showKokoroTest(pack)
@@ -311,6 +325,7 @@ class SpeechDownloadsActivity : Activity() {
                 else -> showTtsTest(pack)
             }
         }
+        editWakePhrase.setOnClickListener { showWakePhraseEditor() }
         val row = DownloadRow(status, progress, action) {
             val snapshot = runCatching { speechManager.snapshot(pack) }.getOrNull() ?: return@DownloadRow
             val supportedReason = speechPackSupportReason(pack)
@@ -409,30 +424,126 @@ class SpeechDownloadsActivity : Activity() {
         "%.0f MB".format(Locale.US, bytes / 1_000_000.0)
     }
 
+    private fun showWakePhraseEditor() {
+        if (WakeWordAssistantService.isRunning || getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
+            Toast.makeText(this, "Stop JARVIS before editing its wake phrase.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val current = JarvisSettingsStore.read(this).wakeWordPhrase
+        val input = EditText(this).apply {
+            setSingleLine(true)
+            setText(current)
+            hint = "Example: JARVIS"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        }
+        AlertDialog.Builder(this).setTitle("Edit Voice Command / Wake Word")
+            .setMessage("Set an English phrase of up to 4 words. Examples: JARVIS, Hello JARVIS, Wake Up JARVIS.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                runCatching { JarvisSettingsStore.setWakeWordPhrase(this, input.text.toString()) }
+                    .onSuccess { Toast.makeText(this, "Wake phrase saved: ${JarvisSettingsStore.read(this).wakeWordPhrase}", Toast.LENGTH_LONG).show(); refreshAll() }
+                    .onFailure { Toast.makeText(this, it.message ?: "Could not save wake phrase.", Toast.LENGTH_LONG).show() }
+            }.show()
+    }
+
     private fun showWakeWordTest() {
-        Toast.makeText(this, "Loading the offline Hey ChatWork keyword model…", Toast.LENGTH_SHORT).show()
-        ttsExecutor.execute {
-            val result = runCatching {
-                WakeWordEngineFactory.open(this).use { }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingWakeWordTest = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8421)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Live Wake Word Test")
+            .setMessage("Microphone test will run for up to 20 seconds. Speak clearly: “${JarvisSettingsStore.read(this).wakeWordPhrase}”. Keep the phone near you and allow microphone access.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start microphone test") { _, _ -> runWakeWordMicrophoneTest() }
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 8421) {
+            pendingWakeWordTest = false
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                runWakeWordMicrophoneTest()
+            } else {
+                Toast.makeText(this, "Microphone permission is required for the live wake-word test.", Toast.LENGTH_LONG).show()
             }
-            SpeechPackDownloadManager(this).markModelTested(SpeechModelCatalog.chatWorkWakeWord(), result.isSuccess)
+        }
+    }
+
+    private fun runWakeWordMicrophoneTest() {
+        val wakePhrase = JarvisSettingsStore.read(this).wakeWordPhrase
+        Toast.makeText(this, "Listening… say $wakePhrase, then speak a short command", Toast.LENGTH_LONG).show()
+        ttsExecutor.execute {
+            var audio: AudioRecord? = null
+            val finalResult = runCatching {
+                val cfg = JarvisSettingsStore.read(this)
+                val session = WakeWordEngineFactory.open(this, cfg.wakeWordModel, cfg.wakeWordPhrase)
+                try {
+                    val minBuffer = AudioRecord.getMinBufferSize(WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                    check(minBuffer > 0) { "This phone cannot open 16 kHz microphone input (AudioRecord=$minBuffer)." }
+                    audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 6400))
+                    check(audio?.state == AudioRecord.STATE_INITIALIZED) { "Android could not initialize the microphone." }
+                    audio?.startRecording()
+                    check(audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
+                    val buffer = ShortArray(1600)
+                    val wakeDeadline = SystemClock.elapsedRealtime() + 20_000L
+                    var detected = ""
+                    while (SystemClock.elapsedRealtime() < wakeDeadline && detected.isBlank()) {
+                        val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
+                        check(count > 0) { "Microphone read failed ($count)." }
+                        detected = session.accept(buffer, count).orEmpty()
+                    }
+                    check(detected.isNotBlank()) { "No wake phrase was detected in 20 seconds. Check microphone permission, distance and background noise, then try again." }
+                    session.reset()
+                    val command = if (cfg.sttEngine == "mobile") {
+                        runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
+                        MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                    } else {
+                        val commandSamples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 5)
+                        val commandStarted = SystemClock.elapsedRealtime()
+                        var voiceStarted = false
+                        var lastVoiceAt = commandStarted
+                        while (SystemClock.elapsedRealtime() - commandStarted < 10_000L) {
+                            val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
+                            check(count > 0) { "Microphone stopped while waiting for your command ($count)." }
+                            var energy = 0.0
+                            for (i in 0 until count) { val sample = buffer[i] / 32768.0; energy += sample * sample }
+                            val now = SystemClock.elapsedRealtime()
+                            if (sqrt(energy / count) >= 0.012) { voiceStarted = true; lastVoiceAt = now }
+                            if (voiceStarted) {
+                                for (i in 0 until count) commandSamples.add(buffer[i] / 32768.0f)
+                                if (now - lastVoiceAt >= 1_000L) break
+                            }
+                        }
+                        check(commandSamples.isNotEmpty()) { "Wake word was detected, but no command was heard. Speak your command immediately after the wake phrase and retry." }
+                        val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
+                        try { recognizer.transcribe(commandSamples.toFloatArray()) } finally { recognizer.close() }
+                    }
+                    check(command.isNotBlank()) { "Wake word was detected, but the selected Voice-to-Text engine did not recognize the command." }
+                    "Wake word: $detected\nRecognized command: $command\nVoice-to-Text engine: ${if (cfg.sttEngine == "mobile") "Mobile Google Mic" else "AI4Bharat IndicConformer"}"
+                } finally {
+                    runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
+                    session.close()
+                }
+            }
+            SpeechPackDownloadManager(this).markModelTested(SpeechModelCatalog.chatWorkWakeWord(), finalResult.isSuccess)
             runOnUiThread {
-                if (result.isSuccess) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Wake Word Model Ready")
-                        .setMessage("The offline English keyword model and Hey ChatWork phrase loaded successfully. Enable listening from AI Assistant to start the microphone foreground service.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                if (finalResult.isSuccess) {
+                    AlertDialog.Builder(this).setTitle("Wake Word + Voice Command Test Passed")
+                        .setMessage("Microphone input, wake-word detection and the selected Voice-to-Text engine all worked.\n\n${finalResult.getOrThrow()}\n\nBackground-service stability must still be tested separately on this phone.")
+                        .setPositiveButton("OK", null).show()
                 } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("Wake Word Test Failed")
-                        .setMessage(result.exceptionOrNull()?.message ?: "Could not initialize the wake-word model.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                    AlertDialog.Builder(this).setTitle("Wake Word / Voice Test Failed")
+                        .setMessage(finalResult.exceptionOrNull()?.message ?: "Microphone, wake-word detection or command recognition failed.")
+                        .setPositiveButton("OK", null).show()
                 }
             }
         }
     }
+
     private fun showSherpaVitsTest(pack: SpeechModelCatalog.Pack) {
         val language = pack.languageCode
         val sample = when (language) {
