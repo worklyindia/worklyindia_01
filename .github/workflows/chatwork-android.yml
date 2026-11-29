@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/restore-jarvis-home-ui
       - feature/workly-ai-voice-server-app
       - feat/voice-settings-connection-call-history
     paths:
