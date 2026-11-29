@@ -44,7 +44,6 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("2. Text To Voice"))
   c.addView(hint("Choose the phone's built-in TTS or a downloaded AI voice model."))
   ttsEngine=spinner(listOf("Downloaded AI TTS model" to "offline","Mobile TTS · Phone voice" to "mobile"),selectedTtsEngine);c.addView(ttsEngine,match())
-  sttEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedSttEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
   ttsEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedTtsEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
   c.addView(hint("Choose a downloaded JARVIS-compatible model: iTantra VITS, Indic Tiny TTS or Kokoro-82M."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
@@ -54,6 +53,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("3. Voice To Text"))
   c.addView(hint("Choose Android Google Mic / installed speech service or the downloaded AI4Bharat model."))
   sttEngine=spinner(listOf("AI4Bharat IndicConformer" to "offline","Mobile Google Mic · Android Speech Recognition" to "mobile"),selectedSttEngine);c.addView(sttEngine,match())
+  sttEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedSttEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
   c.addView(hint("Select the downloaded speech recognition model."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
