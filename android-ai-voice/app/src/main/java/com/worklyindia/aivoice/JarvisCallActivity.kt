@@ -169,11 +169,14 @@ class JarvisCallActivity : Activity() {
                     return@execute
                 }
 
+                val userEmotion = JarvisEmotionEngine.detect(spoken)
+                val assistantEmotion = JarvisEmotionEngine.assistantResponse(userEmotion)
                 history.append("User: ").append(spoken).append("\n")
                 runOnUiThread {
                     if (!ended.get()) {
                         transcript.text = "You: $spoken"
                         status.text = "ChatWork is thinking…"
+                        hologram.setEmotion(userEmotion)
                         hologram.setMode(Jarvis3DAvatarView.Mode.THINKING)
                     }
                 }
@@ -182,10 +185,13 @@ class JarvisCallActivity : Activity() {
                 val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, spoken, cfg) else null
                 val responseLanguage = JarvisSpeechText.responseLanguage(spoken, cfg.sttLanguage, cfg.primaryLanguage, cfg.ttsLanguages)
                 val memoryContext = JarvisVoiceMemory.context(this)
+                val emotionalContext = "Current emotional cue (heuristic, uncertain): ${userEmotion.name}. " +
+                    JarvisEmotionEngine.guidance(userEmotion)
                 val conversation = if (memoryContext.isBlank()) history.toString()
                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
+                val guidedConversation = "$conversation\n\n$emotionalContext"
                 val rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
-                    this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), cfg
+                    this, JarvisSpeechText.conversationPrompt(guidedConversation, responseLanguage), cfg
                 )
                 val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
                     this,
@@ -199,6 +205,7 @@ class JarvisCallActivity : Activity() {
                     if (!ended.get()) {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
+                        hologram.setEmotion(assistantEmotion)
                         hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                     }
                 }
