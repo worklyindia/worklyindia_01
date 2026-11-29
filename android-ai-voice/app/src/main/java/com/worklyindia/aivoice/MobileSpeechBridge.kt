@@ -14,6 +14,7 @@ import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Adapter for Android's installed speech-recognition and text-to-speech services.
@@ -22,12 +23,25 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal object MobileSpeechBridge {
     private val main = Handler(Looper.getMainLooper())
+    private val generation = AtomicLong(0L)
+    private val activeTts = AtomicReference<TextToSpeech?>(null)
+    private val activeRecognizer = AtomicReference<SpeechRecognizer?>(null)
+
+    /** Cancels every in-flight recognizer/TTS utterance when the JARVIS session ends. */
+    fun stopAll() {
+        generation.incrementAndGet()
+        main.post {
+            runCatching { activeRecognizer.getAndSet(null)?.let { it.cancel(); it.destroy() } }
+            runCatching { activeTts.getAndSet(null)?.let { it.stop(); it.shutdown() } }
+        }
+    }
 
     fun recognize(context: Context, language: String, timeoutMs: Long = 25_000L): String {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile speech recognition must run off the main thread." }
         check(SpeechRecognizer.isRecognitionAvailable(context)) {
             "No Android speech-recognition service is installed. Install or enable Google Speech Services."
         }
+        val session = generation.get()
         val finished = CountDownLatch(1)
         val result = AtomicReference("")
         val failure = AtomicReference<Throwable?>(null)
@@ -36,6 +50,12 @@ internal object MobileSpeechBridge {
             try {
                 val recognizer = SpeechRecognizer.createSpeechRecognizer(context.applicationContext)
                 recognizerRef.set(recognizer)
+                activeRecognizer.set(recognizer)
+                if (generation.get() != session) {
+                    recognizer.destroy()
+                    finished.countDown()
+                    return@post
+                }
                 recognizer.setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {}
                     override fun onBeginningOfSpeech() {}
@@ -47,7 +67,9 @@ internal object MobileSpeechBridge {
                         finished.countDown()
                     }
                     override fun onResults(results: Bundle?) {
-                        result.set(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                        if (generation.get() == session) {
+                            result.set(results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty())
+                        }
                         finished.countDown()
                     }
                     override fun onPartialResults(partialResults: Bundle?) {}
@@ -70,7 +92,15 @@ internal object MobileSpeechBridge {
         if (!finished.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             failure.set(IllegalStateException("Mobile speech recognition timed out."))
         }
-        main.post { runCatching { recognizerRef.getAndSet(null)?.destroy() } }
+        main.post {
+            runCatching {
+                recognizerRef.getAndSet(null)?.let { recognizer ->
+                    activeRecognizer.compareAndSet(recognizer, null)
+                    recognizer.destroy()
+                }
+            }
+        }
+        if (generation.get() != session) return ""
         failure.get()?.let { throw it }
         return result.get().trim()
     }
@@ -87,6 +117,7 @@ internal object MobileSpeechBridge {
         timeoutMs: Long = 90_000L
     ) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "Mobile TTS must run off the main thread." }
+        val session = generation.get()
         val initialized = CountDownLatch(1)
         val spoken = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>(null)
@@ -95,7 +126,11 @@ internal object MobileSpeechBridge {
         main.post {
             try {
                 val engine = TextToSpeech(context.applicationContext) { status ->
-                    if (status != TextToSpeech.SUCCESS) {
+                    if (generation.get() != session) {
+                        runCatching { engineRef.get()?.stop(); engineRef.get()?.shutdown() }
+                        initialized.countDown()
+                        spoken.countDown()
+                    } else if (status != TextToSpeech.SUCCESS) {
                         failure.set(IllegalStateException("Phone Text-to-Speech engine could not initialize. Check Android Text-to-Speech settings."))
                         initialized.countDown()
                         spoken.countDown()
@@ -112,11 +147,17 @@ internal object MobileSpeechBridge {
                             current?.setPitch(pitch)
                             current?.setSpeechRate(rate)
                             initialized.countDown()
-                            current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                            if (generation.get() == session) current?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                            else {
+                                current?.stop()
+                                current?.shutdown()
+                                spoken.countDown()
+                            }
                         }
                     }
                 }
                 engineRef.set(engine)
+                activeTts.set(engine)
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { if (id == utteranceId) spoken.countDown() }
@@ -146,7 +187,15 @@ internal object MobileSpeechBridge {
         if (failure.get() == null && !spoken.await(timeoutMs, TimeUnit.MILLISECONDS)) {
             failure.set(IllegalStateException("Phone TTS playback timed out."))
         }
-        main.post { runCatching { engineRef.getAndSet(null)?.shutdown() } }
+        main.post {
+            runCatching {
+                engineRef.getAndSet(null)?.let { engine ->
+                    activeTts.compareAndSet(engine, null)
+                    if (generation.get() == session) engine.shutdown()
+                }
+            }
+        }
+        if (generation.get() != session) return
         failure.get()?.let { throw it }
     }
 
