@@ -616,7 +616,7 @@ internal object JarvisCrashBreadcrumbs {
                     "jarvis_unexpected_termination",
                     "JARVIS service ended without a clean stop. Last recorded stage: $stage",
                     reportDetail,
-                    "sherpa-onnx-wake-word"
+                    "vosk-wake-word"
                 )
                 prefs.edit()
                     .putLong(KEY_REPORTED_AT, stageAt)
