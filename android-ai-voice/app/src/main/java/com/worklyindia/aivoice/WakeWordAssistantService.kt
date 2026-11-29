@@ -221,7 +221,7 @@ class WakeWordAssistantService : Service() {
                             history.append("Assistant: ").append(answer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null) "JARVIS mobile action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
-                            speakWithSelectedLanguage(answer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine)
+                            speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
                             discardPlaybackAudio(activeAudio, buffer)
                             // Return to wake-word mode after 60 seconds of silence.
                             conversationUntil = SystemClock.elapsedRealtime() + FOLLOW_UP_WINDOW_MS
