@@ -1,5 +1,7 @@
 
 import React, { StrictMode, Suspense } from "react";
+// Initialize Workly India's Firebase web app (Auth, Firestore and Analytics).
+import "@/lib/firebase";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
