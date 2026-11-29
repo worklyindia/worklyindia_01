@@ -143,21 +143,34 @@ ${screen.take(6500)}
             )
             val result = perform(context, action)
             results.add(result)
-            val succeeded = result.startsWith("Done:")
-            JarvisAgentTaskManager.markStepResult(
-                context, index, succeeded,
-                if (succeeded) "$result Screen will be re-read before the next action." else result
-            )
-            if (!succeeded) {
+            if (!result.startsWith("Done:")) {
+                JarvisAgentTaskManager.markStepResult(context, index, false, result)
                 JarvisAgentTaskManager.fail(context, result)
                 return result
             }
             try {
-                Thread.sleep(650L)
+                Thread.sleep(850L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
-                JarvisAgentTaskManager.pause(context, "Interrupted after an action. Screen must be re-read before resume.")
+                JarvisAgentTaskManager.pause(context, "Interrupted after an action. Its result is unverified; review the current screen before continuing.")
                 return results.joinToString(" ")
+            }
+            val afterScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+            val verified = verifyActionOutcome(context, config, action, screen, afterScreen, result)
+            when (verified) {
+                true -> JarvisAgentTaskManager.markStepResult(
+                    context, index, true, "$result Verified from the updated screen."
+                )
+                false -> {
+                    val detail = "Action outcome could not be verified from the updated screen. $result"
+                    JarvisAgentTaskManager.markStepResult(context, index, false, detail)
+                    JarvisAgentTaskManager.fail(context, detail)
+                    return "JARVIS stopped: the last action's result was not visible on the updated screen."
+                }
+                null -> {
+                    JarvisAgentTaskManager.pause(context, "Action was dispatched, but its result could not be verified confidently. Review the phone screen, then say 'continue task'.")
+                    return "JARVIS paused for verification. I won't claim the last action succeeded until its result is confirmed."
+                }
             }
             index++
         }
@@ -171,6 +184,45 @@ ${screen.take(6500)}
         }
         JarvisAgentTaskManager.pause(context, "Task checkpoint limit reached. Start a new instruction after reviewing the current screen.")
         return (results + "JARVIS paused safely at the task checkpoint limit.").joinToString(" ")
+    }
+
+    /**
+     * Independently checks the post-action screen. A null result means the model
+     * could not determine the outcome confidently, so the task must pause.
+     */
+    private fun verifyActionOutcome(
+        context: Context,
+        config: JarvisSettingsStore.Config,
+        action: Action,
+        beforeScreen: String,
+        afterScreen: String,
+        dispatchResult: String
+    ): Boolean? {
+        if (afterScreen.isBlank() || afterScreen == beforeScreen) return null
+        val prompt = """
+You are verifying one Android UI action. Compare the before and after screen snapshots.
+Return JSON only: {"verified":true,"reason":"short evidence"} or
+{"verified":false,"reason":"short evidence"} or
+{"verified":null,"reason":"uncertain"}.
+True means visible evidence supports that the requested action took effect.
+False means visible evidence clearly shows it failed or the wrong result occurred.
+Use null when the screen is ambiguous, unchanged in a way that cannot prove outcome,
+or the action's effect cannot be observed. Never infer success from dispatch alone.
+Action type: ${action.type}
+Action target: ${action.target.take(300)}
+Action value: ${action.value.take(300)}
+Dispatch result: ${dispatchResult.take(500)}
+BEFORE SCREEN:
+${beforeScreen.take(4500)}
+AFTER SCREEN:
+${afterScreen.take(4500)}
+""".trimIndent()
+        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+            ?: return null
+        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
+        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
+        if (!json.has("verified") || json.isNull("verified")) return null
+        return json.optBoolean("verified", false)
     }
 
     /**
