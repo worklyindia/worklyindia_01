@@ -45,20 +45,20 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Choose the phone's built-in TTS or a downloaded AI voice model."))
   ttsEngine=spinner(listOf("Downloaded AI TTS model" to "offline","Mobile TTS · Phone voice" to "mobile"),selectedTtsEngine);c.addView(ttsEngine,match())
   ttsEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedTtsEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
-  c.addView(hint("Choose a downloaded JARVIS-compatible model: iTantra VITS, Indic Tiny TTS or Kokoro-82M."))
+  c.addView(hint("Offline AI model options: iTantra VITS, Indic Tiny TTS or Kokoro-82M. Disabled when Mobile TTS is selected."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
-  c.addView(button("Select downloaded Text To Voice languages"){chooseLanguages(false)},match())
+  c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
   c.addView(section("3. Voice To Text"))
   c.addView(hint("Choose Android Google Mic / installed speech service or the downloaded AI4Bharat model."))
   sttEngine=spinner(listOf("AI4Bharat IndicConformer" to "offline","Mobile Google Mic · Android Speech Recognition" to "mobile"),selectedSttEngine);c.addView(sttEngine,match())
   sttEngine.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){selectedSttEngine=if(position==1)"mobile" else "offline";if(::status.isInitialized)refreshAvailability()}}
-  c.addView(hint("Select the downloaded speech recognition model."))
+  c.addView(hint("Offline model: AI4Bharat IndicConformer INT8. Disabled when Mobile Google Mic is selected."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
-  c.addView(button("Select downloaded Voice To Text languages"){chooseLanguages(true)},match())
+  c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
   c.addView(section("4. Call ChatWork"))
   c.addView(hint("Start a hands-free voice conversation using your selected downloaded Voice To Text and Text To Voice models. ChatWork listens automatically after microphone permission is granted. This call does not start JARVIS background wake listening."))
   c.addView(button("☎  Call ChatWork"){startActivity(Intent(this,JarvisCallActivity::class.java))},match())
@@ -91,7 +91,7 @@ class JarvisSetupActivity:Activity(){
   ttsModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,if(choices.isEmpty())listOf("No downloaded TTS model") else choices.map{labels[it]?:it})
   ttsModel.isEnabled=selectedTtsEngine=="offline" && choices.isNotEmpty()
   ttsModel.setSelection(choices.indexOf(selectedTtsModel).coerceAtLeast(0))
-  ttsModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(choices.isEmpty())return;selectedTtsModel=choices[position];val ready=availableTts().map{it.code}.toSet();selectedTts.retainAll(ready);if(selectedTts.isEmpty()&&ready.isNotEmpty())selectedTts.add(ready.first());if(::ttsSummary.isInitialized)ttsSummary.text=selectionText(ttsCatalog,selectedTts,availableTts(),"No downloaded language pack for this model.")}}
+  ttsModel.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{override fun onNothingSelected(p:android.widget.AdapterView<*>?){};override fun onItemSelected(p:android.widget.AdapterView<*>?,v:View?,position:Int,id:Long){if(choices.isEmpty())return;selectedTtsModel=choices[position];if(selectedTtsEngine=="offline"){val ready=availableTts().map{it.code}.toSet();selectedTts.retainAll(ready);if(selectedTts.isEmpty()&&ready.isNotEmpty())selectedTts.add(ready.first())};if(::ttsSummary.isInitialized)ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,availableTts(),"No downloaded language pack for this model.")}}
   sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,a,"No complete downloaded IndicConformer language packs found.")
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,b,"No complete downloaded language pack found for the selected TTS model.")
   val cfg=JarvisSettingsStore.read(this)
