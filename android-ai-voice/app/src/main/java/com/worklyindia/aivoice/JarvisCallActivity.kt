@@ -411,7 +411,19 @@ class JarvisCallActivity : ComponentActivity() {
             runOnUiThread {
                 if (!ended.get()) {
                     status.text = "I heard you. Pausing JARVIS…"
-                    runCatching { player?.takeIf { it.isPlaying }?.stop() }
+                    val currentPlayer = player
+                    val wasPlaying = runCatching { currentPlayer?.isPlaying == true }.getOrDefault(false)
+                    if (wasPlaying && currentPlayer != null) {
+                        runCatching { currentPlayer.stop() }
+                        runCatching { currentPlayer.release() }
+                        if (player === currentPlayer) player = null
+                        hologram.stopSpeech()
+                        stopBargeInMonitoring()
+                        JarvisInterruptionSignal.consume()
+                        hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                        status.text = "I heard you. Please repeat your new instruction…"
+                        status.postDelayed({ startListening() }, 350L)
+                    }
                 }
             }
         }.also { it.start() }
