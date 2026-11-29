@@ -211,7 +211,6 @@ class WakeWordAssistantService : Service() {
                         session.reset()
                         updateNotification("Listening for ${WakeWordEngineFactory.WAKE_PHRASE} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
                     }
-                }
             }
         } catch (error: Exception) {
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
