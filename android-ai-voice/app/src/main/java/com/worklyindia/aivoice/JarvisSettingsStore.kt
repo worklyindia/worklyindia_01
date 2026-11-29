@@ -95,7 +95,7 @@ object JarvisSettingsStore {
    val candidate=root.optJSONArray("candidates")?.optJSONObject(0)
     ?: error("Gemini Search returned no candidate.")
    val parts=candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
-   val answer=(0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\\n").trim()
+   val answer=(0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\n").trim()
    check(answer.isNotBlank()) { "Gemini Search returned an empty answer." }
    val chunks=candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
    val sources=linkedMapOf<String,String>()
@@ -105,8 +105,8 @@ object JarvisSettingsStore {
     val title=web.optString("title").trim().ifBlank { uri }
     if(uri.startsWith("https://") || uri.startsWith("http://")) sources.putIfAbsent(uri,title)
    }
-   return if(sources.isEmpty()) answer + "\\n\\nGoogle Search did not return source links for this response; verify important details."
-    else answer + "\\n\\nSources:\\n" + sources.entries.take(8).joinToString("\\n") { "- ${it.value}: ${it.key}" }
+   return if(sources.isEmpty()) answer + "\n\nGoogle Search did not return source links for this response; verify important details."
+    else answer + "\n\nSources:\n" + sources.entries.take(8).joinToString("\n") { "- ${it.value}: ${it.key}" }
   } finally { connection.disconnect() }
  }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
