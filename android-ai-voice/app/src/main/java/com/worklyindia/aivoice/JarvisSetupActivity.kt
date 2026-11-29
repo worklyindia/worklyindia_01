@@ -26,7 +26,7 @@ class JarvisSetupActivity : Activity() {
 
     private val ink = 0xFFE6EDF7.toInt()
     private val muted = 0xFFAAB8CC.toInt()
-    private val background = 0xFF1B293B.toInt()
+    private val pageBackgroundColor = 0xFF1B293B.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +44,7 @@ class JarvisSetupActivity : Activity() {
         val saved = JarvisSettingsStore.read(this)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(pageBackgroundColor)
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
