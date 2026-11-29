@@ -69,6 +69,46 @@ object JarvisSettingsStore {
   check(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(k(c,"wake_word_phrase"),normalized).commit()) { "Could not save the wake phrase." }
  }
  fun setActive(c:Context,v:Boolean)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(k(c,"active"),v).commit()
+
+ /** Live research using Gemini's Google Search grounding. Groq does not expose web search here. */
+ fun generateResearchReply(c:Context,prompt:String,cfg:Config):String {
+  check(cfg.provider=="gemini") { "Live web research in JARVIS currently requires Gemini. Select Gemini in JARVIS Setup and save its API key." }
+  check(cfg.apiKey.isNotBlank()) { "Save your Gemini API key in JARVIS Setup before starting live research." }
+  val url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}"
+  val connection=(URL(url).openConnection() as HttpURLConnection).apply {
+   requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
+   setRequestProperty("Content-Type","application/json")
+  }
+  try {
+   val body=JSONObject()
+    .put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(10000))))))
+    .put("tools",JSONArray().put(JSONObject().put("google_search",JSONObject())))
+    .put("generationConfig",JSONObject().put("temperature",0.3).put("maxOutputTokens",1200))
+   connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+   val code=connection.responseCode
+   val raw=(if(code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+   val root=runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+   check(code in 200..299) {
+    root.optJSONObject("error")?.optString("message")?.ifBlank { "Gemini Search HTTP $code" }
+     ?: "Gemini Search HTTP $code"
+   }
+   val candidate=root.optJSONArray("candidates")?.optJSONObject(0)
+    ?: error("Gemini Search returned no candidate.")
+   val parts=candidate.optJSONObject("content")?.optJSONArray("parts") ?: JSONArray()
+   val answer=(0 until parts.length()).mapNotNull { parts.optJSONObject(it)?.optString("text")?.takeIf(String::isNotBlank) }.joinToString("\\n").trim()
+   check(answer.isNotBlank()) { "Gemini Search returned an empty answer." }
+   val chunks=candidate.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")
+   val sources=linkedMapOf<String,String>()
+   if(chunks!=null) for(i in 0 until chunks.length()) {
+    val web=chunks.optJSONObject(i)?.optJSONObject("web") ?: continue
+    val uri=web.optString("uri").trim()
+    val title=web.optString("title").trim().ifBlank { uri }
+    if(uri.startsWith("https://") || uri.startsWith("http://")) sources.putIfAbsent(uri,title)
+   }
+   return if(sources.isEmpty()) answer + "\\n\\nGoogle Search did not return source links for this response; verify important details."
+    else answer + "\\n\\nSources:\\n" + sources.entries.take(8).joinToString("\\n") { "- ${it.value}: ${it.key}" }
+  } finally { connection.disconnect() }
+ }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
