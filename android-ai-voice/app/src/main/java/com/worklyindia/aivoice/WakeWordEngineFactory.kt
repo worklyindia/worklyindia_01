@@ -20,14 +20,15 @@ import java.util.zip.ZipInputStream
 object WakeWordEngineFactory {
     const val DEFAULT_MODEL_ID = "chatwork-wake-word-vosk-en"
     const val SAMPLE_RATE = 16_000
-    const val WAKE_PHRASE = "Hey ChatWork"
+    const val WAKE_PHRASE = "JARVIS"
 
     private const val ARCHIVE_NAME = "vosk-model-small-en-us-0.15.zip"
     private const val MODEL_FOLDER = "model"
 
     class Session internal constructor(
         private val model: Model,
-        private val recognizer: Recognizer
+        private val recognizer: Recognizer,
+        private val wakePhrase: String
     ) : AutoCloseable {
         /** Returns the recognized wake phrase when it is present in the current partial/final result. */
         fun accept(samples: ShortArray, count: Int): String? {
@@ -38,7 +39,7 @@ object WakeWordEngineFactory {
                 val result = JSONObject(json)
                 if (completed) result.optString("text") else result.optString("partial")
             }.getOrDefault("")
-            return text.takeIf(::matchesWakePhrase)
+            return text.takeIf { matchesWakePhrase(it, wakePhrase) }
         }
 
         fun reset() = recognizer.reset()
@@ -64,7 +65,9 @@ object WakeWordEngineFactory {
             File(downloadDir, ARCHIVE_NAME).let { it.isFile && it.length() == 41_205_931L }
     }
 
-    fun open(context: Context, modelId: String = DEFAULT_MODEL_ID): Session {
+    fun open(context: Context, modelId: String = DEFAULT_MODEL_ID, wakePhrase: String = WAKE_PHRASE): Session {
+        val normalizedPhrase = normalizePhrase(wakePhrase)
+        require(normalizedPhrase.isNotBlank()) { "Enter an English JARVIS wake phrase." }
         require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val app = context.applicationContext
         val pack = SpeechModelCatalog.chatWorkWakeWord()
@@ -80,28 +83,23 @@ object WakeWordEngineFactory {
 
         val model = Model(modelDir.absolutePath)
         return try {
-            // Restrict decoding to the wake phrase to reduce false activations.
-            // The small English model represents ChatWork as the two words "chat work".
-            val recognizer = Recognizer(
-                model,
-                SAMPLE_RATE.toFloat(),
-                """["hey chat work", "hey chatwork", "[unk]"]"""
-            )
-            Session(model, recognizer)
+            // Restrict decoding to the user's editable English wake phrase.
+            val grammar = org.json.JSONArray().put(normalizedPhrase).put("[unk]").toString()
+            val recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
+            Session(model, recognizer, normalizedPhrase)
         } catch (error: Throwable) {
             model.close()
             throw error
         }
     }
 
-    private fun matchesWakePhrase(text: String): Boolean {
-        val normalized = text.lowercase(Locale.US)
-            .replace(Regex("[^a-z0-9]+"), " ")
-            .trim()
-        val compact = normalized.replace(" ", "")
-        return compact.contains("heychatwork") ||
-            Regex("""\bhey\s+chat\s+work\b""").containsMatchIn(normalized) ||
-            Regex("""\bhey\s+chatwork\b""").containsMatchIn(normalized)
+    fun normalizePhrase(value: String): String =
+        value.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
+
+    private fun matchesWakePhrase(text: String, wakePhrase: String): Boolean {
+        val normalized = normalizePhrase(text)
+        return normalized == wakePhrase || normalized.contains(" $wakePhrase ") ||
+            normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
     }
 
     private fun isCompatibleModelDirectory(dir: File): Boolean =
