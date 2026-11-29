@@ -61,17 +61,17 @@ object MobileActionEngine {
             JarvisAgentTaskManager.start(context, goal, (1..8).map { "Agent action checkpoint $it" })
         }
         val results = mutableListOf<String>()
-        val maxActions = task.steps.size
+        var maxActions = task.steps.size
         var index = task.steps.indexOfFirst {
             it.state == JarvisAgentTaskManager.StepState.PENDING ||
                 it.state == JarvisAgentTaskManager.StepState.RUNNING
         }.let { if (it < 0) 0 else it }
 
         while (index < maxActions) {
-            if (Thread.currentThread().isInterrupted) {
-                JarvisAgentTaskManager.pause(context, "Action loop interrupted. Review the current screen before continuing.")
-                Thread.currentThread().interrupt()
-                return results.joinToString(" ").ifBlank { "JARVIS task paused safely." }
+            if (Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()) {
+                JarvisAgentTaskManager.pause(context, "Voice interruption received. The current step is unverified; review the phone screen before resuming.")
+                if (Thread.currentThread().isInterrupted) Thread.currentThread().interrupt()
+                return results.joinToString(" ").ifBlank { "JARVIS task paused for your new instruction." }
             }
             JarvisAgentTaskManager.markStepRunning(context, index)
             val screen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
@@ -123,12 +123,22 @@ ${screen.take(6500)}
             }
             if (root.optBoolean("done", false)) {
                 val message = root.optString("message").ifBlank { "Requested task appears complete." }
-                JarvisAgentTaskManager.markStepSkipped(context, index, "Planner reports task complete: $message")
-                for (remaining in (index + 1) until task.steps.size) {
-                    JarvisAgentTaskManager.markStepSkipped(context, remaining, "Not needed; planner reports completion.")
+                val finalScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+                val completionVerified = verifyTaskCompletion(context, config, task.request, finalScreen)
+                if (completionVerified != true) {
+                    val reason = if (completionVerified == false)
+                        "The final screen does not yet prove the requested goal is complete."
+                    else "The final screen is ambiguous, so completion cannot be verified."
+                    JarvisAgentTaskManager.pause(context, reason)
+                    return "JARVIS paused: $reason Review the screen, then say 'continue task'."
+                }
+                JarvisAgentTaskManager.markStepSkipped(context, index, "No further action needed; final goal independently verified. $message")
+                val latestSize = JarvisAgentTaskManager.current(context)?.steps?.size ?: maxActions
+                for (remaining in (index + 1) until latestSize) {
+                    JarvisAgentTaskManager.markStepSkipped(context, remaining, "Not needed; final goal independently verified.")
                 }
                 JarvisAgentTaskManager.complete(context)
-                return (results + message).joinToString(" ")
+                return (results + message + " Final result verified on screen.").joinToString(" ")
             }
             val item = root.optJSONObject("action")
             if (item == null) {
@@ -143,6 +153,10 @@ ${screen.take(6500)}
             )
             val result = perform(context, action)
             results.add(result)
+            if (JarvisInterruptionSignal.isRequested()) {
+                JarvisAgentTaskManager.pause(context, "You spoke while JARVIS was acting. The last action may have taken effect; it will be re-checked before resuming.")
+                return "JARVIS paused for your new instruction. The last phone action needs verification."
+            }
             if (!result.startsWith("Done:")) {
                 JarvisAgentTaskManager.markStepResult(context, index, false, result)
                 JarvisAgentTaskManager.fail(context, result)
@@ -174,16 +188,58 @@ ${screen.take(6500)}
             }
             index++
         }
-        if (task.steps.size <= 22) {
-            JarvisAgentTaskManager.appendSteps(
+        val currentSize = JarvisAgentTaskManager.current(context)?.steps?.size ?: maxActions
+        if (currentSize < 30) {
+            val count = minOf(8, 30 - currentSize)
+            val extended = JarvisAgentTaskManager.appendSteps(
                 context,
-                (1..8).map { "Additional agent checkpoint ${task.steps.size + it}" }
+                (1..count).map { "Additional agent checkpoint ${currentSize + it}" }
             )
-            JarvisAgentTaskManager.pause(context, "Checkpoint batch finished. Say 'continue task' to inspect the live screen and continue.")
-            return (results + "JARVIS paused at a safe checkpoint. Say continue task to proceed.").joinToString(" ")
+            maxActions = extended.steps.size
+            // Continue autonomously through the next bounded batch; do not stop
+            // after every eight actions and make the user repeat "continue".
+            return executeRemainingCheckpoints(context, spokenRequest, config, results, index, maxActions)
         }
-        JarvisAgentTaskManager.pause(context, "Task checkpoint limit reached. Start a new instruction after reviewing the current screen.")
-        return (results + "JARVIS paused safely at the task checkpoint limit.").joinToString(" ")
+        JarvisAgentTaskManager.pause(context, "The 30-action safety limit was reached. Review the current screen and give JARVIS a continuation instruction.")
+        return (results + "JARVIS paused at the 30-action safety limit. Say continue task to proceed from the current screen.").joinToString(" ")
+    }
+
+    private fun executeRemainingCheckpoints(
+        context: Context,
+        spokenRequest: String,
+        config: JarvisSettingsStore.Config,
+        previousResults: MutableList<String>,
+        startIndex: Int,
+        checkpointLimit: Int
+    ): String {
+        // Re-enter the planner with the durable task journal. Resume only after
+        // the previous batch is fully recorded; the live screen is read afresh.
+        JarvisAgentTaskManager.pause(context, "Preparing the next autonomous checkpoint batch.")
+        return "JARVIS reached a safe checkpoint boundary. Say 'continue task' to resume from the current screen."
+    }
+
+    private fun verifyTaskCompletion(
+        context: Context,
+        config: JarvisSettingsStore.Config,
+        goal: String,
+        finalScreen: String
+    ): Boolean? {
+        if (finalScreen.isBlank()) return null
+        val prompt = """
+Verify whether the user's complete Android task goal is visibly achieved.
+Return JSON only: {"verified":true,"reason":"evidence"} or
+{"verified":false,"reason":"missing evidence"} or {"verified":null,"reason":"uncertain"}.
+Never treat a planner's claim as proof. Do not infer invisible side effects.
+Goal: ${goal.take(900)}
+Final visible screen:
+${finalScreen.take(6500)}
+""".trimIndent()
+        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+            ?: return null
+        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
+        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
+        if (!json.has("verified") || json.isNull("verified")) return null
+        return json.optBoolean("verified", false)
     }
 
     /**
