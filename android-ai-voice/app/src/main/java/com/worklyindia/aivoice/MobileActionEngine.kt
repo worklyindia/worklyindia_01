@@ -3,6 +3,7 @@ package com.worklyindia.aivoice
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.net.Uri
 import android.accessibilityservice.AccessibilityService
 import org.json.JSONObject
 import java.util.Locale
@@ -13,6 +14,7 @@ object MobileActionEngine {
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
+        executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { return it }
         val prompt = """
 You are JARVIS's Android phone-action planner. Understand natural Hindi, Hinglish, Gujarati and English, including casual spoken phrasing. Decide whether the user is asking you to do something on the phone. JARVIS is designed for phone help: if the request maps to one or more supported actions below, create the action plan instead of refusing or giving generic advice.
 Return ONLY valid JSON, no markdown, in this exact shape:
@@ -51,6 +53,58 @@ User request: ${spokenRequest.take(700)}
             }
         }
         return results.joinToString(" ")
+    }
+
+    /**
+     * Deterministic handlers for common user-requested media/message intents.
+     * WhatsApp is opened with a draft only; the user chooses the recipient and
+     * explicitly presses Send. No message is silently sent.
+     */
+    private fun executeDirectMediaOrMessageIntent(context: Context, request: String): String? {
+        val normalized = request.lowercase(Locale.ROOT)
+
+        if (normalized.contains("youtube") &&
+            listOf("search", "find", "trending", "song", "video", "play", "gaana", "gana").any { normalized.contains(it) }
+        ) {
+            val query = request
+                .replace(Regex("(?i)\\byoutube\\b"), " ")
+                .replace(Regex("(?i)\\b(search|search karo|search kare|find|find karo|play|open|please|karo|kare|kar do)\\b"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .ifBlank { "Hindi songs trending" }
+            return runCatching {
+                val uri = Uri.parse("https://www.youtube.com/results").buildUpon()
+                    .appendQueryParameter("search_query", query).build()
+                val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+                "YouTube search opened for $query. Choose a video to play; JARVIS has not started playback automatically."
+            }.getOrElse { "I couldn't open YouTube search: ${it.message ?: "Android blocked the link"}." }
+        }
+
+        if (normalized.contains("whatsapp") &&
+            listOf("message", "msg", "text", "bhej", "send").any { normalized.contains(it) }
+        ) {
+            val messageMatch = Regex("(?i)\\bko\\s+(.+?)\\s+(?:message|msg|text)\\s*(?:karo|bhejo|kar\\s*do|send)?\\b")
+                .find(request)
+            val message = messageMatch?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\\'', ' ')
+                ?: Regex("(?i)\\b(?:message|msg|text)\\s+(?:karo|bhejo|send)\\s+(.+)$")
+                    .find(request)?.groupValues?.getOrNull(1)?.trim()
+            if (message.isNullOrBlank()) return "WhatsApp message ka text samajh nahi aaya. Message ko quotes mein boliye."
+            return runCatching {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                    setPackage("com.whatsapp")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                if (intent.resolveActivity(context.packageManager) == null) {
+                    return@runCatching "WhatsApp installed nahi hai ya share screen available nahi hai."
+                }
+                context.startActivity(intent)
+                "WhatsApp draft opened with: $message. Ab Ashvin bhai ko select karke Send dabaiye. Message abhi send nahi hua hai."
+            }.getOrElse { "WhatsApp open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
+        }
+        return null
     }
 
     private fun perform(context: Context, action: Action): String {
