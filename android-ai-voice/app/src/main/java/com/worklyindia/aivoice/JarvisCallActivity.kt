@@ -133,7 +133,7 @@ class JarvisCallActivity : Activity() {
         if (ended.get() || isFinishing || !turnRunning.compareAndSet(false, true)) return
         val cfg = JarvisSettingsStore.read(this)
         status.text = "Listening automatically · Speak now"
-        hologram.setMode(JarvisHologramView.Mode.LISTENING)
+        hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
         executor.execute {
             try {
                 val spoken = if (cfg.sttEngine == "mobile") {
@@ -174,7 +174,7 @@ class JarvisCallActivity : Activity() {
                     if (!ended.get()) {
                         transcript.text = "You: $spoken"
                         status.text = "ChatWork is thinking…"
-                        hologram.setMode(JarvisHologramView.Mode.THINKING)
+                        hologram.setMode(Jarvis3DAvatarView.Mode.THINKING)
                     }
                 }
 
@@ -199,7 +199,7 @@ class JarvisCallActivity : Activity() {
                     if (!ended.get()) {
                         reply.text = "JARVIS: $cleanAnswer"
                         status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
-                        hologram.setMode(JarvisHologramView.Mode.SPEAKING)
+                        hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
@@ -207,7 +207,7 @@ class JarvisCallActivity : Activity() {
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
-                            hologram.setMode(JarvisHologramView.Mode.LISTENING)
+                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
                             status.text = "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
@@ -223,7 +223,7 @@ class JarvisCallActivity : Activity() {
                 turnRunning.set(false)
                 runOnUiThread {
                     if (!ended.get()) {
-                        hologram.setMode(JarvisHologramView.Mode.IDLE)
+                        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
                         status.text = "Voice error: ${error.message ?: error.javaClass.simpleName}"
                     }
                 }
@@ -333,14 +333,14 @@ class JarvisCallActivity : Activity() {
                 } else {
                     mp.start()
                     status.text = "ChatWork is speaking…"
-                    hologram.setMode(JarvisHologramView.Mode.SPEAKING)
+                    hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                 }
             }
             setOnCompletionListener { mp ->
                 mp.release()
                 if (player === mp) player = null
                 if (!ended.get()) {
-                    hologram.setMode(JarvisHologramView.Mode.LISTENING)
+                    hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
                     status.text = "Listening automatically…"
                     status.postDelayed({ startListening() }, 350L)
                 }
@@ -370,7 +370,7 @@ class JarvisCallActivity : Activity() {
         runCatching { activeRecorder?.stop() }
         player?.release()
         player = null
-        hologram.setMode(JarvisHologramView.Mode.IDLE)
+        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
         finish()
     }
 
@@ -379,7 +379,7 @@ class JarvisCallActivity : Activity() {
         runCatching { activeRecorder?.stop() }
         player?.release()
         player = null
-        hologram.setMode(JarvisHologramView.Mode.IDLE)
+        hologram.setMode(Jarvis3DAvatarView.Mode.IDLE)
         executor.shutdownNow()
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
