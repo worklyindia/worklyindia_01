@@ -306,6 +306,12 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("io.github.sceneview:sceneview:4.18.0")
+    // User-started JARVIS AI Vision: CameraX preview + on-device ML Kit analysis.
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:object-detection:17.0.2")
     // Vosk Android offline speech recognition; used only by the wake-word engine.
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")

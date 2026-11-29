@@ -113,6 +113,15 @@ class JarvisCallActivity : ComponentActivity() {
             setTextColor(0xFF8EA7C9.toInt())
             setPadding(0, dp(10), 0, dp(10))
         })
+
+        root.addView(android.widget.Button(this).apply {
+            text = "Open JARVIS AI Vision"
+            isAllCaps = false
+            setOnClickListener {
+                startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+
         root.addView(android.widget.Button(this).apply {
             text = "End ChatWork Call"
             isAllCaps = false
