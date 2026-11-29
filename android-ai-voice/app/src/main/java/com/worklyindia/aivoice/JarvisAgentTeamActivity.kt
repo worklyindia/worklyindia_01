@@ -99,8 +99,8 @@ class JarvisAgentTeamActivity : Activity() {
                         JarvisAgentTaskManager.StepState.PENDING -> "○"
                     }
                     "$mark ${index + 1}. ${step.title}" +
-                        if (step.result.isBlank()) "" else "\\n   ${step.result}"
-                }.joinToString("\\n")
+                        if (step.result.isBlank()) "" else "\n   ${step.result}"
+                }.joinToString("\n")
                 textSize = 13f
                 setPadding(0, 8, 0, 8)
             })
