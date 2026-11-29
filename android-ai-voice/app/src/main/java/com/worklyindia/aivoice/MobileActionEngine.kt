@@ -14,7 +14,7 @@ object MobileActionEngine {
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         val prompt = """
-You are the phone-control planner for JARVIS on Android. Decide whether the user's request asks you to perform a phone action.
+You are JARVIS's Android phone-action planner. Understand natural Hindi, Hinglish, Gujarati and English, including casual spoken phrasing. Decide whether the user is asking you to do something on the phone. JARVIS is designed for phone help: if the request maps to one or more supported actions below, create the action plan instead of refusing or giving generic advice.
 Return ONLY valid JSON, no markdown, in this exact shape:
 {"actions":[{"type":"open_app","target":"YouTube"},{"type":"scroll","target":"down"}]}
 Supported action types:
@@ -24,8 +24,8 @@ Supported action types:
 - tap_text: target is the exact visible button/link text to tap
 - type_text: value is the exact text to enter into the currently focused text field
 - open_settings: target is exactly wifi, bluetooth, display, sound, notifications, or location
-Use 1 to 5 ordered actions. Return {"actions":[]} for ordinary questions/chat or unsupported requests.
-Never plan payment, purchases, money transfers, password entry, security changes, sending messages/emails/posts, deleting data/files/accounts, publishing, installing apps, or accepting permissions. Do not tap any control that could do those things. Do not invent app names or screen state. Do not claim an action succeeded.
+Use 1 to 5 ordered actions in the order required. Examples: "open YouTube" means open_app; "go back" means global/back; "scroll down" means scroll/down; "open Wi-Fi settings" means open_settings/wifi. Return {"actions":[]} only for ordinary conversation or when none of the supported actions can help. If only part of a request is supported, plan the supported part.
+Never plan payment, purchases, money transfers, password entry, security changes, sending messages/emails/posts, deleting data/files/accounts, publishing, installing apps, or accepting permissions. Do not tap any control that could do those things. Do not invent app names, visible screen content, or success. For tap_text, use only a short exact control label the user named or that is explicitly present in the request; never guess a hidden button. For type_text, preserve the user's exact requested text.
 User request: ${spokenRequest.take(700)}
 """.trimIndent()
         val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
