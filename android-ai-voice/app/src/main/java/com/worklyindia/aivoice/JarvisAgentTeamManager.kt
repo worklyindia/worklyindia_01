@@ -134,7 +134,7 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
         it.copy(status = status, report = report.take(1200), updatedAt = System.currentTimeMillis())
     }
 
-    private inline fun update(context: Context, id: String, transform: (Task) -> Task): Task? {
+    private fun update(context: Context, id: String, transform: (Task) -> Task): Task? {
         var changed: Task? = null
         val updated = tasks(context).map { task ->
             if (task.id == id) transform(task).also { changed = it } else task
