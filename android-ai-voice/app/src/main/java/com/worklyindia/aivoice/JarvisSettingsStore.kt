@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Account-scoped settings; API keys are encrypted with Android Keystore. */
 object JarvisSettingsStore {
- data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID)
+ data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE)
  private const val PREFS="chatwork_jarvis_account_settings"; private const val ALIAS="chatwork_jarvis_api_key_v1"
  private fun scope(c:Context):String {
   val token=SecureDeviceTokenStore.readAccessToken(c)?:return "signed_in"
@@ -41,7 +41,7 @@ object JarvisSettingsStore {
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
   if (savedWakeModel != wakeModel) p.edit().putString(k(c,"wake_word_model"), wakeModel).apply()
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel)
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,p.getString(k(c,"wake_word_phrase"),WakeWordEngineFactory.WAKE_PHRASE) ?: WakeWordEngineFactory.WAKE_PHRASE)
  }
  fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID) {
   require(provider in setOf("groq","gemini"))
@@ -59,6 +59,12 @@ object JarvisSettingsStore {
    .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine).putString(k(c,"wake_word_model"),wakeWordModel)
   if(key.isNotBlank())e.putString(k(c,"key"),encrypt(key.trim()))
   check(e.commit()) { "Could not persist JARVIS settings to app storage." }
+ }
+ fun setWakeWordPhrase(c:Context, phrase:String) {
+  val normalized=WakeWordEngineFactory.normalizePhrase(phrase)
+  require(normalized.isNotBlank() && normalized.length in 2..32 && normalized.split(" ").size <= 4) { "Wake phrase must be 1–4 English words (2–32 characters)." }
+  require(normalized.all { it in 'a'..'z' || it==' ' }) { "Use English letters only for the wake phrase." }
+  check(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(k(c,"wake_word_phrase"),normalized).commit()) { "Could not save the wake phrase." }
  }
  fun setActive(c:Context,v:Boolean)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(k(c,"active"),v).commit()
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
