@@ -65,8 +65,8 @@ $history
     /** Removes formatting and pictographs that phone TTS engines often read aloud literally. */
     fun cleanForSpeech(value: String): String {
         var text = value
-        text = text.replace(Regex("(?s)\x60\x60\x60.*?\x60\x60\x60"), " ")
-        text = text.replace(Regex("""\\[([^\\]]+)\\]\\(https?://[^)]+\\)"""), "$1")
+        text = text.replace("```", " ")
+        text = text.replace(Regex("""\[[^\]]+\]\(https?://[^)]+\)"""), "$1")
         text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
         text = text.replace(Regex("[*_#`>|~]"), "")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
