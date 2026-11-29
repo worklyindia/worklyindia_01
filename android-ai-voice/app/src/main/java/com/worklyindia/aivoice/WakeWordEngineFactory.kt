@@ -54,7 +54,8 @@ object WakeWordEngineFactory {
     fun isReady(context: Context, modelId: String = DEFAULT_MODEL_ID): Boolean {
         require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val pack = SpeechModelCatalog.chatWorkWakeWord()
-        if (SpeechPackDownloadManager(context).snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) return false
+        val manager = SpeechPackDownloadManager(context)
+        if (manager.snapshot(pack).state != SpeechPackDownloadManager.State.COMPLETE) return false
         val downloadDir = manager.modelDirectory(pack)
         val dir = File(downloadDir, MODEL_FOLDER)
         // The small en-us-0.15 model uses the split HCLr.fst + Gr.fst graph,
