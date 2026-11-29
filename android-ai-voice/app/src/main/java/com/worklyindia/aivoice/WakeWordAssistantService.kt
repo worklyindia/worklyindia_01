@@ -111,7 +111,7 @@ class WakeWordAssistantService : Service() {
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
             val wakePack = SpeechModelCatalog.chatWorkWakeWord()
-            check(WakeWordEngineFactory.isReady(this)) { "Download the JARVIS wake-word model first." }
+            check(WakeWordEngineFactory.isReady(this,jarvisConfig.wakeWordModel)) { "Download the JARVIS wake-word model first." }
             publishStatus(STATUS_LOADING, "Testing ${jarvisConfig.provider.uppercase(Locale.ROOT)} AI connection…")
             JarvisSettingsStore.generateReply(this, "Reply with exactly READY.", jarvisConfig)
             check(running.get()) { "JARVIS listening was stopped." }
@@ -120,7 +120,7 @@ class WakeWordAssistantService : Service() {
             check(running.get()) { "JARVIS listening was stopped." }
             publishStatus(STATUS_LOADING, "Loading JARVIS wake-word model…")
             JarvisCrashBreadcrumbs.recordStage(this, "wakeword_engine_open_entered")
-            val activeWakeSession = WakeWordEngineFactory.open(this)
+            val activeWakeSession = WakeWordEngineFactory.open(this,jarvisConfig.wakeWordModel)
             wakeSession = activeWakeSession
             JarvisCrashBreadcrumbs.recordStage(this, "wakeword_engine_open_returned")
             check(running.get()) { "JARVIS listening was stopped." }
