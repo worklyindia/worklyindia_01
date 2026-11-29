@@ -200,8 +200,6 @@ class JarvisCallActivity : ComponentActivity() {
                 startBargeInMonitoring()
                 val memoryResult = JarvisVoiceMemory.handle(this, spoken)
                 val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, spoken, cfg) else null
-                stopBargeInMonitoring()
-                val interruptedDuringThinking = JarvisInterruptionSignal.consume()
                 val responseLanguage = JarvisSpeechText.responseLanguage(spoken, cfg.sttLanguage, cfg.primaryLanguage, cfg.ttsLanguages)
                 val memoryContext = JarvisVoiceMemory.context(this)
                 val emotionalContext = "Current emotional cue (heuristic, uncertain): ${userEmotion.name}. " +
@@ -209,11 +207,14 @@ class JarvisCallActivity : ComponentActivity() {
                 val conversation = if (memoryContext.isBlank()) history.toString()
                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
                 val guidedConversation = "$conversation\n\n$emotionalContext"
-                val rawAnswer = if (interruptedDuringThinking) {
-                    "I paused the current task because you started speaking. Please repeat your new instruction."
-                } else memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
+                var rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
                     this, JarvisSpeechText.conversationPrompt(guidedConversation, responseLanguage), cfg
                 )
+                stopBargeInMonitoring()
+                val interruptedDuringThinking = JarvisInterruptionSignal.consume()
+                if (interruptedDuringThinking) {
+                    rawAnswer = "I paused the current task because you started speaking. Please repeat your new instruction."
+                }
                 val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
                     this,
                     "In ${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $rawAnswer",
