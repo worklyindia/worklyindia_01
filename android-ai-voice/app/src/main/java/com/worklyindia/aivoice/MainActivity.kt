@@ -12,9 +12,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.firebase.messaging.FirebaseMessaging
 import com.airbnb.lottie.LottieAnimationView
-import com.airbnb.lottie.LottieDrawable
 
-/** Centered animated signal home screen with a fixed Download Model action. */
+/** ChatWork Home screen with the bundled JARVIS Lottie animation. */
 class MainActivity : Activity() {
     private var dark = false
     private var signalAnimationView: LottieAnimationView? = null
@@ -55,15 +54,20 @@ class MainActivity : Activity() {
             setBackgroundColor(bg)
         }
 
+        root.addView(TextView(this).apply {
+            text = "JARVIS"; textSize = 18f; gravity = Gravity.CENTER
+            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF2878F0.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(12), dp(12), dp(12), dp(12))
+            isClickable = true; isFocusable = true
+            setOnClickListener { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, dp(58)))
         // Center animation occupies the free space between system bars and bottom action.
         val signalAnimation = LottieAnimationView(this).apply {
-            setAnimation("Signals.json")
-            repeatCount = LottieDrawable.INFINITE
-            repeatMode = LottieDrawable.RESTART
+            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setPadding(dp(18), dp(12), dp(18), dp(12))
-            setBackgroundColor(bg)
-            contentDescription = "Animated signal"
+            contentDescription = "ChatWork JARVIS 3D animated home graphic"
         }
         signalAnimationView = signalAnimation
         root.addView(signalAnimation, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -77,7 +81,7 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(2), dp(8), dp(4))
             contentDescription = "ChatWork"
         }, LinearLayout.LayoutParams(-1, dp(44)))
-
+ 
         root.addView(TextView(this).apply {
             text = "AI Chat · Voice Test"
             textSize = 20f
@@ -143,7 +147,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(58)))
 
         root.addView(TextView(this).apply {
-            text = "Download Model"
+            text = "AI Model Downloads"
             textSize = 19f
             gravity = Gravity.CENTER
             setTextColor(if (dark) 0xFF7EA7FF.toInt() else 0xFF2878F0.toInt())
@@ -203,7 +207,10 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val REQUEST_NOTIFICATIONS = 2101 }
+    companion object {
+        private const val REQUEST_NOTIFICATIONS = 2101
+    }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
+
