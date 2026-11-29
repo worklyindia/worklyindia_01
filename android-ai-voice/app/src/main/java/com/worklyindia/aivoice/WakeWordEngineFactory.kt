@@ -47,11 +47,48 @@ object WakeWordEngineFactory {
         )
     )
 
+    /**
+     * Owns the Sherpa native handles. Every JNI operation and release is serialized
+     * so a stop/restart path cannot destroy a stream while decode is running.
+     */
     class Session internal constructor(
-        val spotter: KeywordSpotter,
-        val stream: OnlineStream
+        private val spotter: KeywordSpotter,
+        private val stream: OnlineStream
     ) : AutoCloseable {
-        override fun close() {
+        private val nativeLock = Any()
+        @Volatile private var closed = false
+
+        /** Add one validated 16 kHz mono PCM frame and decode any ready results. */
+        fun processAudioFrame(samples: FloatArray): String? = synchronized(nativeLock) {
+            check(!closed) { "Wake-word session is already closed." }
+            if (samples.isEmpty()) return@synchronized null
+            require(samples.size <= MAX_AUDIO_FRAME_SAMPLES) {
+                "Wake-word audio frame is unexpectedly large: ${samples.size} samples."
+            }
+            require(samples.all { it.isFinite() && it >= -1.0f && it <= 1.0f }) {
+                "Wake-word audio contains invalid PCM samples."
+            }
+
+            stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+            while (spotter.isReady(stream)) {
+                spotter.decode(stream)
+                val detected = spotter.getResult(stream).keyword
+                if (detected.isNotBlank()) {
+                    spotter.reset(stream)
+                    return@synchronized detected
+                }
+            }
+            null
+        }
+
+        /** Reset decoder state after command capture/playback, under the same lock. */
+        fun reset() = synchronized(nativeLock) {
+            if (!closed) spotter.reset(stream)
+        }
+
+        override fun close() = synchronized(nativeLock) {
+            if (closed) return@synchronized
+            closed = true
             runCatching { stream.release() }
             runCatching { spotter.release() }
         }
@@ -154,6 +191,7 @@ object WakeWordEngineFactory {
     }
 
     const val SAMPLE_RATE = 16_000
+    private const val MAX_AUDIO_FRAME_SAMPLES = SAMPLE_RATE * 2
     const val WAKE_PHRASE = "Hey ChatWork"
     // BPE tokens verified against the released GigaSpeech vocabulary.
     // Accept both the single-word brand pronunciation and a separated "Chat Work".
