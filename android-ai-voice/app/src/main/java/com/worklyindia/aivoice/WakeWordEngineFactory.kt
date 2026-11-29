@@ -98,7 +98,9 @@ object WakeWordEngineFactory {
             tokens = tokens.absolutePath,
             numThreads = 1,
             provider = "cpu",
-            modelType = "zipformer2",
+            // Upstream GigaSpeech KWS uses Sherpa-ONNX model_type auto-detection.
+            // Do not force the generic zipformer2 path: it can select an incompatible
+            // encoder reshape path and abort natively in /downsample/Reshape_1.
             modelingUnit = "bpe",
             bpeVocab = bpe.absolutePath
         )
