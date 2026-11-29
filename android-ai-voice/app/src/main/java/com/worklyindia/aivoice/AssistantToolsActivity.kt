@@ -57,6 +57,8 @@ class AssistantToolsActivity : Activity() {
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
+        addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
+        addButton("JARVIS Call Manager · Open dialer") { openCallManager() }
         addButton("JARVIS Agent Team Manager") { startActivity(Intent(this, JarvisAgentTeamActivity::class.java)) }
         addButton("AI Agent - Plan & Approval History") { startActivity(Intent(this, ChatWorkAgentActivity::class.java)) }
         addButton("Schedule phone reminder") { scheduleReminder() }
@@ -106,6 +108,24 @@ class AssistantToolsActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+
+    private fun openCallManager() {
+        val number = EditText(this).apply {
+            hint = "Phone number (include country code if needed)"
+            inputType = android.text.InputType.TYPE_CLASS_PHONE
+        }
+        AlertDialog.Builder(this).setTitle("JARVIS Call Manager")
+            .setMessage("JARVIS opens the phone dialer with this number. Review it and tap Call yourself.")
+            .setView(number).setNegativeButton("Cancel", null)
+            .setPositiveButton("Open Dialer") { _, _ ->
+                val value = number.text.toString().trim()
+                if (value.isBlank()) Toast.makeText(this, "Enter a phone number first.", Toast.LENGTH_SHORT).show()
+                else runCatching {
+                    startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + android.net.Uri.encode(value))))
+                }.onFailure { Toast.makeText(this, "Could not open the phone dialer.", Toast.LENGTH_LONG).show() }
+            }.show()
     }
 
     private fun assistantToggleLabel(): String {
