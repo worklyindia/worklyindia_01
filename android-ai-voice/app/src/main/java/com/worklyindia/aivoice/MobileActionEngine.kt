@@ -14,7 +14,15 @@ object MobileActionEngine {
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
-        executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { return it }
+        executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { result ->
+            val task = JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or message draft"))
+            JarvisAgentTaskManager.markStepRunning(context, 0)
+            val success = !result.startsWith("I couldn't", ignoreCase = true) &&
+                !result.startsWith("WhatsApp message ka text samajh", ignoreCase = true)
+            JarvisAgentTaskManager.markStepResult(context, 0, success, result)
+            if (success) JarvisAgentTaskManager.complete(context) else JarvisAgentTaskManager.fail(context, result)
+            return result
+        }
         val prompt = """
 You are JARVIS's Android phone-action planner. Understand natural Hindi, Hinglish, Gujarati and English, including casual spoken phrasing. Decide whether the user is asking you to do something on the phone. JARVIS is designed for phone help: if the request maps to one or more supported actions below, create the action plan instead of refusing or giving generic advice.
 Return ONLY valid JSON, no markdown, in this exact shape:
@@ -38,20 +46,48 @@ User request: ${spokenRequest.take(700)}
         if (array.length() == 0) return null
         if (array.length() > 5) return "I stopped: the AI proposed too many phone actions. Please give a shorter command."
 
-        val results = mutableListOf<String>()
-        for (index in 0 until array.length()) {
+        val actions = (0 until array.length()).map { index ->
             val item = array.optJSONObject(index) ?: return "I stopped because the action plan was invalid."
-            val action = Action(item.optString("type").lowercase(Locale.ROOT), item.optString("target").trim(), item.optString("value"))
+            Action(item.optString("type").lowercase(Locale.ROOT), item.optString("target").trim(), item.optString("value"))
+        }
+        val task = JarvisAgentTaskManager.start(
+            context,
+            spokenRequest,
+            actions.map { action ->
+                when (action.type) {
+                    "open_app" -> "Open app: ${action.target}"
+                    "global" -> "Navigate: ${action.target}"
+                    "scroll" -> "Scroll: ${action.target}"
+                    "tap_text" -> "Tap visible control: ${action.target}"
+                    "type_text" -> "Enter requested text"
+                    "open_settings" -> "Open Settings: ${action.target}"
+                    else -> "Run phone action: ${action.type}"
+                }
+            }
+        )
+        val results = mutableListOf<String>()
+        for ((index, action) in actions.withIndex()) {
+            JarvisAgentTaskManager.markStepRunning(context, index)
             val result = perform(context, action)
             results.add(result)
-            if (!result.startsWith("Done:")) break
-            if (index < array.length() - 1) {
+            val succeeded = result.startsWith("Done:")
+            JarvisAgentTaskManager.markStepResult(context, index, succeeded, result)
+            if (!succeeded) {
+                JarvisAgentTaskManager.fail(context, result)
+                break
+            }
+            if (index < actions.lastIndex) {
                 try { Thread.sleep(350L) } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    JarvisAgentTaskManager.pause(context, "Execution thread interrupted; resume after reviewing the current screen.")
                     return results.joinToString(" ")
                 }
             }
         }
+        val latest = JarvisAgentTaskManager.current(context)
+        if (latest?.state == JarvisAgentTaskManager.State.RUNNING &&
+            latest.steps.all { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED }
+        ) JarvisAgentTaskManager.complete(context)
         return results.joinToString(" ")
     }
 
