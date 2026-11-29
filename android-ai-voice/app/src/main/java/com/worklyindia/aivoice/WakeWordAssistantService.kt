@@ -204,7 +204,7 @@ class WakeWordAssistantService : Service() {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
                             }
-                            history.append("Assistant: ").append(answer).append("\\n")
+                            history.append("Assistant: ").append(answer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null) "JARVIS mobile action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
                             speakWithSelectedLanguage(answer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine)
