@@ -98,7 +98,7 @@ dependencies {
     // Install the app startup Baseline Profile on supported Android versions.
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     // WebAuthn/passkey support inside the embedded WebView via Android Credential Manager.
-    implementation("androidx.credentials:credentials:1.6.0-beta02")
+    implementation("androidx.credentials:credentials:1.7.0-alpha03")
     implementation("androidx.credentials:credentials-play-services-auth:1.6.0-beta02")
     // Google Play Services Phone Number Hint API; user-selected SIM number suggestion without phone/SMS permissions.
     implementation("com.google.android.gms:play-services-auth:21.3.0")
