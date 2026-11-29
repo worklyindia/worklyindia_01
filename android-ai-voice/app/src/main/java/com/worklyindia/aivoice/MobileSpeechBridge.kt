@@ -161,6 +161,9 @@ internal object MobileSpeechBridge {
                 engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) { if (id == utteranceId) spoken.countDown() }
+                    override fun onStop(id: String?, interrupted: Boolean) {
+                        if (id == utteranceId) spoken.countDown()
+                    }
                     @Deprecated("Deprecated in Android")
                     override fun onError(id: String?) {
                         if (id == utteranceId) {
