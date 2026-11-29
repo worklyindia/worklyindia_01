@@ -51,35 +51,15 @@ class JarvisAgentTeamActivity : Activity() {
 
     private fun createTaskInBackground(goal: String) {
         if (goal.isBlank()) return
-        Toast.makeText(this, "Manager is assigning a specialist team…", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Operations Manager is assigning and running the team…", Toast.LENGTH_SHORT).show()
         executor.execute {
             val result = runCatching {
-                val team = JarvisAgentTeamManager.teamFor(goal)
-                val config = JarvisSettingsStore.read(this)
-                val prompt = """
-                    You are the manager of ${team.title}. The task is: $goal
-                    Prepare 3 to 6 concise, verifiable checklist steps in the same language as the task.
-                    Do not claim any step is complete. State where user approval or external access is needed.
-                    Number each step.
-                """.trimIndent()
-                val plan = JarvisSettingsStore.generateReply(this, prompt, config)
-                team to plan
+                JarvisAgentTeamManager.createTask(this, goal, JarvisSettingsStore.read(this))
             }
             runOnUiThread {
-                val pair = result.getOrNull()
-                if (pair == null) {
-                    Toast.makeText(this, "Could not create the task plan: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
-                }
-                val (team, plan) = pair
-                val steps = plan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }.filter { it.isNotBlank() }.take(6)
-                val now = System.currentTimeMillis()
-                val task = JarvisAgentTeamManager.Task(
-                    java.util.UUID.randomUUID().toString(), goal.take(500), team.title, team.manager,
-                    if (steps.isEmpty()) "NEEDS_REVIEW" else "AWAITING_APPROVAL", 0, steps, emptySet(),
-                    plan.take(1600), now, now
-                )
-                JarvisAgentTeamManager.saveTask(this, task)
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val message = result.getOrElse { "Agent task failed: ${it.message ?: it.javaClass.simpleName}" }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                 renderTasks()
             }
         }
@@ -144,6 +124,18 @@ class JarvisAgentTeamActivity : Activity() {
                             .setNegativeButton("Not yet", null)
                             .setPositiveButton("Yes, verified") { _, _ ->
                                 JarvisAgentTeamManager.verifyComplete(this@JarvisAgentTeamActivity, task.id)
+                                renderTasks()
+                            }.show()
+                    }
+                })
+                "AWAITING_VERIFICATION" -> card.addView(Button(this).apply {
+                    text = "I checked the phone — verify result"; isAllCaps = false
+                    setOnClickListener {
+                        AlertDialog.Builder(this@JarvisAgentTeamActivity).setTitle("Verify phone action")
+                            .setMessage("Did the requested action actually succeed on your phone?")
+                            .setNegativeButton("Not yet", null)
+                            .setPositiveButton("Yes, verified") { _, _ ->
+                                JarvisAgentTeamManager.confirmActionResult(this@JarvisAgentTeamActivity, task.id)
                                 renderTasks()
                             }.show()
                     }
