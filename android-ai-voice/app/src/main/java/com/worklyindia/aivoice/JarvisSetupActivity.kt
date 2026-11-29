@@ -23,7 +23,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var provider:Spinner;private lateinit var api:EditText;private lateinit var apiStatus:TextView;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner;private lateinit var wakeWordModel:Spinner
+ private lateinit var provider:Spinner;private lateinit var primaryLanguage:Spinner;private lateinit var api:EditText;private lateinit var apiStatus:TextView;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner;private lateinit var wakeWordModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
@@ -41,22 +41,25 @@ class JarvisSetupActivity:Activity(){
   api=EditText(this).apply{hint=if(cfg.apiKey.isBlank())"Enter API key" else "Enter a new API key only to replace";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD;setSingleLine(true);setTextColor(ink);setHintTextColor(muted)};c.addView(api,match())
   apiStatus=TextView(this).apply{text=if(cfg.apiKey.isBlank())"No API key saved." else "API key saved securely · ${cfg.provider.uppercase()} · ••••••••••••";setTextColor(if(cfg.apiKey.isBlank())muted else ink);textSize=13f};c.addView(apiStatus,match())
   c.addView(hint("Saved keys stay encrypted in Android Keystore. Leave the field blank to keep the saved key; enter a new key to replace it."))
-  c.addView(section("2. Text To Voice"))
+  c.addView(section("2. Primary Conversation Language"))
+  c.addView(hint("JARVIS will answer and speak in this language by default. If you speak another language that has a selected voice, JARVIS will match it."))
+  primaryLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · India" to "en"),cfg.primaryLanguage);c.addView(primaryLanguage,match())
+  c.addView(section("3. Text To Voice"))
   c.addView(hint("Select a downloaded AI model or Mobile TTS · Phone voice from the model list below."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
-  c.addView(section("3. Voice To Text"))
+  c.addView(section("4. Voice To Text"))
   c.addView(hint("Select AI4Bharat IndicConformer INT8 or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
-  c.addView(section("4. Wake Word Detector"));c.addView(hint("Background JARVIS uses the Vosk offline English model to detect Hey ChatWork directly on this phone. Download and test this model before activating JARVIS."));wakeWordModel=spinner(listOf("ChatWork Wake Word · English (Vosk Offline)" to WakeWordEngineFactory.DEFAULT_MODEL_ID),selectedWakeWordModel);c.addView(wakeWordModel,match());wakeWordModel.isEnabled=false;c.addView(hint(if(WakeWordEngineFactory.isReady(this,selectedWakeWordModel)) "Model downloaded · Open Download Models to run Test Model before activation." else "Model not downloaded · Download it first, then run Test Model."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("5. Call ChatWork"))
+  c.addView(section("5. Wake Word Detector"));c.addView(hint("Background JARVIS uses the Vosk offline English model to detect Hey ChatWork directly on this phone. Download and test this model before activating JARVIS."));wakeWordModel=spinner(listOf("ChatWork Wake Word · English (Vosk Offline)" to WakeWordEngineFactory.DEFAULT_MODEL_ID),selectedWakeWordModel);c.addView(wakeWordModel,match());wakeWordModel.isEnabled=false;c.addView(hint(if(WakeWordEngineFactory.isReady(this,selectedWakeWordModel)) "Model downloaded · Open Download Models to run Test Model before activation." else "Model not downloaded · Download it first, then run Test Model."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("6. Call ChatWork"))
   c.addView(hint("Start a hands-free voice conversation using your selected downloaded Voice To Text and Text To Voice models. ChatWork listens automatically after microphone permission is granted. This call does not start JARVIS background wake listening."))
   c.addView(button("☎  Call ChatWork"){startActivity(Intent(this,JarvisCallActivity::class.java))},match())
-  c.addView(section("6. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
+  c.addView(section("7. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(button("Save AI & model settings"){save(true)},match())
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "Active JARVIS"){if(isActive())deactivateConfirm() else activate()};c.addView(active,match())
   c.addView(button("Background / Battery Settings"){AlertDialog.Builder(this).setTitle("Allow JARVIS to keep listening").setMessage("On Realme / Android, open App info → Battery usage and choose Unrestricted / Allow background activity. Also allow Auto-launch if your phone provides it. Keep the JARVIS foreground notification enabled. Android and phone power controls can still stop microphone access; 24-hour uptime must be verified on your device.").setNegativeButton("Cancel",null).setPositiveButton("Open App Info"){_,_->runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}}.show()},match())
@@ -142,7 +145,7 @@ class JarvisSetupActivity:Activity(){
  private fun save(show:Boolean):Boolean{
   val key=api.text?.toString()?.trim().orEmpty()
   return runCatching{
-   JarvisSettingsStore.save(this,providerValue(),key,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel)
+   JarvisSettingsStore.save(this,providerValue(),key,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" })
    api.setText("")
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    apiStatus.text=if(JarvisSettingsStore.read(this).apiKey.isBlank())"No API key saved." else "API key saved securely · ${providerValue().uppercase()} · ••••••••••••"
