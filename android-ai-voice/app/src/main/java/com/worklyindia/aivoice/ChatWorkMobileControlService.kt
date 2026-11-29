@@ -171,9 +171,9 @@ class ChatWorkMobileControlService : AccessibilityService() {
             "send", "submit", "pay", "payment", "purchase", "buy", "transfer", "delete",
             "remove", "confirm", "publish", "post", "share", "install", "uninstall",
             "allow", "grant", "password", "security", "permission", "checkout",
-            "withdraw", "place order", "भेजें", "भेजो", "हटाएं", "मिटाएं", "खरीदें",
-            "भुगतान", "पुष्टि", "मोकલો", "મોકલો", "કાઢી નાખો", "ચુકવણી", "ખરીદો",
-            "મંજૂરી", "પુષ્ટિ"
+            "withdraw", "place order", "otp", "verification code", "one time password", "pin code",
+            "भेजें", "भेजो", "हटाएं", "मिटाएं", "खरीदें", "भुगतान", "पुष्टि", "पासवर्ड", "ओटीपी", "पिन",
+            "મોકલો", "કાઢી નાખો", "ચુકવણી", "ખરીદો", "મંજૂરી", "પુષ્ટિ", "પાસવર્ડ", "ઓટીપી", "પિન"
         )
         return terms.any { label.contains(normalize(it)) }
     }
@@ -197,6 +197,16 @@ class ChatWorkMobileControlService : AccessibilityService() {
             !isSensitiveControlLabel(label)) {
             var candidate: AccessibilityNodeInfo? = AccessibilityNodeInfo.obtain(node)
             while (candidate != null) {
+                val candidateLabel = listOfNotNull(
+                    candidate.text?.toString(),
+                    candidate.contentDescription?.toString(),
+                    candidate.hintText?.toString(),
+                    candidate.viewIdResourceName
+                ).joinToString(" ")
+                if (isSensitiveControlLabel(candidateLabel)) {
+                    candidate.recycle()
+                    return false
+                }
                 if (candidate.isClickable && candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
                     candidate.recycle()
                     return true
@@ -216,6 +226,13 @@ class ChatWorkMobileControlService : AccessibilityService() {
 
     private fun setTextInNode(node: AccessibilityNodeInfo, value: String): Boolean {
         if (node.isFocused && node.isEditable && !node.isPassword) {
+            val fieldLabel = listOfNotNull(
+                node.text?.toString(),
+                node.contentDescription?.toString(),
+                node.hintText?.toString(),
+                node.viewIdResourceName
+            ).joinToString(" ")
+            if (isSensitiveControlLabel(fieldLabel)) return false
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
             return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }
