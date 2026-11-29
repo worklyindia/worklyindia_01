@@ -94,7 +94,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-// Sherpa-ONNX 2.0.1 is built against ONNX Runtime 1.28.2. Fetch the exact
+// Sherpa-ONNX 2.0.3 uses the matching ONNX Runtime 1.28.2 runtime. Fetch the exact
 // Android AAR bundle (Java classes + matching JNI/native libraries) from the
 // sherpa-onnx maintainer release repository and verify its published SHA-256.
 val onnxRuntimeAar = layout.projectDirectory.file("libs/onnxruntime-android-1.28.2.aar")
@@ -153,7 +153,7 @@ dependencies {
     // Keep the ORT Java API for Indic Tiny and Moss; Sherpa supplies the matching native ORT runtime.
     // Official Sherpa Android text frontend; embeds its own espeak-ng data.
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation("com.github.k2-fsa:sherpa-onnx:2.0.1") {
+    implementation("com.github.k2-fsa:sherpa-onnx:2.0.3") {
         exclude(group = "com.github.k2-fsa.sherpa-onnx", module = "sherpa-onnx-jvm")
     }
     implementation(files("libs/onnxruntime-android-1.28.2.aar"))
