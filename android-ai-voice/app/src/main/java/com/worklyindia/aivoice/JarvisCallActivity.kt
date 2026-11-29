@@ -32,7 +32,7 @@ class JarvisCallActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var transcript: TextView
     private lateinit var reply: TextView
-    private lateinit var hologram: JarvisHologramView
+    private lateinit var hologram: Jarvis3DAvatarView
     private val history = StringBuilder(
         "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
@@ -74,9 +74,9 @@ class JarvisCallActivity : Activity() {
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, dp(30)))
 
-        hologram = JarvisHologramView(this).apply {
+        hologram = Jarvis3DAvatarView(this).apply {
             contentDescription = "JARVIS animated blue holographic human face"
-            setMode(JarvisHologramView.Mode.IDLE)
+            setMode(Jarvis3DAvatarView.Mode.IDLE)
         }
         root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1.15f))
 
