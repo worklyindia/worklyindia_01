@@ -446,22 +446,13 @@ class SpeechDownloadsActivity : Activity() {
         Toast.makeText(this, "Listening… say Hey ChatWork, then speak a short command", Toast.LENGTH_LONG).show()
         ttsExecutor.execute {
             var audio: AudioRecord? = null
-            val result = runCatching {
+            val finalResult = runCatching {
+                val cfg = JarvisSettingsStore.read(this)
                 val session = WakeWordEngineFactory.open(this)
                 try {
-                    val minBuffer = AudioRecord.getMinBufferSize(
-                        WakeWordEngineFactory.SAMPLE_RATE,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT
-                    )
+                    val minBuffer = AudioRecord.getMinBufferSize(WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                     check(minBuffer > 0) { "This phone cannot open 16 kHz microphone input (AudioRecord=$minBuffer)." }
-                    audio = AudioRecord(
-                        MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                        WakeWordEngineFactory.SAMPLE_RATE,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT,
-                        maxOf(minBuffer * 2, 6400)
-                    )
+                    audio = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, 6400))
                     check(audio?.state == AudioRecord.STATE_INITIALIZED) { "Android could not initialize the microphone." }
                     audio?.startRecording()
                     check(audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
@@ -471,8 +462,7 @@ class SpeechDownloadsActivity : Activity() {
                     while (SystemClock.elapsedRealtime() < wakeDeadline && detected.isBlank()) {
                         val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
                         check(count > 0) { "Microphone read failed ($count)." }
-                        val samples = FloatArray(count) { buffer[it] / 32768.0f }
-                        session.stream.acceptWaveform(samples, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
+                        session.stream.acceptWaveform(FloatArray(count) { buffer[it] / 32768.0f }, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
                         while (session.spotter.isReady(session.stream)) {
                             session.spotter.decode(session.stream)
                             detected = session.spotter.getResult(session.stream).keyword
@@ -481,64 +471,47 @@ class SpeechDownloadsActivity : Activity() {
                     }
                     check(detected.isNotBlank()) { "No wake phrase was detected in 20 seconds. Check microphone permission, distance and background noise, then try again." }
                     session.spotter.reset(session.stream)
-
-                    val commandSamples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 5)
-                    val commandStarted = SystemClock.elapsedRealtime()
-                    var voiceStarted = false
-                    var lastVoiceAt = commandStarted
-                    while (SystemClock.elapsedRealtime() - commandStarted < 10_000L) {
-                        val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
-                        check(count > 0) { "Microphone stopped while waiting for your command ($count)." }
-                        var energy = 0.0
-                        for (i in 0 until count) {
-                            val sample = buffer[i] / 32768.0
-                            energy += sample * sample
+                    val command = if (cfg.sttEngine == "mobile") {
+                        runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
+                        MobileSpeechBridge.recognize(this, cfg.sttLanguage)
+                    } else {
+                        val commandSamples = ArrayList<Float>(WakeWordEngineFactory.SAMPLE_RATE * 5)
+                        val commandStarted = SystemClock.elapsedRealtime()
+                        var voiceStarted = false
+                        var lastVoiceAt = commandStarted
+                        while (SystemClock.elapsedRealtime() - commandStarted < 10_000L) {
+                            val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
+                            check(count > 0) { "Microphone stopped while waiting for your command ($count)." }
+                            var energy = 0.0
+                            for (i in 0 until count) { val sample = buffer[i] / 32768.0; energy += sample * sample }
+                            val now = SystemClock.elapsedRealtime()
+                            if (sqrt(energy / count) >= 0.012) { voiceStarted = true; lastVoiceAt = now }
+                            if (voiceStarted) {
+                                for (i in 0 until count) commandSamples.add(buffer[i] / 32768.0f)
+                                if (now - lastVoiceAt >= 1_000L) break
+                            }
                         }
-                        val now = SystemClock.elapsedRealtime()
-                        val rms = sqrt(energy / count)
-                        if (rms >= 0.012) {
-                            voiceStarted = true
-                            lastVoiceAt = now
-                        }
-                        if (voiceStarted) {
-                            for (i in 0 until count) commandSamples.add(buffer[i] / 32768.0f)
-                            if (now - lastVoiceAt >= 1_000L) break
-                        }
+                        check(commandSamples.isNotEmpty()) { "Wake word was detected, but no command was heard. Speak your command immediately after the wake phrase and retry." }
+                        val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
+                        try { recognizer.transcribe(commandSamples.toFloatArray()) } finally { recognizer.close() }
                     }
-                    check(commandSamples.isNotEmpty()) { "Wake word was detected, but no command was heard. Speak your command immediately after the wake phrase and retry." }
-                    detected to commandSamples.toFloatArray()
+                    check(command.isNotBlank()) { "Wake word was detected, but the selected Voice-to-Text engine did not recognize the command." }
+                    "Wake word: $detected\nRecognized command: $command\nVoice-to-Text engine: ${if (cfg.sttEngine == "mobile") "Mobile Google Mic" else "AI4Bharat IndicConformer"}"
                 } finally {
-                    runCatching { audio?.stop() }
-                    runCatching { audio?.release() }
-                    audio = null
+                    runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
                     session.close()
                 }
-            }
-            val finalResult = result.mapCatching { (wakeWord, samples) ->
-                val cfg = JarvisSettingsStore.read(this)
-                val command = if (cfg.sttEngine == "mobile") {
-                    MobileSpeechBridge.recognize(this, cfg.sttLanguage)
-                } else {
-                    val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
-                    try { recognizer.transcribe(samples) } finally { recognizer.close() }
-                }
-                check(command.isNotBlank()) { "Wake word was detected, but the selected Voice-to-Text engine did not recognize the command." }
-                "Wake word: $wakeWord\nRecognized command: $command\nVoice-to-Text engine: ${if (cfg.sttEngine == "mobile") "Mobile Google Mic" else "AI4Bharat IndicConformer"}"
             }
             SpeechPackDownloadManager(this).markModelTested(SpeechModelCatalog.chatWorkWakeWord(), finalResult.isSuccess)
             runOnUiThread {
                 if (finalResult.isSuccess) {
-                    AlertDialog.Builder(this)
-                        .setTitle("Wake Word + Voice Command Test Passed")
+                    AlertDialog.Builder(this).setTitle("Wake Word + Voice Command Test Passed")
                         .setMessage("Microphone input, wake-word detection and the selected Voice-to-Text engine all worked.\n\n${finalResult.getOrThrow()}\n\nBackground-service stability must still be tested separately on this phone.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                        .setPositiveButton("OK", null).show()
                 } else {
-                    AlertDialog.Builder(this)
-                        .setTitle("Wake Word / Voice Test Failed")
+                    AlertDialog.Builder(this).setTitle("Wake Word / Voice Test Failed")
                         .setMessage(finalResult.exceptionOrNull()?.message ?: "Microphone, wake-word detection or command recognition failed.")
-                        .setPositiveButton("OK", null)
-                        .show()
+                        .setPositiveButton("OK", null).show()
                 }
             }
         }
