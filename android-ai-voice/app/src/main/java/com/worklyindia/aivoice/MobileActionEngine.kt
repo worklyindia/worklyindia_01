@@ -51,7 +51,7 @@ object MobileActionEngine {
             JarvisAgentTaskManager.start(context, spokenRequest, (1..8).map { "Agent action checkpoint $it" })
         }
         val results = mutableListOf<String>()
-        val maxActions = 7
+        val maxActions = task.steps.size
         var index = task.steps.indexOfFirst {
             it.state == JarvisAgentTaskManager.StepState.PENDING ||
                 it.state == JarvisAgentTaskManager.StepState.RUNNING
@@ -151,8 +151,16 @@ ${screen.take(6500)}
             }
             index++
         }
-        JarvisAgentTaskManager.pause(context, "Safe action limit reached. Say 'continue task' to re-check the screen and proceed.")
-        return (results + "JARVIS paused safely at the action limit. Say continue task after reviewing the phone screen.").joinToString(" ")
+        if (task.steps.size <= 22) {
+            JarvisAgentTaskManager.appendSteps(
+                context,
+                (1..8).map { "Additional agent checkpoint ${task.steps.size + it}" }
+            )
+            JarvisAgentTaskManager.pause(context, "Checkpoint batch finished. Say 'continue task' to inspect the live screen and continue.")
+            return (results + "JARVIS paused at a safe checkpoint. Say continue task to proceed.").joinToString(" ")
+        }
+        JarvisAgentTaskManager.pause(context, "Task checkpoint limit reached. Start a new instruction after reviewing the current screen.")
+        return (results + "JARVIS paused safely at the task checkpoint limit.").joinToString(" ")
     }
 
     /**
