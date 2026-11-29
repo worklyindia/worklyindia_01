@@ -37,7 +37,7 @@ class JarvisCallActivity : Activity() {
     private val history = StringBuilder(
         "System: You are JARVIS, ChatWork's concise multilingual voice assistant. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
-            "keep spoken answers brief, and do not claim to control phone settings.\n"
+            "keep spoken answers brief, and use JARVIS Mobile Control for supported phone tasks.\n"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,17 +180,31 @@ class JarvisCallActivity : Activity() {
                     }
                 }
 
-                val answer = JarvisSettingsStore.generateReply(this, history.toString(), cfg)
-                history.append("Assistant: ").append(answer).append("\n")
+                val memoryResult = JarvisVoiceMemory.handle(this, spoken)
+                val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, spoken, cfg) else null
+                val responseLanguage = JarvisSpeechText.responseLanguage(spoken, cfg.sttLanguage, cfg.primaryLanguage, cfg.ttsLanguages)
+                val memoryContext = JarvisVoiceMemory.context(this)
+                val conversation = if (memoryContext.isBlank()) history.toString()
+                    else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
+                val rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
+                    this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), cfg
+                )
+                val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
+                    this,
+                    "In \${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $rawAnswer",
+                    cfg
+                ) else rawAnswer
+                val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                history.append("Assistant: ").append(cleanAnswer).append("\n")
                 if (ended.get()) return@execute
-                if (cfg.ttsEngine == "mobile") {
-                    runOnUiThread {
-                        if (!ended.get()) {
-                            reply.text = "ChatWork: $answer"
-                            status.text = "Speaking with phone TTS…"
-                        }
+                runOnUiThread {
+                    if (!ended.get()) {
+                        reply.text = "JARVIS: $cleanAnswer"
+                        status.text = "Speaking in \${JarvisSpeechText.languageName(responseLanguage)}…"
                     }
-                    MobileSpeechBridge.speak(this, answer, cfg.ttsLanguage)
+                }
+                if (cfg.ttsEngine == "mobile") {
+                    MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage)
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
@@ -199,13 +213,10 @@ class JarvisCallActivity : Activity() {
                         }
                     }
                 } else {
-                    val audioFile = synthesizeWithSelectedModel(answer, cfg.ttsModel, cfg.ttsLanguage)
+                    val audioFile = synthesizeWithSelectedModel(cleanAnswer, cfg.ttsModel, responseLanguage)
                     turnRunning.set(false)
                     runOnUiThread {
-                        if (!ended.get()) {
-                            reply.text = "ChatWork: $answer"
-                            playReply(audioFile)
-                        }
+                        if (!ended.get()) playReply(audioFile)
                     }
                 }
             } catch (error: Throwable) {
