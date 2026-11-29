@@ -45,10 +45,17 @@ object MobileActionEngine {
             spokenRequest.contains("task continue", true) ||
             spokenRequest.contains("aage chalao", true) ||
             spokenRequest.contains("aage badhao", true)
-        val task = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
+        val hasPendingCheckpoint = existing?.steps?.any {
+            it.state == JarvisAgentTaskManager.StepState.PENDING ||
+                it.state == JarvisAgentTaskManager.StepState.RUNNING
+        } == true
+        val task = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested && hasPendingCheckpoint) {
             JarvisAgentTaskManager.prepareForResume(context)
         } else {
-            JarvisAgentTaskManager.start(context, spokenRequest, (1..8).map { "Agent action checkpoint $it" })
+            val goal = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
+                existing.request + "\\nContinue from the current phone screen; prior checkpoints are complete."
+            } else spokenRequest
+            JarvisAgentTaskManager.start(context, goal, (1..8).map { "Agent action checkpoint $it" })
         }
         val results = mutableListOf<String>()
         val maxActions = task.steps.size
