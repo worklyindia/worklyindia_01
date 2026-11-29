@@ -3,95 +3,170 @@ package com.worklyindia.aivoice
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.UUID
 
-/**
- * Local-first task manager for JARVIS specialist teams.
- * A task is not marked complete merely because a model generated a plan.
- */
+/** Coordinates specialist teams and records real execution outcomes. */
 object JarvisAgentTeamManager {
     data class Team(val id: String, val title: String, val manager: String, val purpose: String)
     data class Task(
-        val id: String,
-        val goal: String,
-        val team: String,
-        val manager: String,
-        val status: String,
-        val progress: Int,
-        val steps: List<String>,
-        val completedSteps: Set<Int>,
-        val report: String,
-        val createdAt: Long,
-        val updatedAt: Long
+        val id: String, val goal: String, val team: String, val manager: String,
+        val status: String, val progress: Int, val steps: List<String>,
+        val completedSteps: Set<Int>, val report: String, val createdAt: Long, val updatedAt: Long
     )
+    private data class Outcome(val status: String, val report: String, val progress: Int = 0, val completed: Set<Int> = emptySet())
 
     val teams = listOf(
         Team("mobile", "Mobile Control Team", "Mobile Manager", "Android apps, navigation, visible controls and supported phone settings"),
-        Team("research", "Research Team", "Research Manager", "Research, compare information and prepare sourced summaries"),
+        Team("research", "Research Team", "Research Manager", "Research and compare information; live web access is not assumed"),
         Team("writing", "Communication Team", "Communication Manager", "Writing, translation, summaries and natural conversation"),
-        Team("memory", "Memory Team", "Memory Manager", "User-approved memory and relevant conversation context"),
+        Team("memory", "Memory Team", "Memory Manager", "User-approved memory and conversation context"),
         Team("schedule", "Planning Team", "Planning Manager", "Reminders, calendar planning and task organization"),
-        Team("developer", "Developer Team", "Technical Manager", "Code review, debugging, implementation plans and build diagnostics"),
-        Team("general", "General Assistance Team", "Operations Manager", "Tasks that need coordination across specialist teams")
+        Team("developer", "Developer Team", "Technical Manager", "Code review, debugging and build diagnostics"),
+        Team("general", "General Assistance Team", "Operations Manager", "Cross-team task coordination")
     )
 
     private const val PREFS = "jarvis_agent_team_manager"
     private const val KEY_TASKS = "tasks"
     private const val MAX_TASKS = 40
 
-    fun teamFor(goal: String): Team {
-        val s = goal.lowercase()
-        return when {
-            listOf("phone", "mobile", "app", "open", "tap", "scroll", "wifi", "bluetooth", "screen", "फोन", "मोबाइल", "ऐप", "खोल").any(s::contains) -> teams[0]
-            listOf("search", "research", "find", "look up", "compare", "internet", "खोज", "ढूंढ").any(s::contains) -> teams[1]
-            listOf("write", "draft", "translate", "summary", "email", "message", "likh", "anuvad", "लिख", "अनुवाद").any(s::contains) -> teams[2]
-            listOf("remember", "memory", "yaad", "याद").any(s::contains) -> teams[3]
-            listOf("remind", "reminder", "calendar", "schedule", "alarm", "याद दिला", "समय").any(s::contains) -> teams[4]
-            listOf("code", "github", "build", "apk", "bug", "error", "debug", "developer", "कोड", "बिल्ड").any(s::contains) -> teams[5]
-            else -> teams[6]
+    fun teamsFor(goal: String): List<Team> {
+        val s = goal.lowercase(Locale.ROOT)
+        val selected = mutableListOf<Team>()
+        fun add(id: String, words: List<String>) {
+            if (words.any { s.contains(it) }) teams.firstOrNull { it.id == id }?.let { if (it !in selected) selected.add(it) }
         }
+        add("mobile", listOf("phone", "mobile", "app", "open", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "फोन", "मोबाइल", "ऐप", "खोल"))
+        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "खोज", "ढूंढ", "तुलना"))
+        add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "anuvad", "लिख", "अनुवाद", "सारांश"))
+        add("memory", listOf("remember", "memory", "yaad", "याद रख", "याद"))
+        add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
+        add("developer", listOf("code", "github", "build", "apk", "bug", "error", "debug", "developer", "कोड", "बिल्ड", "एरर", "समस्या ठीक"))
+        return selected.ifEmpty { listOf(teams.first { it.id == "general" }) }
     }
+
+    fun teamFor(goal: String): Team = teamsFor(goal).first()
 
     fun createFromVoice(context: Context, spoken: String, config: JarvisSettingsStore.Config): String? {
         val request = spoken.trim()
-        val lower = request.lowercase()
+        val lower = request.lowercase(Locale.ROOT)
         val isAgentRequest = lower.startsWith("agent ") || lower.startsWith("agent,") ||
             lower.startsWith("agent team") || lower.startsWith("team ") ||
             lower.startsWith("manager ") || lower.startsWith("jarvis agent")
         if (!isAgentRequest) return null
-
         val goal = request.replace(Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), "").trim()
         if (goal.isBlank()) return "Haan, Agent Team Manager ready hai. Bataiye kaunsa kaam karna hai?"
-        val team = teamFor(goal)
+        return createTask(context, goal, config)
+    }
+
+    /** Shared execution entry point for voice commands and dashboard-created tasks. */
+    fun createTask(context: Context, goalText: String, config: JarvisSettingsStore.Config): String {
+        val goal = goalText.trim().take(500)
+        if (goal.isBlank()) return "Please tell me what work to assign."
+        val assigned = teamsFor(goal)
+        val teamLabel = assigned.joinToString(" + ") { it.title }
+        val manager = if (assigned.size > 1) "Operations Manager" else assigned.first().manager
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
-        val task = Task(id, goal.take(500), team.title, team.manager, "PLANNING", 0, emptyList(), emptySet(), "Agent team assigned. Preparing work plan.", now, now)
-        save(context, listOf(task) + tasks(context))
-        val prompt = """
-You are the operations manager coordinating a specialist AI team for an Android mobile assistant.
-Task: ${goal.take(500)}
-Assigned specialist team: ${team.title}
-Team manager: ${team.manager}
-Create a practical execution checklist of 3 to 6 short steps.
-Each step must be independently verifiable. Distinguish actions that can be performed with available app capabilities from steps needing user approval or external access.
-Do not claim work is already done. Do not invent access, results, or capabilities.
-Reply in the same language as the task. Format one step per line, numbered 1 to 6. No markdown decoration or emojis.
+        val initial = Task(id, goal, teamLabel, manager, "PLANNING", 0, emptyList(), emptySet(),
+            "Manager assigned ${assigned.size} specialist team(s). Preparing an execution checklist.", now, now)
+        save(context, listOf(initial) + tasks(context))
+        return try {
+            val planPrompt = """
+You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
+${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
+User task: $goal
+Create 3 to 5 short, practical, independently checkable steps. Use the same language as the user.
+Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
+Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
 """.trimIndent()
-        val planned = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
-        val steps = planned.getOrNull()?.lines()?.map {
-            it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim()
-        }?.filter { it.isNotBlank() }?.take(6).orEmpty()
-        val ready = task.copy(
-            status = if (steps.isEmpty()) "NEEDS_REVIEW" else "AWAITING_APPROVAL",
-            steps = steps,
-            report = planned.getOrNull()?.take(1600) ?: "Could not prepare a plan: ${planned.exceptionOrNull()?.message ?: "AI provider unavailable"}",
-            updatedAt = System.currentTimeMillis()
-        )
-        save(context, listOf(ready) + tasks(context).filterNot { it.id == id })
-        return if (steps.isEmpty()) {
-            "${team.title} ko kaam assign karne ki koshish ki, lekin plan nahi ban saka. Agent Team Manager mein error dekhiye."
-        } else {
-            "${team.title} ko kaam assign kar diya hai. ${team.manager} ne ${steps.size} steps ka plan banaya hai. Abhi status approval ka wait kar raha hai; kaam complete nahi hua. Progress dekhne ke liye JARVIS Assistant Tools mein Agent Team Manager kholiye."
+            val plan = JarvisSettingsStore.generateReply(context, planPrompt, config)
+            val steps = plan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
+                .filter { it.isNotBlank() }.take(5)
+            if (steps.isEmpty()) {
+                updateStatus(context, id, "NEEDS_REVIEW", "The manager did not return a usable checklist. Please retry.")
+                return "The manager could not prepare a usable plan. Please try again."
+            }
+            val planned = initial.copy(status = "IN_PROGRESS", steps = steps,
+                report = "Plan prepared. Specialist teams are starting the supported parts.", updatedAt = System.currentTimeMillis())
+            saveTask(context, planned)
+            val outcome = executeSpecialists(context, goal, assigned, config, steps)
+            val updated = planned.copy(status = outcome.status, progress = outcome.progress,
+                completedSteps = outcome.completed, report = outcome.report.take(1800), updatedAt = System.currentTimeMillis())
+            saveTask(context, updated)
+            val statusLine = when (outcome.status) {
+                "COMPLETED" -> "Kaam complete ho gaya."
+                "AWAITING_VERIFICATION" -> "Action chalaya gaya hai; result verify karna baaki hai."
+                "NEEDS_USER" -> "Is kaam ke liye aapki additional information ya permission chahiye."
+                "FAILED" -> "Kaam complete nahi ho saka."
+                else -> "Task abhi progress mein hai."
+            }
+            "$statusLine $teamLabel. ${outcome.report.take(500)} Agent Team Manager mein poori report dekh sakte hain."
+        } catch (error: Exception) {
+            val message = error.message ?: error.javaClass.simpleName
+            updateStatus(context, id, "FAILED", "Manager failed: $message")
+            "Agent Manager ko kaam karte waqt dikkat aayi: $message"
+        }
+    }
+
+    private fun executeSpecialists(
+        context: Context, goal: String, assigned: List<Team>,
+        config: JarvisSettingsStore.Config, steps: List<String>
+    ): Outcome {
+        val ids = assigned.map { it.id }.toSet()
+        if ("mobile" in ids) {
+            val result = MobileActionEngine.execute(context, goal, config)
+            return if (result == null) {
+                Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Exact app ya visible button ka naam batayein.")
+            } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
+                Outcome("AWAITING_VERIFICATION", "Mobile Manager result: $result. Android ne action accept kiya; screen par final result check karna baaki hai.")
+            } else Outcome("NEEDS_USER", "Mobile Manager result: $result")
+        }
+        if ("memory" in ids) {
+            val result = JarvisVoiceMemory.handle(context, goal)
+            return if (result != null) Outcome("COMPLETED", "Memory Manager: $result", 100, steps.indices.toSet())
+            else Outcome("NEEDS_USER", "Memory Manager needs a clear instruction such as remember that, show my memories, or forget.")
+        }
+
+        val specialistPrompt = when {
+            "developer" in ids -> """
+You are JARVIS Technical Manager. Analyze this task using only the request and general programming knowledge.
+Task: $goal
+Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
+"""
+            "research" in ids -> """
+You are JARVIS Research Manager. Answer this request: $goal
+Use existing model knowledge only. This app session has no live web-search tool. Never invent citations, links, prices, dates or current facts. Clearly flag details needing live verification.
+"""
+            "schedule" in ids -> """
+You are JARVIS Planning Manager. Organize this request: $goal
+If exact date, time, timezone or confirmation is missing, ask one concise follow-up. Do not claim a reminder or calendar event was created.
+"""
+            "writing" in ids -> """
+You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
+Use the user's language and requested tone. Return the finished usable text only. Do not claim it was sent, posted or delivered.
+"""
+            else -> """
+You are JARVIS Operations Manager. Help with this task: $goal
+Give a useful, actionable result in the user's language. State exactly what input, capability or permission is missing.
+"""
+        }.trimIndent()
+        val specialistOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+        val finalOutput = if (assigned.size > 1) {
+            val reviewPrompt = """
+You are JARVIS Operations Manager reviewing work from: ${assigned.joinToString { it.title }}.
+Original request: $goal
+Specialist output:
+${specialistOutput.take(5000)}
+Check relevance, consistency, language and unsupported claims. Keep useful details, fix contradictions and return a concise final answer in the user's language. Never invent execution or verification.
+""".trimIndent()
+            JarvisSettingsStore.generateReply(context, reviewPrompt, config)
+        } else specialistOutput
+        return when {
+            "developer" in ids -> Outcome("NEEDS_USER", "Technical Manager report (draft only; repository/build access is not available inside the phone app): $finalOutput")
+            "schedule" in ids -> Outcome("NEEDS_USER", "Planning Manager report (no reminder/calendar event was created): $finalOutput")
+            "research" in ids -> Outcome("COMPLETED", "Research Manager report (model knowledge only; live sources not checked): $finalOutput", 100, steps.indices.toSet())
+            else -> Outcome("COMPLETED", "Specialist deliverable prepared: $finalOutput", 100, steps.indices.toSet())
         }
     }
 
@@ -100,50 +175,49 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
         return (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             runCatching {
-                Task(
-                    o.getString("id"), o.getString("goal"), o.getString("team"), o.getString("manager"),
+                Task(o.getString("id"), o.getString("goal"), o.getString("team"), o.getString("manager"),
                     o.getString("status"), o.optInt("progress"), o.optJSONArray("steps").toStringList(),
-                    o.optJSONArray("completed").toIntSet(), o.optString("report"),
-                    o.optLong("createdAt"), o.optLong("updatedAt")
-                )
+                    o.optJSONArray("completed").toIntSet(), o.optString("report"), o.optLong("createdAt"), o.optLong("updatedAt"))
             }.getOrNull()
         }
     }
 
     fun approve(context: Context, id: String): Task? = update(context, id) {
         if (it.status != "AWAITING_APPROVAL" && it.status != "NEEDS_REVIEW") it
-        else it.copy(status = "IN_PROGRESS", report = "Plan approved. Steps are tracked; execution still requires supported actions and verification.", updatedAt = System.currentTimeMillis())
+        else it.copy(status = "IN_PROGRESS", report = "Plan approved. Checklist is active; completion still requires actual execution and verification.", updatedAt = System.currentTimeMillis())
     }
 
     fun markNextStepDone(context: Context, id: String): Task? = update(context, id) {
         val next = it.steps.indices.firstOrNull { index -> index !in it.completedSteps }
-        if (next == null) it
-        else {
+        if (next == null) it else {
             val completed = it.completedSteps + next
             val progress = if (it.steps.isEmpty()) 0 else completed.size * 100 / it.steps.size
-            it.copy(completedSteps = completed, progress = progress, status = if (progress == 100) "READY_FOR_VERIFICATION" else "IN_PROGRESS", report = "Step ${next + 1} marked complete by the user. This is not automatic device verification.", updatedAt = System.currentTimeMillis())
+            it.copy(completedSteps = completed, progress = progress,
+                status = if (progress == 100) "READY_FOR_VERIFICATION" else "IN_PROGRESS",
+                report = "Checklist step ${next + 1} marked checked by the user. This is not automatic device verification.",
+                updatedAt = System.currentTimeMillis())
         }
     }
 
     fun verifyComplete(context: Context, id: String): Task? = update(context, id) {
-        if (it.progress != 100) it
-        else it.copy(status = "COMPLETED", report = "All checklist steps were marked complete and the user confirmed the result.", updatedAt = System.currentTimeMillis())
+        if (it.progress != 100) it else it.copy(status = "COMPLETED",
+            report = it.report + "\nUser confirmed the result after checking it.", updatedAt = System.currentTimeMillis())
     }
 
     fun updateStatus(context: Context, id: String, status: String, report: String): Task? = update(context, id) {
-        it.copy(status = status, report = report.take(1200), updatedAt = System.currentTimeMillis())
+        it.copy(status = status, report = report.take(1800), updatedAt = System.currentTimeMillis())
     }
 
     private fun update(context: Context, id: String, transform: (Task) -> Task): Task? {
         var changed: Task? = null
-        val updated = tasks(context).map { task ->
-            if (task.id == id) transform(task).also { changed = it } else task
-        }
+        val updated = tasks(context).map { task -> if (task.id == id) transform(task).also { changed = it } else task }
         if (changed != null) save(context, updated)
         return changed
     }
 
-    fun saveTask(context: Context, task: Task) { save(context, listOf(task) + tasks(context).filterNot { it.id == task.id }) }
+    fun saveTask(context: Context, task: Task) {
+        save(context, listOf(task) + tasks(context).filterNot { it.id == task.id })
+    }
 
     private fun save(context: Context, list: List<Task>) {
         val array = JSONArray()
@@ -158,14 +232,9 @@ Reply in the same language as the task. Format one step per line, numbered 1 to 
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_TASKS, array.toString()).apply()
     }
 
-    private fun JSONArray?.toStringList(): List<String> {
-        if (this == null) return emptyList()
-        return (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
-    }
+    private fun JSONArray?.toStringList(): List<String> =
+        if (this == null) emptyList() else (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
 
-    private fun JSONArray?.toIntSet(): Set<Int> {
-        if (this == null) return emptySet()
-        return (0 until length()).mapNotNull { optInt(it, -1).takeIf { n -> n >= 0 } }.toSet()
-    }
-
+    private fun JSONArray?.toIntSet(): Set<Int> =
+        if (this == null) emptySet() else (0 until length()).mapNotNull { optInt(it, -1).takeIf { n -> n >= 0 } }.toSet()
 }
