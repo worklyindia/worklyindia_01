@@ -50,11 +50,24 @@ object JarvisAgentTeamManager {
     fun createFromVoice(context: Context, spoken: String, config: JarvisSettingsStore.Config): String? {
         val request = spoken.trim()
         val lower = request.lowercase(Locale.ROOT)
-        val isAgentRequest = lower.startsWith("agent ") || lower.startsWith("agent,") ||
+        val explicitAgentRequest = lower.startsWith("agent ") || lower.startsWith("agent,") ||
             lower.startsWith("agent team") || lower.startsWith("team ") ||
             lower.startsWith("manager ") || lower.startsWith("jarvis agent")
-        if (!isAgentRequest) return null
-        val goal = request.replace(Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), "").trim()
+        // Route clear task requests to the Operations Manager even when the user
+        // does not say "Agent". Ordinary questions and conversation stay in chat.
+        val naturalTaskRequest = listOf(
+            "search ", "find ", "look up ", "research ", "compare ", "latest ",
+            "khojo ", "dhundo ", "pata karo ", "तलाश ", "खोज ",
+            "remind me ", "set a reminder", "yaad dilana ", "याद दिलाना ",
+            "write ", "draft ", "translate ", "summarize ", "likh do ", "अनुवाद ",
+            "open ", "launch ", "start ", "tap ", "scroll ", "wifi settings",
+            "bluetooth settings", "phone settings", "app kholo", "khol do ",
+            "fix ", "debug ", "review code", "build apk", "github "
+        ).any { lower.startsWith(it) }
+        if (!explicitAgentRequest && !naturalTaskRequest) return null
+        val goal = if (explicitAgentRequest) request.replace(
+            Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
+        ).trim() else request
         if (goal.isBlank()) return "Haan, Agent Team Manager ready hai. Bataiye kaunsa kaam karna hai?"
         val query = goal.lowercase(Locale.ROOT)
         if (listOf("status", "progress", "kitna kaam", "kaam kitna", "kya kar rahe", "kaun kaam", "task report", "team report", "status report", "pending tasks", "task update", "team status", "show tasks", "list tasks", "what are you doing").any { query.contains(it) }) {
@@ -153,13 +166,17 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                     Return only the draft in the user's language. Do not send it or claim it was delivered.
                 """.trimIndent(), config)
             }.getOrNull() else null
-            val research = if ("research" in ids) runCatching {
-                JarvisSettingsStore.generateResearchReply(context, """
-                    You are JARVIS Research Manager. Research this task using live Google Search.
-                    Task: $goal
-                    Prefer authoritative, current sources. Summarize key findings, distinguish facts from uncertainty, and include the returned source links. Never invent citations.
-                """.trimIndent(), config)
-            }.getOrNull() else null
+            val research = if ("research" in ids) {
+                runCatching {
+                    JarvisSettingsStore.generateResearchReply(context, """
+                        You are JARVIS Research Manager. Research this task using live Google Search.
+                        Task: $goal
+                        Prefer authoritative, current sources. Summarize key findings, distinguish facts from uncertainty, and include the returned source links. Never invent citations.
+                    """.trimIndent(), config)
+                }.getOrElse { error ->
+                    return Outcome("NEEDS_USER", "Research Team could not complete live search: ${error.message ?: error.javaClass.simpleName}")
+                }
+            } else null
             val result = MobileActionEngine.execute(context, goal, config)
             val phoneResult = result ?: "Mobile Manager could not identify a supported phone action."
             if (draft != null || research != null) {
@@ -192,12 +209,12 @@ Task: $goal
 $handoff
 Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
 """
-                "research" -> """
+                "research" -> JarvisSettingsStore.generateResearchReply(context, """
 You are JARVIS Research Manager. Answer this request using live Google Search.
 Task: $goal
 $handoff
 Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
-"""
+""".trimIndent())
                 "writing" -> """
 You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
 $handoff
@@ -224,7 +241,7 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
         return when {
             "developer" in ids -> Outcome("NEEDS_USER", "Technical Manager report (draft only; repository/build access is not available inside the phone app): $finalOutput")
             "schedule" in ids -> Outcome("NEEDS_USER", "Planning Manager report (no reminder/calendar event was created): $finalOutput")
-            "research" in ids -> Outcome("COMPLETED", "Research Manager report (model knowledge only; live sources not checked): $finalOutput", 100, steps.indices.toSet())
+            "research" in ids -> Outcome("COMPLETED", "Research Manager report (live Google Search grounding used; source links are included where returned): $finalOutput", 100, steps.indices.toSet())
             else -> Outcome("COMPLETED", "Specialist deliverable prepared: $finalOutput", 100, steps.indices.toSet())
         }
     }
