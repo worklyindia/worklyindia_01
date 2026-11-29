@@ -64,6 +64,7 @@ object JarvisVoiceMemory {
         if (forgetPrefix != null) {
             val target = text.drop(forgetPrefix.length).trim().trimEnd('.', '!', '?')
             val items = readItems(prefs).toMutableList()
+            val oldCount = items.size
             if (target.equals("last thing", true) || target.equals("last memory", true) || target.equals("that", true)) {
                 val last = prefs.getString(LAST_SAVED, null)
                 val index = if (last == null) -1 else items.indexOfFirst { it.equals(last, true) }
@@ -73,7 +74,7 @@ object JarvisVoiceMemory {
                 if (index >= 0) items.removeAt(index)
             }
             prefs.edit().putString(ITEMS, items.joinToString("\\n")).remove(LAST_SAVED).apply()
-            return if (items.size == readItems(prefs).size) "I couldn't find that exact memory. You can say, show my memories."
+            return if (items.size == oldCount) "I couldn't find that exact memory. You can say, show my memories."
                 else "I removed that memory from this phone."
         }
         return null
