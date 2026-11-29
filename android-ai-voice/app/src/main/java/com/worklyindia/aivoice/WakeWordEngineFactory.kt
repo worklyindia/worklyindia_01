@@ -91,6 +91,7 @@ object WakeWordEngineFactory {
             closed = true
             runCatching { stream.release() }
             runCatching { spotter.release() }
+            Unit
         }
     }
 
