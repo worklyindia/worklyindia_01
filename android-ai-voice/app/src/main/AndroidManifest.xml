@@ -61,7 +61,8 @@
         <activity android:name=".SpeechDownloadsActivity" android:exported="false" />
         <activity android:name=".OfflineAiChatActivity" android:exported="false" />
 
-        <activity android:name=".AssistantToolsActivity" android:exported="false" />\n        <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
+        <activity android:name=".AssistantToolsActivity" android:exported="false" />
+        <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
         <activity android:name=".ChatWorkAgentActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
