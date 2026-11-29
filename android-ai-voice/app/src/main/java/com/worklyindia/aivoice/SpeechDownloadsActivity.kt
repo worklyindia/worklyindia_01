@@ -299,7 +299,7 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
-        val isWakeWord = pack.id == "chatwork-wake-word-en"
+        val isWakeWord = pack.id == "chatwork-wake-word-vosk-en"
         val test = Button(this).apply {
             text = "Test Model"
             isAllCaps = false
@@ -462,15 +462,10 @@ class SpeechDownloadsActivity : Activity() {
                     while (SystemClock.elapsedRealtime() < wakeDeadline && detected.isBlank()) {
                         val count = audio?.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) ?: -1
                         check(count > 0) { "Microphone read failed ($count)." }
-                        session.stream.acceptWaveform(FloatArray(count) { buffer[it] / 32768.0f }, sampleRate = WakeWordEngineFactory.SAMPLE_RATE)
-                        while (session.spotter.isReady(session.stream)) {
-                            session.spotter.decode(session.stream)
-                            detected = session.spotter.getResult(session.stream).keyword
-                            if (detected.isNotBlank()) break
-                        }
+                        detected = session.accept(buffer, count).orEmpty()
                     }
                     check(detected.isNotBlank()) { "No wake phrase was detected in 20 seconds. Check microphone permission, distance and background noise, then try again." }
-                    session.spotter.reset(session.stream)
+                    session.reset()
                     val command = if (cfg.sttEngine == "mobile") {
                         runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
                         MobileSpeechBridge.recognize(this, cfg.sttLanguage)
