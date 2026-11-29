@@ -43,6 +43,12 @@ User request: ${spokenRequest.take(700)}
             val result = perform(context, action)
             results.add(result)
             if (!result.startsWith("Done:")) break
+            if (index < array.length() - 1) {
+                try { Thread.sleep(350L) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return results.joinToString(" ")
+                }
+            }
         }
         return results.joinToString(" ")
     }
