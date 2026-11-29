@@ -77,6 +77,23 @@ object JarvisAgentTaskManager {
         }
 
     @Synchronized
+    fun markStepSkipped(context: Context, index: Int, reason: String): Task =
+        updateStep(context, index) {
+            it.copy(state = StepState.SKIPPED, result = reason.take(800))
+        }
+
+    /** Reset an in-flight step after a process restart; it must be re-planned against the live screen. */
+    @Synchronized
+    fun prepareForResume(context: Context): Task = updateTask(context) { task ->
+        require(task.state == State.PAUSED) { "Only a paused task can be resumed." }
+        val reset = task.steps.map { step ->
+            if (step.state == StepState.RUNNING) step.copy(state = StepState.PENDING, result = "Interrupted; screen must be re-checked.")
+            else step
+        }
+        task.copy(state = State.RUNNING, steps = reset, lastError = "")
+    }
+
+    @Synchronized
     fun pause(context: Context, reason: String = "Paused by user"): Task =
         updateTask(context) { it.copy(state = State.PAUSED, lastError = reason.take(300)) }
 
