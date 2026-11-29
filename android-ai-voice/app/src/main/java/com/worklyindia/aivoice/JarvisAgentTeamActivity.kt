@@ -67,6 +67,61 @@ class JarvisAgentTeamActivity : Activity() {
 
     private fun renderTasks() {
         list.removeAllViews()
+        // Show the durable mobile-action journal alongside specialist-team tasks.
+        // This is intentionally read-only: resuming a phone action requires a fresh
+        // screen review so an interrupted tap/message is never replayed blindly.
+        JarvisAgentTaskManager.current(this)?.let { journal ->
+            val journalCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 16, 16, 16)
+                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+            }
+            journalCard.addView(TextView(this).apply {
+                text = "Phone Task Journal · ${journal.state.name.replace('_', ' ')}"
+                textSize = 17f
+            })
+            journalCard.addView(TextView(this).apply {
+                text = journal.request
+                textSize = 15f
+                setPadding(0, 8, 0, 8)
+            })
+            journalCard.addView(TextView(this).apply {
+                text = "Progress: ${journal.completedSteps}/${journal.totalSteps} steps"
+                textSize = 13f
+            })
+            journalCard.addView(TextView(this).apply {
+                text = journal.steps.mapIndexed { index, step ->
+                    val mark = when (step.state) {
+                        JarvisAgentTaskManager.StepState.SUCCEEDED -> "✓"
+                        JarvisAgentTaskManager.StepState.FAILED -> "✕"
+                        JarvisAgentTaskManager.StepState.RUNNING -> "…"
+                        JarvisAgentTaskManager.StepState.SKIPPED -> "—"
+                        JarvisAgentTaskManager.StepState.PENDING -> "○"
+                    }
+                    "$mark ${index + 1}. ${step.title}" +
+                        if (step.result.isBlank()) "" else "\\n   ${step.result}"
+                }.joinToString("\\n")
+                textSize = 13f
+                setPadding(0, 8, 0, 8)
+            })
+            if (journal.lastError.isNotBlank()) {
+                journalCard.addView(TextView(this).apply {
+                    text = "Recovery note: ${journal.lastError}"
+                    textSize = 12f
+                })
+            }
+            if (journal.state == JarvisAgentTaskManager.State.PAUSED) {
+                journalCard.addView(TextView(this).apply {
+                    text = "Paused safely. Review the current phone screen before giving JARVIS a new command; automatic replay is disabled."
+                    textSize = 12f
+                    setPadding(0, 8, 0, 0)
+                })
+            }
+            list.addView(journalCard, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 14 })
+        }
         val tasks = JarvisAgentTeamManager.tasks(this)
         if (tasks.isEmpty()) {
             list.addView(TextView(this).apply { text = "No tasks yet. Say: Agent, [your task], or create a task here."; textSize = 16f; setPadding(0, 24, 0, 24) })
