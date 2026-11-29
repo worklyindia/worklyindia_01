@@ -2,7 +2,7 @@ package com.worklyindia.aivoice
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Hands-free foreground voice conversation. Uses the exact downloaded STT/TTS
  * packs selected in JARVIS Setup; it does not start the background wake-word service.
  */
-class JarvisCallActivity : Activity() {
+class JarvisCallActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val ended = AtomicBoolean(false)
     private val turnRunning = AtomicBoolean(false)
