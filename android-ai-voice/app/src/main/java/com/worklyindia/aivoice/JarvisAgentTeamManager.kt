@@ -39,8 +39,8 @@ object JarvisAgentTeamManager {
         add("mobile", listOf("phone", "mobile", "app", "open", "launch", "start", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "kholo", "khol", "chalao", "फोन", "मोबाइल", "ऐप", "खोल"))
         add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
         add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "banao", "anuvad", "लिख", "अनुवाद", "सारांश"))
-        add("memory", listOf("remember", "memory", "yaad", "याद रख", "याद"))
-        add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
+        add("memory", listOf("remember", "memory", "yaad rakh", "yaad rakhna", "याद रख"))
+        add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "yaad dilana", "yaad karwana", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
         add("developer", listOf("code", "github", "build", "apk", "bug", "error", "debug", "developer", "fix", "thik karo", "sudhar", "कोड", "बिल्ड", "एरर", "समस्या ठीक"))
         return selected.ifEmpty { listOf(teams.first { it.id == "general" }) }
     }
@@ -115,7 +115,25 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
     ): Outcome {
         val ids = assigned.map { it.id }.toSet()
         if ("mobile" in ids) {
+            val draft = if ("writing" in ids) runCatching {
+                JarvisSettingsStore.generateReply(context, """
+                    You are JARVIS Communication Manager. Prepare the requested message or text for this task: $goal
+                    Return only the draft in the user's language. Do not send it or claim it was delivered.
+                """.trimIndent(), config)
+            }.getOrNull() else null
+            val research = if ("research" in ids) runCatching {
+                JarvisSettingsStore.generateReply(context, """
+                    You are JARVIS Research Manager. Provide relevant background for this task: $goal
+                    Use model knowledge only; live web sources are unavailable. Do not invent citations or current facts.
+                """.trimIndent(), config)
+            }.getOrNull() else null
             val result = MobileActionEngine.execute(context, goal, config)
+            val phoneResult = result ?: "Mobile Manager could not identify a supported phone action."
+            if (draft != null || research != null) {
+                val handoff = listOfNotNull(research?.let { "Research Team: $it" }, draft?.let { "Communication Team draft: $it" }, "Mobile Team: $phoneResult")
+                    .joinToString("\\n\\n")
+                return Outcome("NEEDS_USER", "$handoff. Any message, post or external action still needs your explicit confirmation.")
+            }
             return if (result == null) {
                 Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Exact app ya visible button ka naam batayein.")
             } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
