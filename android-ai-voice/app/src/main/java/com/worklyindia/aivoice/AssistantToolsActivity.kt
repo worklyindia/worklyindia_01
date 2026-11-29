@@ -154,7 +154,7 @@ class AssistantToolsActivity : Activity() {
         val pref = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         pref.edit()
             .putBoolean(WakeWordAssistantService.KEY_ACTIVE, true)
-            .putString(WakeWordAssistantService.KEY_LAST_ERROR, "")
+            .putString(WakeWordAssistantService.KEY_ERROR, "")
             .apply()
         try {
             val intent = Intent(this, WakeWordAssistantService::class.java)
