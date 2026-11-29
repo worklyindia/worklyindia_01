@@ -57,13 +57,13 @@ object JarvisAgentTeamManager {
         val goal = request.replace(Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), "").trim()
         if (goal.isBlank()) return "Haan, Agent Team Manager ready hai. Bataiye kaunsa kaam karna hai?"
         val query = goal.lowercase(Locale.ROOT)
-        if (listOf("status", "progress", "kitna kaam", "kaam kitna", "kya kar rahe", "kaun kaam", "report", "pending tasks", "task update", "team status", "show tasks", "list tasks", "what are you doing").any { query.contains(it) }) {
+        if (listOf("status", "progress", "kitna kaam", "kaam kitna", "kya kar rahe", "kaun kaam", "task report", "team report", "status report", "pending tasks", "task update", "team status", "show tasks", "list tasks", "what are you doing").any { query.contains(it) }) {
             return statusReport(context)
         }
         if (listOf("show teams", "list teams", "team list", "teams batao", "kaun kaun si team").any { query.contains(it) }) {
             return "JARVIS teams: " + teams.joinToString(". ") { "${it.title}, manager ${it.manager}" }
         }
-        if (listOf("cancel task", "stop task", "task rok", "kaam rok", "band karo").any { query.contains(it) }) {
+        if (listOf("cancel task", "stop task", "task rok", "kaam rok").any { query.contains(it) }) {
             val active = tasks(context).firstOrNull { it.status in setOf("PLANNING", "IN_PROGRESS", "AWAITING_VERIFICATION", "AWAITING_APPROVAL") }
                 ?: return "Abhi koi active Agent task nahi hai."
             updateStatus(context, active.id, "CANCELLED", "Task cancelled by the user's voice command.")
