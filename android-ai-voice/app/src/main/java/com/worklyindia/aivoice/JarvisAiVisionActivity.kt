@@ -43,6 +43,8 @@ class JarvisAiVisionActivity : ComponentActivity() {
     private var active = false
     private var frontCamera = true
     private var lastAnalysisAt = 0L
+    private var lastVisionSummary = "No vision result yet."
+    private lateinit var askJarvisButton: Button
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startCamera() else {
@@ -97,8 +99,21 @@ class JarvisAiVisionActivity : ComponentActivity() {
         cameraButtons.addView(startStopButton, LinearLayout.LayoutParams(0, dp(54), 1f))
         cameraButtons.addView(switchCameraButton, LinearLayout.LayoutParams(0, dp(54), 1f))
         root.addView(cameraButtons)
+        askJarvisButton = Button(this).apply {
+            text = "Ask JARVIS about this"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener {
+                if (lastVisionSummary.isNotBlank()) {
+                    val intent = android.content.Intent(this@JarvisAiVisionActivity, JarvisCallActivity::class.java)
+                    intent.putExtra(JarvisCallActivity.EXTRA_VISION_CONTEXT, lastVisionSummary)
+                    startActivity(intent)
+                }
+            }
+        }
+        root.addView(askJarvisButton, LinearLayout.LayoutParams(-1, dp(48)))
         root.addView(TextView(this).apply {
-            text = "On-device analysis only · No photos or video saved · No upload · Stop Camera to end"
+            text = "On-device analysis only · No photos or video saved · No image upload. Ask JARVIS sends only the text summary."
             textSize = 11f; gravity = Gravity.CENTER; setTextColor(0xFF9DB1CC.toInt())
             setPadding(dp(4), dp(10), dp(4), dp(8))
         })
@@ -184,7 +199,13 @@ class JarvisAiVisionActivity : ComponentActivity() {
                         val smile = face.smilingProbability?.let { if (it > 0.7f) " · smiling" else "" } ?: ""
                         "Face detected · $eyes$smile · ${faces.size} face(s)"
                     }
-                    runOnUiThread { if (active && !isFinishing) statusView.text = summary }
+                    runOnUiThread {
+                        if (active && !isFinishing) {
+                            lastVisionSummary = summary
+                            statusView.text = summary
+                            askJarvisButton.isEnabled = true
+                        }
+                    }
                 }
                 .addOnFailureListener(cameraExecutor) { error ->
                     runOnUiThread { if (active && !isFinishing) statusView.text =
@@ -201,7 +222,13 @@ class JarvisAiVisionActivity : ComponentActivity() {
                         labels.isEmpty() -> "${objects.size} object(s) detected · labels unavailable"
                         else -> "Detected: ${labels.joinToString(", ")}"
                     }
-                    runOnUiThread { if (active && !isFinishing) statusView.text = summary }
+                    runOnUiThread {
+                        if (active && !isFinishing) {
+                            lastVisionSummary = summary
+                            statusView.text = summary
+                            askJarvisButton.isEnabled = true
+                        }
+                    }
                 }
                 .addOnFailureListener(cameraExecutor) { error ->
                     runOnUiThread { if (active && !isFinishing) statusView.text =

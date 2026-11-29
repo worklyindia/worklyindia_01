@@ -46,6 +46,10 @@ class JarvisCallActivity : ComponentActivity() {
         window.navigationBarColor = 0xFF080F1D.toInt()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         buildUi()
+        intent.getStringExtra(EXTRA_VISION_CONTEXT)?.takeIf { it.isNotBlank() }?.let {
+            history.append("Visual context from the user's live camera analysis (text only; no image was shared): ")
+                .append(it).append("\n")
+        }
 
         val cfg = JarvisSettingsStore.read(this)
         if (cfg.apiKey.isBlank()) {
@@ -420,6 +424,7 @@ class JarvisCallActivity : ComponentActivity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        const val EXTRA_VISION_CONTEXT = "com.worklyindia.aivoice.EXTRA_VISION_CONTEXT"
         private const val REQUEST_MIC = 4401
         private const val VOICE_RMS_THRESHOLD = 550.0
         private const val SILENCE_SECONDS = 1.1
