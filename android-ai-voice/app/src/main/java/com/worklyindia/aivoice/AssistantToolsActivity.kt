@@ -29,6 +29,7 @@ class AssistantToolsActivity : Activity() {
     private val toolsPrefs by lazy { getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
     private lateinit var assistantToggleButton: Button
+    private lateinit var aiConnectionStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,7 +46,13 @@ class AssistantToolsActivity : Activity() {
             setPadding(0, 12, 0, 12)
         })
         assistantToggleButton = addButton(assistantToggleLabel()) { toggleAssistant() }
+        aiConnectionStatus = TextView(this).apply {
+            text = aiConnectionLabel()
+            setPadding(0, 8, 0, 8)
+        }
+        root.addView(aiConnectionStatus)
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
+        addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
@@ -68,6 +75,36 @@ class AssistantToolsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::assistantToggleButton.isInitialized) refreshAssistantToggle()
+    }
+
+    private fun aiConnectionLabel(): String {
+        val config = JarvisSettingsStore.read(this)
+        return if (config.apiKey.isBlank()) "AI Connection: API key not saved"
+        else "AI Connection: API key saved · ${config.provider.uppercase(Locale.ROOT)} (tap Test AI Connection)"
+    }
+
+    private fun testAiConnection() {
+        val config = JarvisSettingsStore.read(this)
+        if (config.apiKey.isBlank()) {
+            Toast.makeText(this, "Save your AI provider API key in AI Settings first.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, JarvisSetupActivity::class.java))
+            return
+        }
+        aiConnectionStatus.text = "AI Connection: Testing…"
+        Thread {
+            val result = runCatching {
+                JarvisSettingsStore.generateReply(this, "Reply with exactly: JARVIS connected", config)
+            }
+            runOnUiThread {
+                if (result.isSuccess) {
+                    aiConnectionStatus.text = "AI Connection: Connected · ${config.provider.uppercase(Locale.ROOT)}"
+                    Toast.makeText(this, "JARVIS AI connected successfully.", Toast.LENGTH_LONG).show()
+                } else {
+                    aiConnectionStatus.text = "AI Connection: Failed · Check provider and API key"
+                    Toast.makeText(this, result.exceptionOrNull()?.message ?: "AI connection failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     private fun assistantToggleLabel(): String {
