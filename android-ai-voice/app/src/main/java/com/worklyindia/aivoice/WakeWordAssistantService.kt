@@ -325,7 +325,14 @@ class WakeWordAssistantService : Service() {
             }
             else -> {
                 val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
-                try { engine.speak(text) } finally { engine.close() }
+                val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
+                try {
+                    engine.synthesizeToWav(text, output)
+                    playJarvisWav(output)
+                } finally {
+                    engine.close()
+                    output.delete()
+                }
             }
         }
     }
