@@ -194,6 +194,8 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
 }
 dependencies {
+    // Vosk Android offline speech recognition; used only by the wake-word engine.
+    implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("com.google.mediapipe:tasks-audio:1.2.2")
     implementation("com.airbnb.android:lottie:6.7.1")
