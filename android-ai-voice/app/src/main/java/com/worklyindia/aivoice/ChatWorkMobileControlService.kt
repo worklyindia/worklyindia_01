@@ -95,7 +95,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
     }
 
     private fun setTextInNode(node: AccessibilityNodeInfo, value: String): Boolean {
-        if (node.isFocused && node.isEditable) {
+        if (node.isFocused && node.isEditable && !node.isPassword) {
             val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
             return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }
