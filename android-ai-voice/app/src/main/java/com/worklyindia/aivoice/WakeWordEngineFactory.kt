@@ -57,12 +57,18 @@ object WakeWordEngineFactory {
         }
     }
 
-    fun isReady(context: Context): Boolean {
+    const val DEFAULT_MODEL_ID = "chatwork-wake-word-en"
+
+    fun supportedModelIds(): List<String> = listOf(DEFAULT_MODEL_ID)
+
+    fun isReady(context: Context, modelId: String = DEFAULT_MODEL_ID): Boolean {
+        require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val pack = SpeechModelCatalog.chatWorkWakeWord()
         return SpeechPackDownloadManager(context).snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE
     }
 
-    fun open(context: Context): Session {
+    fun open(context: Context, modelId: String = DEFAULT_MODEL_ID): Session {
+        require(modelId in supportedModelIds()) { "Unsupported JARVIS wake-word model: $modelId" }
         val app = context.applicationContext
         val pack = SpeechModelCatalog.chatWorkWakeWord()
         val manager = SpeechPackDownloadManager(app)
