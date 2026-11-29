@@ -69,7 +69,7 @@ object JarvisAgentTeamManager {
             "list tasks", "task status", "team status", "status report", "pending tasks",
             "kaam ka status", "fix ", "debug ", "review code", "build apk", "github "
         ).any { lower.startsWith(it) } ||
-            Regex("^.+\\\\s+(kholo|khol do|chalao|open karo|launch karo|start karo)$").containsMatchIn(lower)
+            Regex("^.+\\s+(kholo|khol do|chalao|open karo|launch karo|start karo)$").containsMatchIn(lower)
         if (!explicitAgentRequest && !naturalTaskRequest) return null
         val goal = if (explicitAgentRequest) request.replace(
             Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
