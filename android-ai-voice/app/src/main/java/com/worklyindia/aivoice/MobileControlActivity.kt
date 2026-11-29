@@ -27,7 +27,7 @@ class MobileControlActivity : Activity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "ChatWork only performs the navigation and scroll actions you choose here. Accessibility permission is optional and can be disabled anytime."
+            text = "Enable this service to let JARVIS open apps, find and tap visible controls, enter text in a focused field, and scroll. Screen content is inspected locally only when you give a command. You can turn this permission off anytime."
             setPadding(0, 16, 0, 16)
         })
         status = TextView(this).apply { setPadding(0, 8, 0, 16) }
