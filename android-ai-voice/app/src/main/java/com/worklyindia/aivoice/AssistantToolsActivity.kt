@@ -37,11 +37,11 @@ class AssistantToolsActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         root.addView(TextView(this).apply {
-            text = "ChatWork Assistant Tools"
+            text = "JARVIS Assistant Tools"
             textSize = 22f
         })
         root.addView(TextView(this).apply {
-            text = "Memories are stored locally. Files are only read after you choose them."
+            text = "AI-connected mobile assistant. Voice commands can control supported phone actions after you enable Mobile Control."
             setPadding(0, 12, 0, 12)
         })
         assistantToggleButton = addButton(assistantToggleLabel()) { toggleAssistant() }
@@ -54,7 +54,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Schedule phone reminder") { scheduleReminder() }
         addButton("Manage / cancel reminders") { manageReminders() }
         addButton("Add event to phone calendar") { addCalendarEvent() }
-        addButton("Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
+        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
         setContentView(root)
@@ -114,8 +114,8 @@ class AssistantToolsActivity : Activity() {
         val packs = SpeechPackDownloadManager(this)
         val missing = mutableListOf<String>()
         val wakePack = SpeechModelCatalog.chatWorkWakeWord()
-        if (!WakeWordEngineFactory.isReady(this)) missing.add("ChatWork Wake Word · English")
-        else if (!packs.isModelTested(wakePack)) missing.add("Test Model · ChatWork Wake Word")
+        if (!WakeWordEngineFactory.isReady(this)) missing.add("JARVIS Wake Word · English")
+        else if (!packs.isModelTested(wakePack)) missing.add("Test Model · JARVIS Wake Word")
         if (!OfflineSpeechEngineFactory.isReady(this, SpeechModelCatalog.indicConformer(language)))
             missing.add("IndicConformer ${language.uppercase(Locale.ROOT)} · Voice to Text")
         if (packs.snapshot(SpeechModelCatalog.indicTinyTts(language)).state != SpeechPackDownloadManager.State.COMPLETE)
