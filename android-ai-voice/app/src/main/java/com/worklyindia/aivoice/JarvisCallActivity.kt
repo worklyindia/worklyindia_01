@@ -30,6 +30,7 @@ class JarvisCallActivity : ComponentActivity() {
     private val ended = AtomicBoolean(false)
     private val turnRunning = AtomicBoolean(false)
     @Volatile private var activeRecorder: AudioRecord? = null
+    @Volatile private var bargeInMonitor: JarvisBargeInMonitor? = null
     private var player: MediaPlayer? = null
     private lateinit var status: TextView
     private lateinit var transcript: TextView
@@ -195,8 +196,12 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                 }
 
+                JarvisInterruptionSignal.clear()
+                startBargeInMonitoring()
                 val memoryResult = JarvisVoiceMemory.handle(this, spoken)
                 val actionResult = if (memoryResult == null) MobileActionEngine.execute(this, spoken, cfg) else null
+                stopBargeInMonitoring()
+                val interruptedDuringThinking = JarvisInterruptionSignal.consume()
                 val responseLanguage = JarvisSpeechText.responseLanguage(spoken, cfg.sttLanguage, cfg.primaryLanguage, cfg.ttsLanguages)
                 val memoryContext = JarvisVoiceMemory.context(this)
                 val emotionalContext = "Current emotional cue (heuristic, uncertain): ${userEmotion.name}. " +
@@ -204,7 +209,9 @@ class JarvisCallActivity : ComponentActivity() {
                 val conversation = if (memoryContext.isBlank()) history.toString()
                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
                 val guidedConversation = "$conversation\n\n$emotionalContext"
-                val rawAnswer = memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
+                val rawAnswer = if (interruptedDuringThinking) {
+                    "I paused the current task because you started speaking. Please repeat your new instruction."
+                } else memoryResult ?: actionResult ?: JarvisSettingsStore.generateReply(
                     this, JarvisSpeechText.conversationPrompt(guidedConversation, responseLanguage), cfg
                 )
                 val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
@@ -224,12 +231,15 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
+                    startBargeInMonitoring()
                     MobileSpeechBridge.speak(this, cleanAnswer, responseLanguage, assistantEmotion)
+                    stopBargeInMonitoring()
+                    val interruptedDuringSpeech = JarvisInterruptionSignal.consume()
                     turnRunning.set(false)
                     runOnUiThread {
                         if (!ended.get()) {
                             hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                            status.text = "Listening automatically…"
+                            status.text = if (interruptedDuringSpeech) "I heard you. Please repeat your new instruction…" else "Listening automatically…"
                             status.postDelayed({ startListening() }, 350L)
                         }
                     }
@@ -363,6 +373,7 @@ class JarvisCallActivity : ComponentActivity() {
                     if (lipSyncTimeline != null) hologram.startSpeech(lipSyncTimeline)
                     else hologram.setMode(Jarvis3DAvatarView.Mode.SPEAKING)
                     mp.start()
+                    startBargeInMonitoring()
                     status.text = "ChatWork is speaking…"
                 }
             }
@@ -370,9 +381,11 @@ class JarvisCallActivity : ComponentActivity() {
                 mp.release()
                 if (player === mp) player = null
                 hologram.stopSpeech()
+                stopBargeInMonitoring()
+                val interrupted = JarvisInterruptionSignal.consume()
                 if (!ended.get()) {
                     hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                    status.text = "Listening automatically…"
+                    status.text = if (interrupted) "I heard you. Please repeat your new instruction…" else "Listening automatically…"
                     status.postDelayed({ startListening() }, 350L)
                 }
             }
@@ -480,6 +493,8 @@ class JarvisCallActivity : ComponentActivity() {
     private fun finishCall() {
         if (!ended.compareAndSet(false, true)) return
         runCatching { activeRecorder?.stop() }
+        stopBargeInMonitoring()
+        JarvisInterruptionSignal.clear()
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
@@ -490,6 +505,8 @@ class JarvisCallActivity : ComponentActivity() {
     override fun onDestroy() {
         ended.set(true)
         runCatching { activeRecorder?.stop() }
+        stopBargeInMonitoring()
+        JarvisInterruptionSignal.clear()
         MobileSpeechBridge.stopAll()
         player?.release()
         player = null
