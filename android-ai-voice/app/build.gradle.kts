@@ -1,5 +1,6 @@
 import java.io.File
 import groovy.json.JsonSlurper
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.HttpURLConnection
 import java.nio.file.Files
 import java.net.URL
@@ -94,7 +95,12 @@ android {
     }
     buildFeatures { buildConfig = true; compose = true }
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/jarvis-avatar-assets"))
-    kotlinOptions { jvmTarget = "17" }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.fromTarget("17")
+    }
 }
 
 
