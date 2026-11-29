@@ -329,8 +329,7 @@ class WakeWordAssistantService : Service() {
 
     /** Select a downloaded voice matching the script of the AI response. */
     private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String) {
-        val preferred = JarvisSpeechText.detectLanguage(text, responseLanguage)
-        val language = preferred.takeIf { it in languages } ?: primaryLanguage
+        val language = responseLanguage.takeIf { it in languages } ?: primaryLanguage
         if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
         when(model) {
             "indic" -> {
