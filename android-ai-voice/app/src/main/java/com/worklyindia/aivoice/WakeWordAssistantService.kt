@@ -193,8 +193,10 @@ class WakeWordAssistantService : Service() {
                 }
                 val samples = FloatArray(count) { buffer[it] / 32768.0f }
                 if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_BEGIN", "samples=" + count)
+                if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_BEGIN", "samples=" + count)
                 if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_BEGIN")
                 val detected = session.processAudioFrame(samples)
+                if (firstAudioFrame) JarvisDiagnostics.record(this, "WAKE_ACCEPT_WAVEFORM_OK")
                 if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_DECODE_OK")
                 if (firstWakeDecode) JarvisDiagnostics.record(this, "WAKE_SPOTTER_RESULT_OK", "keywordDetected=" + !detected.isNullOrBlank())
                 firstWakeDecode = false
@@ -206,11 +208,11 @@ class WakeWordAssistantService : Service() {
                         val (userText, recognizedLanguage) = transcribeSelectedLanguages(commandSamples, sttLanguages)
                         if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
                         if (userText.isNotBlank()) {
-                            history.append("User: ").append(userText).append("\\n")
+                            history.append("User: ").append(userText).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                             val answer = JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
-                            history.append("Assistant: ").append(answer).append("\\n")
+                            history.append("Assistant: ").append(answer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("Speaking with selected ${ttsModel.uppercase(Locale.ROOT)} voice…")
                             speakWithSelectedLanguage(answer, ttsLanguages, ttsModel)
