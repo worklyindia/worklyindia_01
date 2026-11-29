@@ -35,7 +35,7 @@ class JarvisCallActivity : Activity() {
     private lateinit var reply: TextView
     private lateinit var animation: LottieAnimationView
     private val history = StringBuilder(
-        "System: You are JARVIS, ChatWork's concise multilingual voice assistant. " +
+        "System: You are JARVIS, a warm and natural mobile AI companion. " +
             "Understand Hindi, Hinglish, Gujarati and English. Reply naturally in the user's language, " +
             "keep spoken answers brief, and use JARVIS Mobile Control for supported phone tasks.\n"
     )
@@ -191,7 +191,7 @@ class JarvisCallActivity : Activity() {
                 )
                 val answer = if (memoryResult != null || actionResult != null) JarvisSettingsStore.generateReply(
                     this,
-                    "In \${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $rawAnswer",
+                    "In ${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $rawAnswer",
                     cfg
                 ) else rawAnswer
                 val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
@@ -200,7 +200,7 @@ class JarvisCallActivity : Activity() {
                 runOnUiThread {
                     if (!ended.get()) {
                         reply.text = "JARVIS: $cleanAnswer"
-                        status.text = "Speaking in \${JarvisSpeechText.languageName(responseLanguage)}…"
+                        status.text = "Speaking in ${JarvisSpeechText.languageName(responseLanguage)}…"
                     }
                 }
                 if (cfg.ttsEngine == "mobile") {
