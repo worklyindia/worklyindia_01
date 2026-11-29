@@ -119,13 +119,19 @@ class JarvisAgentTeamActivity : Activity() {
                             .setPositiveButton("Approve") { _, _ -> JarvisAgentTeamManager.approve(this@JarvisAgentTeamActivity, task.id); renderTasks() }.show()
                     }
                 })
-                "IN_PROGRESS" -> card.addView(Button(this).apply {
-                    text = "Mark next step complete"; isAllCaps = false
-                    setOnClickListener {
-                        JarvisAgentTeamManager.markNextStepDone(this@JarvisAgentTeamActivity, task.id)
-                        renderTasks()
-                    }
-                })
+                "IN_PROGRESS" -> {
+                    if (task.team == "Mobile Control Team") card.addView(Button(this).apply {
+                        text = "Run approved phone task"; isAllCaps = false
+                        setOnClickListener { runApprovedMobileTask(task.id, task.goal) }
+                    })
+                    card.addView(Button(this).apply {
+                        text = "Mark next step complete"; isAllCaps = false
+                        setOnClickListener {
+                            JarvisAgentTeamManager.markNextStepDone(this@JarvisAgentTeamActivity, task.id)
+                            renderTasks()
+                        }
+                    })
+                }
                 "READY_FOR_VERIFICATION" -> card.addView(Button(this).apply {
                     text = "Verify and complete"; isAllCaps = false
                     setOnClickListener {
@@ -141,6 +147,24 @@ class JarvisAgentTeamActivity : Activity() {
             }
             list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 })
         }
+    }
+
+    private fun runApprovedMobileTask(taskId: String, goal: String) {
+        AlertDialog.Builder(this).setTitle("Run approved phone task?")
+            .setMessage("JARVIS will attempt supported Android actions for this request. Actions that are unavailable or blocked will be reported; success is not assumed.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Run") { _, _ ->
+                JarvisAgentTeamManager.updateStatus(this, taskId, "IN_PROGRESS", "Mobile Manager started the approved phone task.")
+                renderTasks()
+                executor.execute {
+                    val result = runCatching {
+                        MobileActionEngine.execute(this, goal, JarvisSettingsStore.read(this))
+                            ?: "No supported phone action was identified for this task."
+                    }.getOrElse { "Action attempt failed: ${it.message ?: it.javaClass.simpleName}" }
+                    JarvisAgentTeamManager.updateStatus(this, taskId, "IN_PROGRESS", "Mobile Manager action result: $result")
+                    runOnUiThread { if (!isFinishing && !isDestroyed) renderTasks() }
+                }
+            }.show()
     }
 
     override fun onDestroy() {
