@@ -403,6 +403,65 @@ class JarvisCallActivity : ComponentActivity() {
         return PlaybackParams().setSpeed(speed).setPitch(pitch)
     }
 
+    @Deprecated("Deprecated in Android API; retained for the existing contact-picker flow.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != MobileActionEngine.REQUEST_WHATSAPP_CONTACT) return
+        if (resultCode != RESULT_OK || data?.data == null) {
+            getSharedPreferences("jarvis_pending_whatsapp", MODE_PRIVATE).edit().remove("message").apply()
+            status.text = "WhatsApp contact selection cancelled."
+            return
+        }
+        val message = getSharedPreferences("jarvis_pending_whatsapp", MODE_PRIVATE)
+            .getString("message", null).orEmpty()
+        if (message.isBlank()) {
+            status.text = "WhatsApp draft expired. Please say the command again."
+            return
+        }
+        val contactUri = data.data!!
+        var contactName = "selected contact"
+        var phone = ""
+        runCatching {
+            contentResolver.query(
+                contactUri,
+                arrayOf(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    contactName = cursor.getString(0).orEmpty().ifBlank { contactName }
+                    phone = cursor.getString(1).orEmpty()
+                }
+            }
+        }
+        val digits = phone.filter { it.isDigit() }
+        if (digits.length < 7) {
+            status.text = "Selected contact has no usable phone number."
+            return
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("WhatsApp message confirmation")
+            .setMessage("Open WhatsApp chat with $contactName and prepare this message?\\n\\n$message\\n\\nJARVIS will not press Send.")
+            .setNegativeButton("Cancel") { _, _ ->
+                getSharedPreferences("jarvis_pending_whatsapp", MODE_PRIVATE).edit().remove("message").apply()
+                status.text = "WhatsApp message cancelled."
+            }
+            .setPositiveButton("Continue") { _, _ ->
+                val link = android.net.Uri.parse("https://wa.me/$digits")
+                    .buildUpon().appendQueryParameter("text", message).build()
+                runCatching {
+                    startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, link))
+                    getSharedPreferences("jarvis_pending_whatsapp", MODE_PRIVATE).edit().remove("message").apply()
+                    status.text = "WhatsApp draft opened for $contactName. Review it and tap Send yourself."
+                }.onFailure {
+                    status.text = "Could not open WhatsApp: ${it.message ?: "unknown error"}"
+                }
+            }
+            .show()
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int, permissions: Array<String>, grantResults: IntArray
     ) {
