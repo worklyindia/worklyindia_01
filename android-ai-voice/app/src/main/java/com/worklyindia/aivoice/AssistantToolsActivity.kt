@@ -90,7 +90,7 @@ class AssistantToolsActivity : Activity() {
             runCatching { startService(stop) }.onFailure {
                 stopService(Intent(this, WakeWordAssistantService::class.java))
             }
-            Toast.makeText(this, "Hey ChatWork stopping…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "JARVIS stopping…", Toast.LENGTH_SHORT).show()
             assistantToggleButton.text = "AI Active · OFF — Tap to enable"
             return
         }
@@ -103,7 +103,7 @@ class AssistantToolsActivity : Activity() {
         val codes = arrayOf("hi", "gu", "en")
         val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         var selected = codes.indexOf(prefs.getString(WakeWordAssistantService.KEY_LANGUAGE, "hi")).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("Enable Hey ChatWork")
+        AlertDialog.Builder(this).setTitle("Enable JARVIS")
             .setMessage("Listening uses the microphone with a visible foreground notification. Processing stays on this phone.")
             .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
             .setNegativeButton("Cancel", null)
@@ -159,7 +159,7 @@ class AssistantToolsActivity : Activity() {
         try {
             val intent = Intent(this, WakeWordAssistantService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
-            Toast.makeText(this, "Starting Hey ChatWork…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Starting JARVIS…", Toast.LENGTH_SHORT).show()
             assistantToggleButton.text = "AI Active · STARTING…"
             assistantToggleButton.isEnabled = false
             assistantToggleButton.postDelayed({
