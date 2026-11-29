@@ -88,7 +88,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("androidx.work:work-runtime-ktx:2.10.1")
     // Structured, transactional offline cache for public job snapshots.
-    implementation("androidx.room:room-runtime:2.7.2")
+    implementation("androidx.room:room-runtime:2.8.5")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
     // Preferences DataStore for durable native app settings and sync metadata.
