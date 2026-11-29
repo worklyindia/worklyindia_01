@@ -29,8 +29,17 @@ internal object JarvisSpeechText {
             }
             if (code != null) counts[code] = (counts[code] ?: 0) + 1
         }
-        val detected = counts.maxByOrNull { it.value }?.key
-        return detected ?: fallback
+        val nonLatin = counts.filterKeys { it != "en" }.maxByOrNull { it.value }?.key
+        if (nonLatin != null) return nonLatin
+        val words = text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.isNotBlank() }.toSet()
+        val gujaratiRoman = setOf("shu", "kem", "chhe", "che", "tame", "mare", "karvu", "thay", "nathi", "chhu")
+        val hindiRoman = setOf("hai", "hain", "kya", "kaise", "kaisa", "mujhe", "aap", "mera", "meri", "karna", "karo", "nahi", "nahin", "kyu", "kyun", "acha", "accha")
+        return when {
+            words.any { it in gujaratiRoman } -> "gu"
+            words.any { it in hindiRoman } -> "hi"
+            fallback in setOf("hi", "gu", "en") -> fallback
+            else -> "en"
+        }
     }
 
     fun responseLanguage(spokenText: String, recognizedLanguage: String, primaryLanguage: String, availableTts: List<String>): String {
