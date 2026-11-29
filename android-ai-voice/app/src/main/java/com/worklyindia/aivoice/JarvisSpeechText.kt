@@ -1,7 +1,5 @@
 package com.worklyindia.aivoice
 
-import java.util.Locale
-
 /** Keeps JARVIS voice replies natural, clean and consistent with the selected language. */
 internal object JarvisSpeechText {
     private val languageNames = mapOf(
@@ -26,7 +24,7 @@ internal object JarvisSpeechText {
                 in 0x0C80..0x0CFF -> "kn"
                 in 0x0D00..0x0D7F -> "ml"
                 in 0x0600..0x06FF -> "ur"
-                in 0x0041..0x007A, in 0x0041..0x005A -> "en"
+                in 0x0041..0x007A -> "en"
                 else -> null
             }
             if (code != null) counts[code] = (counts[code] ?: 0) + 1
@@ -59,7 +57,7 @@ $history
     fun cleanForSpeech(value: String): String {
         var text = value
         text = text.replace(Regex("(?s)\x60\x60\x60.*?\x60\x60\x60"), " ")
-        text = text.replace(Regex("\\[([^\\]]+)\\]\\((https?://[^)]+)\\)"), "$1")
+        text = text.replace(Regex("""\\[([^\\]]+)\\]\\(https?://[^)]+\\)"""), "$1")
         text = text.replace(Regex("(?m)^\\s{0,3}#{1,6}\\s*"), "")
         text = text.replace(Regex("[*_#`>|~]"), "")
         text = text.replace(Regex("[•▪◦‣→⇒✓✔✗✘]+"), " ")
