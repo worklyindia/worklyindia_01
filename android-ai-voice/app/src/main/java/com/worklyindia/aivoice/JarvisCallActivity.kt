@@ -22,7 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Hands-free foreground voice conversation. Uses the exact downloaded STT/TTS
- * packs selected in JARVIS Setup; it does not start the background wake-word service.
+ * packs selected in JARVIS Setup. Background wake-word listening is enabled separately
+ * through Assistant Tools so Android can show its persistent microphone notification.
  */
 class JarvisCallActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
@@ -123,6 +124,17 @@ class JarvisCallActivity : ComponentActivity() {
             isAllCaps = false
             setOnClickListener {
                 startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+
+        root.addView(android.widget.Button(this).apply {
+            text = "Enable Background · Hey ChatWork"
+            isAllCaps = false
+            setOnClickListener {
+                // Release this call's microphone before the user starts the dedicated
+                // foreground wake-word service from Assistant Tools.
+                finishCall()
+                startActivity(android.content.Intent(this@JarvisCallActivity, AssistantToolsActivity::class.java))
             }
         }, LinearLayout.LayoutParams(-1, dp(48)))
 
