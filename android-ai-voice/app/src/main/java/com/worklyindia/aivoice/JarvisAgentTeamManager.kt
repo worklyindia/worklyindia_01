@@ -56,7 +56,39 @@ object JarvisAgentTeamManager {
         if (!isAgentRequest) return null
         val goal = request.replace(Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), "").trim()
         if (goal.isBlank()) return "Haan, Agent Team Manager ready hai. Bataiye kaunsa kaam karna hai?"
+        val query = goal.lowercase(Locale.ROOT)
+        if (listOf("status", "progress", "kitna kaam", "kaam kitna", "kya kar rahe", "kaun kaam", "report", "pending tasks", "task update", "team status", "show tasks", "list tasks", "what are you doing").any { query.contains(it) }) {
+            return statusReport(context)
+        }
+        if (listOf("show teams", "list teams", "team list", "teams batao", "kaun kaun si team").any { query.contains(it) }) {
+            return "JARVIS teams: " + teams.joinToString(". ") { "${it.title}, manager ${it.manager}" }
+        }
+        if (listOf("cancel task", "stop task", "task rok", "kaam rok", "band karo").any { query.contains(it) }) {
+            val active = tasks(context).firstOrNull { it.status in setOf("PLANNING", "IN_PROGRESS", "AWAITING_VERIFICATION", "AWAITING_APPROVAL") }
+                ?: return "Abhi koi active Agent task nahi hai."
+            updateStatus(context, active.id, "CANCELLED", "Task cancelled by the user's voice command.")
+            return "Theek hai. Latest active task cancel kar diya: ${active.goal}"
+        }
         return createTask(context, goal, config)
+    }
+
+    fun statusReport(context: Context): String {
+        val recent = tasks(context).take(6)
+        if (recent.isEmpty()) return "Abhi Agent Team Manager mein koi task nahi hai. Aap bol sakte hain, Agent, mera kaam shuru karo."
+        val active = recent.count { it.status !in setOf("COMPLETED", "CANCELLED", "FAILED") }
+        val lines = recent.take(4).joinToString(". ") { task ->
+            val state = when (task.status) {
+                "COMPLETED" -> "complete"
+                "AWAITING_VERIFICATION" -> "action done, verification pending"
+                "NEEDS_USER" -> "aapki input pending"
+                "FAILED" -> "failed"
+                "CANCELLED" -> "cancelled"
+                "IN_PROGRESS", "PLANNING" -> "working"
+                else -> task.status.lowercase(Locale.ROOT).replace('_', ' ')
+            }
+            "${task.team}: ${task.goal.take(100)} — ${state}, ${task.progress}% checklist progress"
+        }
+        return "Total recent tasks: ${recent.size}. Active tasks: $active. Latest updates: $lines. Detailed report JARVIS Agent Team Manager mein hai."
     }
 
     /** Shared execution entry point for voice commands and dashboard-created tasks. */
