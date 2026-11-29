@@ -199,7 +199,7 @@ class WakeWordAssistantService : Service() {
                             history.append("User: ").append(userText).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
-                            val actionResult = MobileActionEngine.execute(this, userText)
+                            val actionResult = MobileActionEngine.execute(this, userText, jarvisConfig)
                             val answer = actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 JarvisSettingsStore.generateReply(this, history.toString(), jarvisConfig)
