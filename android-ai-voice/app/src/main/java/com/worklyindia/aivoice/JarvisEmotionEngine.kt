@@ -24,9 +24,7 @@ internal object JarvisEmotionEngine {
             .trim()
         if (value.isBlank()) return Emotion.NEUTRAL
 
-        fun hasAny(vararg terms: String) = terms.any { term ->
-            Regex("(^|\\\\s)" + Regex.escape(term) + "($|\\\\s)").containsMatchIn(value)
-        }
+        fun hasAny(vararg terms: String) = terms.any { term -> value.contains(term) }
 
         return when {
             hasAny("love you", "miss you", "thank you so much", "i adore", "pyaar", "prem", "હું તને પ્રેમ", "આભાર") ->
