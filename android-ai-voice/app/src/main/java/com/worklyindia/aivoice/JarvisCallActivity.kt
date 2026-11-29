@@ -436,7 +436,12 @@ class JarvisCallActivity : ComponentActivity() {
                 }
             }
         }
-        val digits = phone.filter { it.isDigit() }
+        val rawDigits = phone.filter { it.isDigit() }
+        val digits = when {
+            rawDigits.length == 10 -> "91$rawDigits"
+            rawDigits.length == 11 && rawDigits.startsWith("0") -> "91" + rawDigits.drop(1)
+            else -> rawDigits
+        }
         if (digits.length < 7) {
             status.text = "Selected contact has no usable phone number."
             return
