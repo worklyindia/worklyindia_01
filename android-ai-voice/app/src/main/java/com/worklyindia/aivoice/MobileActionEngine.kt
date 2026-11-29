@@ -133,18 +133,20 @@ User request: ${spokenRequest.take(700)}
                 ?: Regex("(?i)\\b(?:message|msg|text)\\s+(?:karo|bhejo|send)\\s+(.+)$")
                     .find(request)?.groupValues?.getOrNull(1)?.trim()
             if (message.isNullOrBlank()) return "WhatsApp message ka text samajh nahi aaya. Message ko quotes mein boliye."
+            val activity = context as? android.app.Activity
+                ?: return "Contact picker kholne ke liye JARVIS call screen active hona chahiye."
             return runCatching {
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, message)
-                    setPackage("com.whatsapp")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.getSharedPreferences("jarvis_pending_whatsapp", Context.MODE_PRIVATE)
+                    .edit().putString("message", message).apply()
+                activity.runOnUiThread {
+                    val picker = Intent(
+                        Intent.ACTION_PICK,
+                        android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+                    )
+                    activity.startActivityForResult(picker, REQUEST_WHATSAPP_CONTACT)
                 }
-                // Launch explicitly and let Android report ActivityNotFoundException;
-                // package visibility can make resolveActivity return null on newer Android.
-                context.startActivity(intent)
-                "WhatsApp draft opened with: $message. Ab Ashvin bhai ko select karke Send dabaiye. Message abhi send nahi hua hai."
-            }.getOrElse { "WhatsApp open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
+                "Contact picker khul raha hai. WhatsApp recipient select karein; uske baad message preview aur confirmation milega. Message bina Send dabaye nahi bheja jayega."
+            }.getOrElse { "Contact picker nahi khul saka: ${it.message ?: "Android blocked the action"}." }
         }
         return null
     }
@@ -255,6 +257,8 @@ User request: ${spokenRequest.take(700)}
             "Done: opening $target settings."
         }.getOrElse { "Android couldn't open $target settings." }
     }
+
+    const val REQUEST_WHATSAPP_CONTACT = 4481
 
     private fun isSensitive(label: String): Boolean {
         val words = label.lowercase(Locale.ROOT)
