@@ -180,6 +180,27 @@ class OfflineAiChatActivity : Activity() {
             }
             elevation = dp(2).toFloat()
         }
+        promptInput = EditText(this).apply {
+            hint = "Chat with Jarvis..."
+            textSize = 17f
+            minLines = 1
+            maxLines = 4
+            gravity = Gravity.CENTER_VERTICAL
+            isSingleLine = false
+            setTextColor(primaryText)
+            setHintTextColor(secondaryText)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendPrompt(); true } else false
+            }
+        }
+        composer.addView(promptInput, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = dp(8)
+            rightMargin = dp(8)
+            bottomMargin = dp(5)
+        })
         val composerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -197,23 +218,7 @@ class OfflineAiChatActivity : Activity() {
             setOnClickListener { showChatOptions(this) }
         }
         composerRow.addView(moreButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        promptInput = EditText(this).apply {
-            hint = "Chat with Jarvis..."
-            textSize = 17f
-            minLines = 1
-            maxLines = 5
-            gravity = Gravity.CENTER_VERTICAL
-            isSingleLine = false
-            setTextColor(primaryText)
-            setHintTextColor(secondaryText)
-            setPadding(dp(12), dp(8), dp(8), dp(8))
-            background = null
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
-            setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendPrompt(); true } else false
-            }
-        }
-        composerRow.addView(promptInput, LinearLayout.LayoutParams(0, -2, 1f))
+        composerRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         micButton = Button(this).apply {
             text = "🎙"
             textSize = 21f
