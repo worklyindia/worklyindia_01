@@ -371,11 +371,11 @@ Do not add generic filler steps. Never repeat completed work. Do not perform sen
         config: JarvisSettingsStore.Config
     ): List<String> {
         val deviceContext = buildString {
-            append("Device manufacturer: ").append(android.os.Build.MANUFACTURER).append("\\n")
-            append("Device model: ").append(android.os.Build.MODEL).append("\\n")
-            append("Android release: ").append(android.os.Build.VERSION.RELEASE).append("\\n")
-            append("Android SDK: ").append(android.os.Build.VERSION.SDK_INT).append("\\n")
-            append("ChatWork package: ").append(context.packageName).append("\\n")
+            append("Device manufacturer: ").append(android.os.Build.MANUFACTURER).append("\n")
+            append("Device model: ").append(android.os.Build.MODEL).append("\n")
+            append("Android release: ").append(android.os.Build.VERSION.RELEASE).append("\n")
+            append("Android SDK: ").append(android.os.Build.VERSION.SDK_INT).append("\n")
+            append("ChatWork package: ").append(context.packageName).append("\n")
             append("Mobile Control connected: ").append(MobileControlServiceRegistry.service != null)
         }
         val initialScreen = MobileControlServiceRegistry.service?.describeActiveScreen(120)
