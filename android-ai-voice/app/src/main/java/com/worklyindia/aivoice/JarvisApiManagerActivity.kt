@@ -47,8 +47,8 @@ class JarvisApiManagerActivity:Activity(){
    card.addView(TextView(this).apply{text="Model: \${item.model}\\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
    val actions=LinearLayout(this).apply{gravity=Gravity.END}
    fun action(label:String,run:()->Unit){actions.addView(Button(this@JarvisApiManagerActivity).apply{text=label;isAllCaps=false;minWidth=dp(44);setOnClickListener{run()}})}
-   action("↑"){if(!cloudReady)return@action;val ordered=items.toMutableList();val to=index-1;if(to>=0){val v=ordered.removeAt(index);ordered.add(to,v);runCloudOrder(ordered)}}
-   action("↓"){if(!cloudReady)return@action;val ordered=items.toMutableList();val to=index+1;if(to<ordered.size){val v=ordered.removeAt(index);ordered.add(to,v);runCloudOrder(ordered)}}
+   action("↑"){if(cloudReady){val ordered=items.toMutableList();val to=index-1;if(to>=0){val v=ordered.removeAt(index);ordered.add(to,v);runCloudOrder(ordered)}}}
+   action("↓"){if(cloudReady){val ordered=items.toMutableList();val to=index+1;if(to<ordered.size){val v=ordered.removeAt(index);ordered.add(to,v);runCloudOrder(ordered)}}}
    action("Edit"){showAddDialog(item.provider.id,item.model,item.endpoint)}
    action("Delete"){AlertDialog.Builder(this).setTitle("Remove \${item.provider.label}?").setMessage("This API will be removed from the fallback order.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->Thread { runCatching { JarvisApiCloudSync.delete(this,item.id) }.onSuccess { runOnUiThread { refreshList();Toast.makeText(this,"API removed from your account.",Toast.LENGTH_SHORT).show() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Delete failed.",Toast.LENGTH_LONG).show() } } }.start()}.show()}
    card.addView(actions);val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
