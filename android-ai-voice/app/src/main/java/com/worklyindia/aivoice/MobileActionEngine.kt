@@ -570,12 +570,18 @@ ${afterScreen.take(4500)}
     fun isPhoneActionRequest(request: String): Boolean {
         val value = request.trim().lowercase(Locale.ROOT)
         if (value.isBlank()) return false
-        val whatsappMessage = value.contains("whatsapp") &&
-            listOf("message", "msg", "text", "bhej", "send").any { value.contains(it) }
-        return whatsappMessage || value.contains("youtube") ||
+        return isWhatsAppMessageIntent(value) || value.contains("youtube") ||
             Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
             Regex("(?i)^.+\\s+(kholo|khol do|open karo|launch karo|chalao)$").containsMatchIn(value) ||
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
+    }
+
+    private fun isWhatsAppMessageIntent(value: String): Boolean {
+        if (!value.contains("whatsapp") && !value.contains("what's app") && !value.contains("whats app")) return false
+        return listOf(
+            "message", "msg", "text", "bhej", "send", "hello", "hi ", "hey",
+            "namaste", "likh", "karo", "kar do", "karna"
+        ).any { value.contains(it) }
     }
 
     /** Fast local app launch; simple navigation never waits for an AI planner. */
@@ -594,23 +600,72 @@ ${afterScreen.take(4500)}
     }
 
     /**
-     * Explicit WhatsApp send request. The user selects the intended contact;
-     * a scoped accessibility action verifies the chat header and exact draft.
+     * Parse common natural Hindi/Hinglish/English WhatsApp commands locally.
+     * This avoids sending a simple contact/message request to the slow Agent Team planner.
      */
     private fun executeDirectMediaOrMessageIntent(context: Context, request: String): String? {
         val normalized = request.lowercase(Locale.ROOT)
-        if (!normalized.contains("whatsapp") ||
-            listOf("message", "msg", "text", "bhej", "send").none { normalized.contains(it) }) return null
+            .replace("what's app", "whatsapp")
+            .replace("whats app", "whatsapp")
+        if (!isWhatsAppMessageIntent(normalized)) return null
 
-        val recipientMatch = Regex("(?i)([\\p{L}\\p{N}][\\p{L}\\p{N} .'-]{0,55}?)\\s+ko\\s+(?:message|msg|text)").find(request)
-        val recipient = recipientMatch?.groupValues?.getOrNull(1)?.trim()
-            ?.replace(Regex("(?i)^.*?\\b(?:whatsapp|wa)\\b\\s*(?:(?:open|kholo|khol\\s+do)\\s*)?(?:karo\\s*)?"), "")
-            ?.trim()?.trim(' ', ',', ':')
-        val message = Regex("(?i)\\b(?:message|msg|text)\\s*(?:karo|kare|bhejo|send|kar\\s*do)?\\s*[:,-]?\\s*(.+)$")
-            .find(request)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'', ' ')
-        if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
-            return "WhatsApp message ke liye contact aur poora message samajh nahi aaya. Aise boliye: WhatsApp open karo, Ashvin ko message karo: Aaj main nahi aa raha."
+        val afterApp = Regex("(?is).*?\\bwhatsapp\\b").replaceFirst(request, "")
+            .trim()
+            .replace(Regex("(?i)^(?:mein|me|mai|main|par|pe|per|open|kholo|khol do|karo)\\s+"), "")
+            .trim()
+        val commandTail = Regex("(?i)\\s+(?:please\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$")
+        val withoutTail = afterApp.replace(commandTail, "").trim().trim(',', '.', ' ')
+
+        var recipient: String? = null
+        var message: String? = null
+
+        // Explicit contact marker: "Ashvin bhai ko hello message karo".
+        Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:message|msg|text)$")
+            .find(withoutTail)?.let {
+                recipient = it.groupValues[1].trim()
+                message = it.groupValues[2].trim()
+            }
+
+        // Common spoken order: "Ashvin bhai hello message karo".
+        if (recipient.isNullOrBlank()) {
+            Regex("(?i)^(.+?)\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)$")
+                .find(withoutTail)?.let {
+                    recipient = it.groupValues[1].trim()
+                    message = it.groupValues[2].trim()
+                }
         }
+
+        // Also accept: "hello message Ashvin bhai".
+        if (recipient.isNullOrBlank()) {
+            Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)\\s+(.+)$")
+                .find(withoutTail)?.let {
+                    message = it.groupValues[1].trim()
+                    recipient = it.groupValues[2].trim()
+                }
+        }
+
+        // Explicit "contact: message" or "contact ko message: text" forms.
+        if (recipient.isNullOrBlank()) {
+            Regex("(?i)^(.+?)\\s*(?::|,| ko )\\s*(.+)$").find(withoutTail)?.let {
+                recipient = it.groupValues[1].trim()
+                message = it.groupValues[2].trim()
+            }
+        }
+
+        // "Ashvin bhai ko hello bhejo" (without saying the word message).
+        if (recipient.isNullOrBlank()) {
+            Regex("(?i)^(.+?)\\s+ko\\s+(.+)$").find(withoutTail)?.let {
+                recipient = it.groupValues[1].trim()
+                message = it.groupValues[2].trim()
+            }
+        }
+
+        recipient = recipient?.trim()?.trim(',', ':', ' ')
+        message = message?.trim()?.trim(',', ':', ' ', '"', '\\'')
+        if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
+            return "Contact aur message poori tarah samajh nahi aaya. Ek baar aise boliye: WhatsApp par Ashvin bhai ko Hello message karo."
+        }
+
         return runCatching {
             val intent = Intent(context, JarvisWhatsAppMessageActivity::class.java).apply {
                 putExtra(JarvisWhatsAppMessageActivity.EXTRA_RECIPIENT, recipient)
@@ -618,7 +673,7 @@ ${afterScreen.take(4500)}
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            "Contact picker khol raha hoon. Aap Ashvin select karein; phir exact WhatsApp draft verify karke send karunga."
+            "WhatsApp mein $recipient ka contact khol raha hoon. Contact select hone ke baad message draft verify karunga."
         }.getOrElse { "WhatsApp message flow start nahi ho saka: ${it.message ?: "Android blocked the action"}." }
     }
 
