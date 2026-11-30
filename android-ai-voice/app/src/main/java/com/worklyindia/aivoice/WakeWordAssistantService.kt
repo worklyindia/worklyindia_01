@@ -241,12 +241,13 @@ class WakeWordAssistantService : Service() {
                             ) {
                                 JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                             } else null
-                            val responseLanguage = if (isPhoneCommand) {
-                                JarvisSpeechText.detectLanguage(userText, recognizedLanguage).takeIf { it in ttsLanguages }
-                                    ?: JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            } else {
-                                JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            }
+                            // The configured Primary Conversation Language is authoritative
+                            // for every response, including phone-command confirmations.
+                            // STT language detection must never silently switch a Hindi user
+                            // into English/Gujarati for action status messages.
+                            val responseLanguage = JarvisSpeechText.responseLanguage(
+                                userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages
+                            )
                             val researchResult = if (
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
                                 actionResult == null && JarvisLiveResearch.isFreshnessRequest(userText)
