@@ -82,7 +82,7 @@ private class ChatWorkVoiceInteractionSession(
         fun visit(node: AssistStructure.ViewNode?) {
             if (node == null || out.length >= 5000) return
             node.text?.toString()?.trim()?.takeIf { it.isNotBlank() }?.let { value ->
-                if (out.length + value.length < 5000) out.append(value).append('\\n')
+                if (out.length + value.length < 5000) out.append(value).append(10.toChar())
             }
             for (i in 0 until node.childCount) visit(node.getChildAt(i))
         }
