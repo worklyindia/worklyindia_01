@@ -146,7 +146,7 @@ Never invent a button or claim an action succeeded. Do not repeat completed acti
 Never automatically send messages, submit forms, pay, purchase, transfer money,
 delete data, publish, install/uninstall apps, enter passwords, or change security/permissions.
 For WhatsApp messaging, the user chooses and confirms the contact/draft; user presses Send manually.
-Original goal: ${task.request.take(700)}
+Local action-quality feedback (aggregate counters only; use as caution, not as fact):\n${JarvisSelfImprovement.context(context)}\nOriginal goal: ${task.request.take(700)}
 Stored execution checklist:
 ${task.steps.mapIndexed { stepIndex, step -> "${stepIndex + 1}. [${step.state.name}] ${step.title}" }.joinToString("\n").take(2500)}
 Current checkpoint: ${task.steps.getOrNull(index)?.title ?: "Verify final goal"}
