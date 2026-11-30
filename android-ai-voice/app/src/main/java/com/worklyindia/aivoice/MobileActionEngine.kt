@@ -16,19 +16,7 @@ object MobileActionEngine {
         if (spokenRequest.isBlank()) return null
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
-        executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { result ->
-            JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or contact picker"))
-            JarvisAgentTaskManager.markStepRunning(context, 0)
-            if (result.contains("khul raha hai", ignoreCase = true)) {
-                JarvisAgentTaskManager.pause(context, "Waiting for the user to select and confirm a WhatsApp contact.")
-            } else {
-                val success = !result.startsWith("I couldn't", ignoreCase = true) &&
-                    !result.startsWith("WhatsApp message ka text samajh", ignoreCase = true)
-                JarvisAgentTaskManager.markStepResult(context, 0, success, result)
-                if (success) JarvisAgentTaskManager.complete(context) else JarvisAgentTaskManager.fail(context, result)
-            }
-            return result
-        }
+        executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { return it }
         // Let users reach the permission/setup screens before Accessibility is enabled.
         if (MobileControlServiceRegistry.service == null) {
             val request = spokenRequest.lowercase(Locale.ROOT)
@@ -576,7 +564,9 @@ ${afterScreen.take(4500)}
     fun isPhoneActionRequest(request: String): Boolean {
         val value = request.trim().lowercase(Locale.ROOT)
         if (value.isBlank()) return false
-        return value.contains("youtube") ||
+        val whatsappMessage = value.contains("whatsapp") &&
+            listOf("message", "msg", "text", "bhej", "send").any { value.contains(it) }
+        return whatsappMessage || value.contains("youtube") ||
             Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
             Regex("(?i)^.+\\s+(kholo|khol do|open karo|launch karo|chalao)$").containsMatchIn(value) ||
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
@@ -598,41 +588,32 @@ ${afterScreen.take(4500)}
     }
 
     /**
-     * Deterministic handlers for common user-requested media/message intents.
-     * WhatsApp is opened with a draft only; the user chooses the recipient and
-     * explicitly presses Send. No message is silently sent.
+     * Explicit WhatsApp send request. The user selects the intended contact;
+     * a scoped accessibility action verifies the chat header and exact draft.
      */
     private fun executeDirectMediaOrMessageIntent(context: Context, request: String): String? {
         val normalized = request.lowercase(Locale.ROOT)
+        if (!normalized.contains("whatsapp") ||
+            listOf("message", "msg", "text", "bhej", "send").none { normalized.contains(it) }) return null
 
-        // YouTube is handled by the full adaptive planner; the old URL shortcut
-        // stopped after search and never completed the requested playback.
-
-        if (normalized.contains("whatsapp") &&
-            listOf("message", "msg", "text", "bhej", "send").any { normalized.contains(it) }
-        ) {
-            val messageMatch = Regex("(?i)\\bko\\s+(.+?)\\s+(?:message|msg|text)\\s*(?:karo|bhejo|kar\\s*do|send)?\\b")
-                .find(request)
-            val message = messageMatch?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'', ' ')
-                ?: Regex("(?i)\\b(?:message|msg|text)\\s+(?:karo|bhejo|send)\\s+(.+)$")
-                    .find(request)?.groupValues?.getOrNull(1)?.trim()
-            if (message.isNullOrBlank()) return "WhatsApp message ka text samajh nahi aaya. Message ko quotes mein boliye."
-            val activity = context as? android.app.Activity
-                ?: return "Contact picker kholne ke liye JARVIS call screen active hona chahiye."
-            return runCatching {
-                context.getSharedPreferences("jarvis_pending_whatsapp", Context.MODE_PRIVATE)
-                    .edit().putString("message", message).apply()
-                activity.runOnUiThread {
-                    val picker = Intent(
-                        Intent.ACTION_PICK,
-                        android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI
-                    )
-                    activity.startActivityForResult(picker, REQUEST_WHATSAPP_CONTACT)
-                }
-                "Contact picker khul raha hai. WhatsApp recipient select karein; uske baad message preview aur confirmation milega. Message bina Send dabaye nahi bheja jayega."
-            }.getOrElse { "Contact picker nahi khul saka: ${it.message ?: "Android blocked the action"}." }
+        val recipientMatch = Regex("(?i)([\\p{L}\\p{N}][\\p{L}\\p{N} .'-]{0,55}?)\\s+ko\\s+(?:message|msg|text)").find(request)
+        val recipient = recipientMatch?.groupValues?.getOrNull(1)?.trim()
+            ?.replace(Regex("(?i)^.*?\\b(?:whatsapp|wa)\\b\\s*(?:open\\s*)?(?:karo\\s*)?"), "")
+            ?.trim()?.trim(' ', ',', ':')
+        val message = Regex("(?i)\\b(?:message|msg|text)\\s*(?:karo|kare|bhejo|send|kar\\s*do)?\\s*[:,-]?\\s*(.+)$")
+            .find(request)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'', ' ')
+        if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
+            return "WhatsApp message ke liye contact aur poora message samajh nahi aaya. Aise boliye: WhatsApp open karo, Ashvin ko message karo: Aaj main nahi aa raha."
         }
-        return null
+        return runCatching {
+            val intent = Intent(context, JarvisWhatsAppMessageActivity::class.java).apply {
+                putExtra(JarvisWhatsAppMessageActivity.EXTRA_RECIPIENT, recipient)
+                putExtra(JarvisWhatsAppMessageActivity.EXTRA_MESSAGE, message)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            "Contact picker khol raha hoon. Aap Ashvin select karein; phir exact WhatsApp draft verify karke send karunga."
+        }.getOrElse { "WhatsApp message flow start nahi ho saka: ${it.message ?: "Android blocked the action"}." }
     }
 
     private fun perform(context: Context, action: Action): String {
