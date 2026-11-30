@@ -1,6 +1,8 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -53,6 +55,13 @@ object JarvisApiStore {
    write(c,migrated);migrated
   }
  }.getOrDefault(emptyList())
+ private fun hasValidatedInternet(c:Context):Boolean {
+  val manager=c.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+  val network=manager.activeNetwork ?: return false
+  val caps=manager.getNetworkCapabilities(network) ?: return false
+  return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+   caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+ }
  fun localPriority(c:Context, apiCount:Int):Int {
   return prefs(c).getInt("local_fallback_priority",apiCount).coerceIn(0,apiCount)
  }
@@ -75,7 +84,7 @@ object JarvisApiStore {
     return engine.generate(prompt)
    } finally { engine.unload() }
   }
-  val localAt=if(localModelId==null)-1 else localPriority(c,providers.size)
+  val localAt=if(localModelId==null)-1 else if(!hasValidatedInternet(c)) 0 else localPriority(c,providers.size)
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
