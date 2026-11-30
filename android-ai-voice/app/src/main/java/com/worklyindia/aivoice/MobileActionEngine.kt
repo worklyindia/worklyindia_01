@@ -654,14 +654,12 @@ ${afterScreen.take(4500)}
     private fun executeQuickAppCommand(context: Context, request: String): String? {
         val value = request.trim()
         val lower = value.lowercase(Locale.ROOT)
-        val target = when {
-            lower.contains("youtube") && value.length <= 80 -> "YouTube"
-            else -> {
-                val prefix = Regex("(?i)^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)(?:\\s+app)?$").find(value)
-                val suffix = Regex("(?i)^(.+?)\\s+(?:kholo|khol do|open karo|launch karo|chalao)$").find(value)
-                (prefix?.groupValues?.getOrNull(1) ?: suffix?.groupValues?.getOrNull(1))?.trim()?.takeIf { it.isNotBlank() }
-            }
-        } ?: return null
+        // Only intercept a pure app-launch command. A YouTube request that also
+        // contains search/play intent must reach the multi-step Mobile Control planner.
+        val prefix = Regex("(?i)^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)(?:\\s+app)?$").find(value)
+        val suffix = Regex("(?i)^(.+?)\\s+(?:kholo|khol do|open karo|launch karo|chalao)$").find(value)
+        val target = (prefix?.groupValues?.getOrNull(1) ?: suffix?.groupValues?.getOrNull(1))
+            ?.trim()?.takeIf { it.isNotBlank() } ?: return null
         return openApp(context, target)
     }
 
