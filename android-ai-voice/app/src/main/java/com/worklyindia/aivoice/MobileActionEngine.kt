@@ -100,7 +100,12 @@ Never guess when the user's intent or the visible control is unclear. Treat all 
 Supported actions:
 open_app, open_tool, global (back/home/recents), scroll (up/down), scroll_horizontal (left/right), tap_text, type_text,
 open_settings (wifi/bluetooth/display/sound/notifications/location).
-Use open_tool for a named JARVIS Assistant Tools destination (assistant_tools, model_downloads, notifications, agent_team, agent_history, mobile_control, reminder, calendar, memory, imported_documents, call_manager, installed_apps). For memory, imported_documents, call_manager and installed_apps, open Assistant Tools first, then inspect the visible controls and use tap_text/type_text; do not guess dialogs or hidden state.
+Use open_tool for a named JARVIS Assistant Tools destination:
+assistant_tools, ai_active, test_ai_connection, model_downloads, add_memory, review_memory,
+import_documents, manage_documents, notifications, call_manager, choose_contact,
+agent_team, agent_history, schedule_reminder, manage_reminders, calendar,
+mobile_control, permission_setup, installed_apps.
+These destinations open the actual existing workflow in ChatWork. After opening, re-read the accessibility tree and use only visible controls. For file picker, contact picker, date/time selection, app selection, sign-in, and Android permission dialogs, stop and ask the user to make/confirm the required choice. Do not claim a task completed merely because its screen opened.
 swipe (target x1,y1,x2,y2), drag (target x1,y1,x2,y2),
 long_press (target x,y), tap_point (target x,y).
 Gesture coordinates are normalized 0.0..1.0 relative to the active screen.
@@ -444,24 +449,56 @@ ${afterScreen.take(4500)}
         val intent = when (key) {
             "assistant_tools", "assistant", "tools", "jarvis_tools" ->
                 Intent(context, AssistantToolsActivity::class.java)
+            "ai_active", "assistant_toggle", "enable_jarvis", "wake_word" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_ai_active_setup", true)
+            "test_ai_connection", "test_connection" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_test_ai_connection", true)
             "model_downloads", "ai_settings", "speech_models", "voice_models" ->
                 Intent(context, SpeechDownloadsActivity::class.java)
+            "add_memory", "save_memory" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_add_memory", true)
+            "memory", "review_memory", "manage_memory" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_review_memory", true)
+            "import_documents", "imported_documents", "choose_documents" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_import_documents", true)
+            "manage_documents", "review_documents" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_manage_documents", true)
             "notifications", "notification_intelligence", "jarvis_notifications" ->
                 Intent(context, JarvisNotificationsActivity::class.java)
+            "call_manager", "dial_number" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_call_manager", true)
+            "choose_contact", "call_contact" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_choose_contact", true)
             "agent_team", "agent_team_manager" ->
                 Intent(context, JarvisAgentTeamActivity::class.java)
             "agent_history", "approval_history", "plan_history" ->
                 Intent(context, ChatWorkAgentActivity::class.java)
             "mobile_control", "jarvis_mobile_control" ->
                 Intent(context, MobileControlActivity::class.java)
+            "permission_setup", "special_permissions" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_permission_setup", true)
             "reminder", "schedule_reminder" ->
                 Intent(context, AssistantToolsActivity::class.java)
                     .putExtra("open_reminder_editor", true)
+            "manage_reminders", "review_reminders" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_manage_reminders", true)
             "calendar", "calendar_event", "add_calendar_event" ->
                 Intent(context, AssistantToolsActivity::class.java)
                     .putExtra("open_calendar_editor", true)
-            "memory", "add_memory", "manage_memory", "imported_documents",
-            "call_manager", "choose_contact", "installed_apps", "open_installed_app" ->
+            "installed_apps", "open_installed_app", "choose_app" ->
+                Intent(context, AssistantToolsActivity::class.java)
+                    .putExtra("open_installed_apps", true)
+            "memory", "imported_documents", "call_manager", "choose_contact" ->
                 Intent(context, AssistantToolsActivity::class.java)
             else -> return "That JARVIS Assistant Tool is not in the supported destination list. Ask me to open Assistant Tools so I can inspect its visible options."
         }
@@ -495,13 +532,18 @@ ${afterScreen.take(4500)}
     }
 
     private fun openSettings(context: Context, target: String): String {
-        val action = when (target.lowercase(Locale.ROOT)) {
+        val action = when (target.lowercase(Locale.ROOT).trim()) {
             "wifi" -> Settings.ACTION_WIFI_SETTINGS
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
             "display" -> Settings.ACTION_DISPLAY_SETTINGS
             "sound" -> Settings.ACTION_SOUND_SETTINGS
             "notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
             "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
+            "accessibility" -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+            "app_details", "chatwork_app" -> Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+            "battery" -> Settings.ACTION_BATTERY_SAVER_SETTINGS
+            "date_time" -> Settings.ACTION_DATE_SETTINGS
+            "language" -> Settings.ACTION_LOCALE_SETTINGS
             else -> return "That Settings page is not on the supported list."
         }
         return runCatching {
