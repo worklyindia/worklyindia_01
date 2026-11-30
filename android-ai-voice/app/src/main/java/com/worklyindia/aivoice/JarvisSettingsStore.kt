@@ -53,7 +53,7 @@ object JarvisSettingsStore {
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   val old=read(c)
-  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty()) { "Enter a new API key when changing provider." }
+  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded local Qwen model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
