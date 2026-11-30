@@ -249,8 +249,15 @@ class WakeWordAssistantService : Service() {
                                 actionResult == null && JarvisLiveResearch.isFreshnessRequest(userText)
                             ) {
                                 updateNotification("JARVIS is checking current information and sources…")
+                                val researchContext = listOf(
+                                    JarvisPersonalLearning.context(this),
+                                    JarvisSelfImprovement.context(this),
+                                    JarvisRoleRules.promptContext(this)
+                                ).filter { it.isNotBlank() }.joinToString("\n")
                                 val researchPrompt = JarvisSpeechText.conversationPrompt(
-                                    "Research the user's current-information request using Google Search grounding. Cite the returned source URLs and distinguish confirmed facts from uncertainty. If search fails or returns no sources, say so clearly; never invent current facts.\n\nConversation:\n$history",
+                                    "Research the user's current-information request using Google Search grounding. Cite the returned source URLs and distinguish confirmed facts from uncertainty. If search fails or returns no sources, say so clearly; never invent current facts.\n\n" +
+                                        (if (researchContext.isBlank()) "" else "Apply these relevant local preferences and user rules:\n$researchContext\n\n") +
+                                        "Conversation:\n$history",
                                     responseLanguage
                                 )
                                 runCatching { JarvisSettingsStore.generateResearchReply(this, researchPrompt, jarvisConfig) }
