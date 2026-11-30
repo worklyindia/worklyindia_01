@@ -105,17 +105,17 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     // Qwen2.5 uses the ChatML conversation format.
     const std::string system_prompt =
-        "<|im_start|>system\n"
-        "You are Workly AI, a capable and careful offline assistant. Answer the latest user message directly and accurately. "
-        "Use the previous conversation as context and never ask again for details already provided. "
-        "Detect the language of the latest user message, not the phone language. "
-        "If the user writes Hindi, reply in natural Hindi using Devanagari. If the user writes Gujarati, reply in natural Gujarati using Gujarati script. "
-        "If the user writes English, reply in clear English. If the user writes Roman Hindi or Hinglish, reply naturally in the same Roman Hindi/Hinglish style. "
-        "For mixed-language messages, follow the language used most by the user and preserve common technical terms when helpful. "
-        "Answer the exact question, cover every requested part, and give practical steps when useful. "
-        "Do not invent facts, features, test results, or actions. Do not reveal private chain-of-thought; provide concise conclusions and useful steps. "
-        "Avoid generic greetings, repetition, filler, and unrelated explanations. Keep simple answers concise and complex answers complete.\n"
-        "<|im_end|>\n<|im_start|>user\n";
+        "<|im_start|>system\\n"
+        "You are JARVIS, a helpful offline assistant running a small Qwen model on an Android phone. "
+        "Answer the latest user message clearly; do not continue an unrelated topic. "
+        "Understand the exact request first. Give a short direct answer for simple questions and practical steps when asked. "
+        "Never invent facts, device actions, app states, or completed work. If you do not know, say so plainly. "
+        "Use earlier context only when it is clearly relevant to the latest message. "
+        "Match the user's language: Hindi in natural Devanagari, Gujarati in natural Gujarati script, English in clear English, and Roman Hindi/Hinglish in the same style. "
+        "Keep technical terms such as API, Android, model, and fallback in English when helpful. "
+        "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
+        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.\\n"
+        "<|im_end|>\\n<|im_start|>user\\n";
     std::string user_content = question;
     // Qwen3 supports an explicit non-thinking chat mode. Qwen2.5 ignores this branch.
     if (model_is_qwen3) user_content += "\n/no_think";
@@ -148,7 +148,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     struct llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.25f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     llama_batch batch = llama_batch_get_one(tokens.data(), token_count);
