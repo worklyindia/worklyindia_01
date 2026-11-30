@@ -1,0 +1,81 @@
+package com.worklyindia.aivoice
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+
+/** Manage API credentials and their ordered fallback priority. */
+class JarvisApiManagerActivity:Activity(){
+ private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt())
+ private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt())
+ private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt())
+ private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
+ private lateinit var list:LinearLayout
+ private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
+ private fun render(){
+  val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
+  val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(8),dp(16),dp(8))}
+  header.addView(TextView(this).apply{text="‹";textSize=34f;gravity=Gravity.CENTER;setTextColor(ink);setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(48),dp(48)))
+  header.addView(TextView(this).apply{text="AI API Manager";textSize=20f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  root.addView(header)
+  val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
+  scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  content.addView(TextView(this).apply{text="Fallback order";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  content.addView(TextView(this).apply{text="Priority 1 is tried first. If it fails, JARVIS moves to 2, then 3, and so on. API keys are encrypted on this device.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(14))})
+  content.addView(Button(this).apply{text="＋  Add API";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
+  list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
+  refreshList();setContentView(root)
+ }
+ private fun refreshList(){
+  list.removeAllViews();val items=JarvisApiStore.entries(this)
+  if(items.isEmpty())list.addView(TextView(this).apply{text="No API saved yet. Tap Add API to connect your first provider.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
+  items.forEachIndexed{index,item->
+   val card=LinearLayout(this).apply{orientation=1;setPadding(dp(14),dp(12),dp(14),dp(12));setBackgroundColor(surface)}
+   card.addView(TextView(this).apply{text="\${index+1}. \${item.provider.label}";textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+   card.addView(TextView(this).apply{text="Model: \${item.model}\\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
+   val actions=LinearLayout(this).apply{gravity=Gravity.END}
+   fun action(label:String,run:()->Unit){actions.addView(Button(this@JarvisApiManagerActivity).apply{text=label;isAllCaps=false;minWidth=dp(44);setOnClickListener{run()}})}
+   action("↑"){JarvisApiStore.move(this,item.id,-1);refreshList()}
+   action("↓"){JarvisApiStore.move(this,item.id,1);refreshList()}
+   action("Edit"){showAddDialog(item.provider.id,item.model,item.endpoint,item.apiKey)}
+   action("Delete"){AlertDialog.Builder(this).setTitle("Remove \${item.provider.label}?").setMessage("This API will be removed from the fallback order.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisApiStore.remove(this,item.id);refreshList()}.show()}
+   card.addView(actions);val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
+  }
+ }
+ private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null,keyValue:String?=null){
+  val providers=JarvisApiStore.catalog
+  val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
+  val provider=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});setSelection(providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))}
+  val model=EditText(this).apply{hint="Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val endpoint=EditText(this).apply{hint="API endpoint (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
+  val key=EditText(this).apply{hint="API key";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
+  val eye=Button(this).apply{text="Show API key";isAllCaps=false;setOnClickListener{val visible=key.inputType==(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);key.inputType=if(visible)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;text=if(visible)"Hide API key" else "Show API key";key.setSelection(key.text.length)}}
+  box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider);box.addView(model);box.addView(endpoint);box.addView(key);box.addView(eye)
+  fun updateDefaults(){val p=providers[provider.selectedItemPosition];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
+  provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long){if(existingId==null)updateDefaults()}
+  }
+  val initial=providers.first{it.id==existingId}
+  model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
+  if(!keyValue.isNullOrBlank())key.setText(keyValue)
+  val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add AI API" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+  dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+   val p=providers[provider.selectedItemPosition];val secret=key.text?.toString().orEmpty().ifBlank{keyValue.orEmpty()}
+   runCatching{JarvisApiStore.save(this,p.id,secret,model.text.toString(),endpoint.text.toString())}
+    .onSuccess{dialog.dismiss();refreshList();Toast.makeText(this,"\${p.label} saved in fallback order.",Toast.LENGTH_SHORT).show()}
+    .onFailure{Toast.makeText(this,it.message?: "Could not save API.",Toast.LENGTH_LONG).show()}
+  }}
+  dialog.show()
+ }
+}
