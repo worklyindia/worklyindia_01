@@ -120,6 +120,7 @@ class JarvisPermissionSetupActivity : Activity() {
         5, 6, 13 -> "Open app / special access settings"
         10 -> "Open ChatWork App Info"
         14 -> "Enable Accessibility Service"
+        15 -> "Grant Phone permission"
         else -> "Open Android settings"
     }
 
@@ -153,6 +154,7 @@ class JarvisPermissionSetupActivity : Activity() {
             MobileControlServiceRegistry.service == null -> "Status: Enabled; waiting for Accessibility service connection"
             else -> "Status: Enabled and connected — JARVIS can read supported screen labels"
         }
+        15 -> if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) "Status: Allowed" else "Status: Not allowed"
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
         } else "Status: Android version does not expose this special-access switch"
@@ -181,6 +183,13 @@ class JarvisPermissionSetupActivity : Activity() {
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
             10, 13 -> appInfo()
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            15 -> {
+                if (checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(android.Manifest.permission.READ_PHONE_STATE), 150)
+                    return
+                }
+                appInfo()
+            }
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
             else -> appInfo()
