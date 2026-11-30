@@ -63,6 +63,12 @@ class SpeechDownloadsActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 23) { @Suppress("DEPRECATION") window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
         buildUi()
         refreshAll()
+        // Check immediately when the user opens Downloads; daily background checks
+        // also run automatically over unmetered Wi-Fi.
+        ttsExecutor.execute {
+            runCatching { qwenManager.checkAndQueueUpdates() }
+            runOnUiThread { refreshAll() }
+        }
     }
 
     private fun buildUi() {
@@ -171,10 +177,14 @@ class SpeechDownloadsActivity : Activity() {
         }
         val action = Button(this).apply { isAllCaps = false; minHeight = dp(46) }
         val test = Button(this).apply { text = "Test Model"; isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
+        val updateStatus = label("", 12, secondary, false).apply { visibility = View.GONE; maxLines = 2 }
+        val updateAction = Button(this).apply { isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
         modelCard.addView(test)
+        modelCard.addView(updateStatus)
+        modelCard.addView(updateAction)
         val row = DownloadRow(status, progress, action) {
             val snapshot = runCatching { qwenManager.snapshot(model) }.getOrNull() ?: return@DownloadRow
             val storageOk = availableStorageBytes() >= model.size + 512L * 1024L * 1024L
@@ -183,6 +193,31 @@ class SpeechDownloadsActivity : Activity() {
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
             test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
+            val updateText = qwenManager.updateStatus(model)
+            updateStatus.text = updateText
+            updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily on Wi-Fi.") View.VISIBLE else View.GONE
+            val updateDownloaded = qwenManager.updateDownloadComplete(model)
+            val updateTested = qwenManager.updateTested(model)
+            updateAction.visibility = if (snapshot.state == QwenModelManager.State.READY && updateDownloaded) View.VISIBLE else View.GONE
+            updateAction.text = if (updateTested) "Install Update" else "Test Update"
+            updateAction.setOnClickListener {
+                if (updateTested) {
+                    if (WakeWordAssistantService.isRunning) {
+                        Toast.makeText(this, "Stop Hey ChatWork before installing a model update.", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    AlertDialog.Builder(this).setTitle("Install verified AI update?")
+                        .setMessage("The new model passed its checksum and local inference test. JARVIS will preserve the current model until the replacement is installed. Continue?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Install Update") { _, _ ->
+                            runCatching { qwenManager.installVerifiedUpdate(model); ModelUsageTracker.clear(this, "qwen-" + model.id) }
+                                .onSuccess { Toast.makeText(this, "AI model updated successfully.", Toast.LENGTH_LONG).show(); refreshAll() }
+                                .onFailure { Toast.makeText(this, it.message ?: "Could not install update.", Toast.LENGTH_LONG).show() }
+                        }.show()
+                } else {
+                    runQwenModelTest(model, updateStatus, updateAction, action, isUpdate = true)
+                }
+            }
             when (snapshot.state) {
                 QwenModelManager.State.READY -> {
                     status.visibility = View.GONE
@@ -251,7 +286,7 @@ class SpeechDownloadsActivity : Activity() {
         row.refresh()
     }
 
-    private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button) {
+    private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button, isUpdate: Boolean = false) {
         if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
             Toast.makeText(this, "Stop Hey ChatWork before testing another AI model.", Toast.LENGTH_LONG).show()
             return
@@ -263,18 +298,20 @@ class SpeechDownloadsActivity : Activity() {
         ttsExecutor.execute {
             val engine = OfflineAiEngine()
             val result = runCatching {
-                check(engine.loadModel(qwenManager.file(model))) { "Native engine could not load this model." }
+                val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
+                if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
+                check(engine.loadModel(candidateFile)) { "Native engine could not load this model." }
                 engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
             runCatching { engine.unload() }
             if (result.isSuccess && !result.getOrNull().isNullOrBlank()) {
-                qwenManager.markTested(model, true)
+                if (isUpdate) qwenManager.markUpdateTested(model, true) else qwenManager.markTested(model, true)
                 runOnUiThread {
-                    status.text = "Test passed · Local model load and inference succeeded."
+                    status.text = if (isUpdate) "Update passed · checksum, GGUF and local inference verified. Tap Install Update." else "Test passed · Local model load and inference succeeded."
                     refreshAll()
                 }
             } else {
-                qwenManager.markTested(model, false)
+                if (isUpdate) qwenManager.markUpdateTested(model, false) else qwenManager.markTested(model, false)
                 runOnUiThread {
                     status.text = "Test failed · ${result.exceptionOrNull()?.message ?: "The model returned an empty response."}"
                     trigger.isEnabled = true
