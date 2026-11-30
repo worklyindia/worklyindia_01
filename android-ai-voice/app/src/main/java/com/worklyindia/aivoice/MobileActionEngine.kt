@@ -94,6 +94,17 @@ object MobileActionEngine {
                 val detail = failure.message?.take(220).orEmpty().ifBlank { "AI could not produce a valid action checklist." }
                 return "I have not touched the phone. JARVIS could not create and validate a complete plan: $detail. Please check the AI connection and repeat the command."
             }
+            // A fresh user goal supersedes any unfinished plan. Preserve the old
+            // journal as CANCELLED before installing the new plan so stale steps
+            // cannot leak into the new request.
+            val previous = JarvisAgentTaskManager.current(context)
+            if (previous != null && previous.state in setOf(
+                    JarvisAgentTaskManager.State.RUNNING,
+                    JarvisAgentTaskManager.State.PAUSED
+                ) && !resumeRequested
+            ) {
+                runCatching { JarvisAgentTaskManager.cancel(context) }
+            }
             // start() durably saves the complete ordered checklist before the first phone action.
             JarvisAgentTaskManager.start(context, goal, readyPlan)
         }
@@ -596,12 +607,37 @@ ${afterScreen.take(4500)}
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
     }
 
+    private fun normalizeWhatsAppSpeech(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace("व्हाट्सएप", "whatsapp")
+            .replace("व्हाट्स ऐप", "whatsapp")
+            .replace("वॉट्सऐप", "whatsapp")
+            .replace("व्हाट्सऐप", "whatsapp")
+            .replace("व्हाट्स अप", "whatsapp")
+            .replace("ओपन", "open")
+            .replace("खोलिए", "kholo")
+            .replace("खोलें", "kholo")
+            .replace("खोलो", "kholo")
+            .replace("खोल", "khol")
+            .replace("करें", "kare")
+            .replace("करो", "karo")
+            .replace("करना", "karna")
+            .replace("भेजिए", "bhejo")
+            .replace("भेजें", "bhejo")
+            .replace("भेजो", "bhejo")
+            .replace("भेज", "bhej")
+            .replace("मैसेज", "message")
+            .replace("संदेश", "message")
+            .replace("को", " ko ")
+            .replace("और", " and ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
     private fun isWhatsAppMessageIntent(value: String): Boolean {
-        if (!value.contains("whatsapp") && !value.contains("what's app") && !value.contains("whats app")) return false
-        return listOf(
-            "message", "msg", "text", "bhej", "send", "hello", "hi ", "hey",
-            "namaste", "likh", "karo", "kar do", "karna"
-        ).any { value.contains(it) }
+        val normalized = normalizeWhatsAppSpeech(value)
+        if (!normalized.contains("whatsapp")) return false
+        return listOf("message", "msg", "text", "bhej", "send", "hello", "hi ", "hey",
+            "namaste", "likh", "karo", "kare", "kar do", "karna").any { normalized.contains(it) }
     }
 
     /**
@@ -706,66 +742,40 @@ ${afterScreen.take(4500)}
      * This avoids sending a simple contact/message request to the slow Agent Team planner.
      */
     private fun executeDirectMediaOrMessageIntent(context: Context, request: String): String? {
-        val normalized = request.lowercase(Locale.ROOT)
-            .replace("what's app", "whatsapp")
-            .replace("whats app", "whatsapp")
+        val normalized = normalizeWhatsAppSpeech(request)
         if (!isWhatsAppMessageIntent(normalized)) return null
 
-        val afterApp = Regex("(?is).*?\\bwhatsapp\\b").replaceFirst(request, "")
-            .trim()
-            .replace(Regex("(?i)^(?:mein|me|mai|main|par|pe|per|open|kholo|khol do|karo)\\s+"), "")
-            .trim()
-        val commandTail = Regex("(?i)\\s+(?:please\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$")
-        val withoutTail = afterApp.replace(commandTail, "").trim().trim(',', '.', ' ')
+        // Remove the app-opening phrase and conjunctions that mobile STT commonly
+        // inserts: "WhatsApp open kare aur Ashvin bhai ko hello message send kare".
+        var tail = normalized.substringAfter("whatsapp", "").trim()
+        tail = tail.replace(Regex("^(?:open|kholo|khol|khol do)\\\\s+(?:karo|kare|kar do)?\\\\s*(?:and|aur)?\\\\s*"), "")
+        tail = tail.replace(Regex("^(?:and|aur)\\\\s+"), "")
+        tail = tail.replace(Regex("\\\\s+(?:please\\\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$"), "")
+        tail = tail.trim().trim(',', '.', ' ')
 
         var recipient: String? = null
         var message: String? = null
-
-        // Explicit contact marker: "Ashvin bhai ko hello message karo".
-        Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:message|msg|text)$")
-            .find(withoutTail)?.let {
-                recipient = it.groupValues[1].trim()
-                message = it.groupValues[2].trim()
-            }
-
-        // Common spoken order: "Ashvin bhai hello message karo".
-        if (recipient.isNullOrBlank()) {
-            Regex("(?i)^(.+?)\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)$")
-                .find(withoutTail)?.let {
-                    recipient = it.groupValues[1].trim()
-                    message = it.groupValues[2].trim()
-                }
-        }
-
-        // Also accept: "hello message Ashvin bhai".
-        if (recipient.isNullOrBlank()) {
-            Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)\\s+(.+)$")
-                .find(withoutTail)?.let {
-                    message = it.groupValues[1].trim()
-                    recipient = it.groupValues[2].trim()
-                }
-        }
-
-        // Explicit "contact: message" or "contact ko message: text" forms.
-        if (recipient.isNullOrBlank()) {
-            Regex("(?i)^(.+?)\\s*(?::|,| ko )\\s*(.+)$").find(withoutTail)?.let {
-                recipient = it.groupValues[1].trim()
-                message = it.groupValues[2].trim()
+        val patterns = listOf(
+            Regex("(?i)^(.+?)\\\\s+ko\\\\s+(.+?)\\\\s+(?:message|msg|text)(?:\\\\s+(?:send|bhej|bhejo|karo|kare))?$"),
+            Regex("(?i)^(.+?)\\\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\\\s+(?:message|msg|text)(?:\\\\s+(?:send|bhej|bhejo|karo|kare))?$"),
+            Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\\\s+(?:message|msg|text)\\\\s+(.+)$"),
+            Regex("(?i)^(.+?)\\\\s+ko\\\\s+(.+?)\\\\s+(?:bhejo|bhej|send)(?:\\\\s+(?:karo|kare))?$")
+        )
+        patterns.forEachIndexed { index, pattern ->
+            if (recipient.isNullOrBlank()) pattern.find(tail)?.let { match ->
+                if (index == 2) { message = match.groupValues[1].trim(); recipient = match.groupValues[2].trim() }
+                else { recipient = match.groupValues[1].trim(); message = match.groupValues[2].trim() }
             }
         }
-
-        // "Ashvin bhai ko hello bhejo" (without saying the word message).
         if (recipient.isNullOrBlank()) {
-            Regex("(?i)^(.+?)\\s+ko\\s+(.+)$").find(withoutTail)?.let {
-                recipient = it.groupValues[1].trim()
-                message = it.groupValues[2].trim()
+            Regex("(?i)^(.+?)\\\\s*(?::|,)\\\\s*(.+)$").find(tail)?.let {
+                recipient = it.groupValues[1].trim(); message = it.groupValues[2].trim()
             }
         }
-
-        recipient = recipient?.trim()?.trim(',', ':', ' ')
-        message = message?.trim()?.trim(',', ':', ' ', '"')
+        recipient = recipient?.replace(Regex("\\\\s+"), " ")?.trim()?.trim(',', ':', ' ')
+        message = message?.replace(Regex("\\\\s+"), " ")?.trim()?.trim(',', ':', ' ', '"')
         if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
-            return "Contact aur message poori tarah samajh nahi aaya. Ek baar aise boliye: WhatsApp par Ashvin bhai ko Hello message karo."
+            return "Contact aur message samajh nahi aaya. WhatsApp par Ashvin bhai ko Hello message bhejne ke liye dobara boliye."
         }
 
         return runCatching {
@@ -775,7 +785,7 @@ ${afterScreen.take(4500)}
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            "WhatsApp mein $recipient ka contact khol raha hoon. Contact select hone ke baad message draft verify karunga."
+            "WhatsApp mein $recipient ka contact khol raha hoon. Message ko verify karke bhejunga."
         }.getOrElse { "WhatsApp message flow start nahi ho saka: ${it.message ?: "Android blocked the action"}." }
     }
 
