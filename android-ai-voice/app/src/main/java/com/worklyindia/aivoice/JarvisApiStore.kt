@@ -46,6 +46,14 @@ object JarvisApiStore {
  private fun rememberLatency(c:Context,providerId:String,elapsedMs:Long) {
   prefs(c).edit().putLong("latency_"+providerId,elapsedMs.coerceAtLeast(1L)).apply()
  }
+ fun lastUsedProvider(c:Context):String? = prefs(c).getString("last_used_provider",null)
+ fun lastUsedModel(c:Context):String? = prefs(c).getString("last_used_model",null)
+ fun clearLastUsed(c:Context) {
+  prefs(c).edit().remove("last_used_provider").remove("last_used_model").apply()
+ }
+ private fun rememberLastUsed(c:Context,providerId:String,model:String) {
+  prefs(c).edit().putString("last_used_provider",providerId).putString("last_used_model",model).apply()
+ }
  fun entries(c:Context):List<Entry> = runCatching {
   val a=JSONArray(prefs(c).getString("entries","[]") ?: "[]")
   val loaded=(0 until a.length()).mapNotNull { i ->
@@ -118,7 +126,11 @@ object JarvisApiStore {
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
-    try { return tryLocal() }
+    try {
+     val answer = tryLocal()
+     rememberLastUsed(c, "local_qwen", localModelId ?: "local")
+     return answer
+    }
     catch(error:Exception) {
      val detail="Local Qwen: "+(error.message ?: "model inference failed").take(220)
      failures.add(detail)
@@ -153,6 +165,7 @@ object JarvisApiStore {
     }.trim()
     check(answer.isNotBlank()){"Provider returned an empty response."}
     rememberLatency(c,entry.provider.id,android.os.SystemClock.elapsedRealtime()-requestStartedAt)
+    rememberLastUsed(c, entry.provider.id, entry.model)
     return answer
    }catch(error:Exception){ failures.add("${entry.provider.label}: ${error.message.orEmpty().take(180)}") }
    finally{connection?.disconnect()}
