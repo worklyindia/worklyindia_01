@@ -661,7 +661,7 @@ ${afterScreen.take(4500)}
         }
 
         recipient = recipient?.trim()?.trim(',', ':', ' ')
-        message = message?.trim()?.trim(',', ':', ' ', '"', '\\'')
+        message = message?.trim()?.trim(',', ':', ' ', '"')
         if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
             return "Contact aur message poori tarah samajh nahi aaya. Ek baar aise boliye: WhatsApp par Ashvin bhai ko Hello message karo."
         }
