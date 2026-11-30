@@ -55,6 +55,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
+        addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
@@ -333,6 +334,34 @@ class AssistantToolsActivity : Activity() {
                 reviewMemory()
             }
             .setPositiveButton("Close", null).show()
+    }
+
+    private fun personalLearningSettings() {
+        val enabled = JarvisPersonalLearning.isEnabled(this)
+        val learned = JarvisPersonalLearning.context(this).ifBlank { "No preferences or activity pattern learned yet." }
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Personal Learning")
+            .setMessage(
+                "Learning: ${if (enabled) "ON" else "OFF"}\n\n" +
+                "JARVIS learns only coarse time-of-day usage and explicit low-risk reply preferences. " +
+                "It does not save raw conversations, audio, contacts, message contents, location or passwords.\n\n" +
+                "Learned context:\n$learned"
+            )
+            .setPositiveButton(if (enabled) "Turn off" else "Turn on") { _, _ ->
+                JarvisPersonalLearning.setEnabled(this, !enabled)
+                Toast.makeText(this, "Personal learning ${if (enabled) "paused" else "enabled"}.", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Clear learned data") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("Clear learned preferences and coarse activity pattern for this account on this device?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        JarvisPersonalLearning.clear(this)
+                        Toast.makeText(this, "Learned data cleared.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun chooseFile() {
