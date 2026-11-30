@@ -265,7 +265,7 @@ class SpeechDownloadsActivity : Activity() {
                         snapshot.state == QwenModelManager.State.FAILED -> "Download failed · Check internet and retry."
                         else -> ""
                     }
-                    if (supported && snapshot.state == QwenModelManager.State.NOT_DOWNLOADED) status.visibility = View.GONE
+                    if (supported && snapshot.state == QwenModelManager.State.NOT_DOWNLOADED && ramOk) status.visibility = View.GONE
                     action.text = if (!supported) "Unlock Model" else if (snapshot.state == QwenModelManager.State.FAILED) "Retry · ${formatModelSize(model.size)}" else "Download · ${formatModelSize(model.size)}"
                     action.isEnabled = true
                     action.setOnClickListener {
