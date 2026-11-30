@@ -64,7 +64,16 @@ object MobileActionEngine {
         }
         val awaitingUserInput = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
             existing.lastError.startsWith("WAITING_FOR_USER:")
-        val resumeRequested = awaitingUserInput ||
+        // A process restart already converted RUNNING -> PAUSED in
+        // ChatWorkApplication.onCreate(). If the user repeats the same goal,
+        // resume its durable journal automatically instead of creating a new
+        // task or making them say "continue task". The planner still re-reads
+        // the live screen before choosing any action, so an in-flight tap is
+        // never blindly replayed.
+        val sameGoalAfterRestart = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
+            existing.lastError.startsWith("App restarted;") &&
+            isSameTaskRequest(existing.request, spokenRequest)
+        val resumeRequested = awaitingUserInput || sameGoalAfterRestart ||
             spokenRequest.contains("resume", true) ||
             spokenRequest.contains("continue task", true) ||
             spokenRequest.contains("task continue", true) ||
@@ -263,6 +272,21 @@ ${screen.take(6500)}
         JarvisAgentTaskManager.pause(context, "Continuing automatically at the next checkpoint batch.")
         return executeAdaptive(context, "continue task", config)
             ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
+    }
+
+    /** Conservative match: only a repeated version of the interrupted goal resumes it. */
+    private fun isSameTaskRequest(previous: String, current: String): Boolean {
+        fun tokens(value: String): Set<String> = value.lowercase(Locale.ROOT)
+            .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
+            .split(Regex("\\\\s+"))
+            .filter { it.length > 1 && it !in setOf("please", "karo", "kare", "karna", "do", "jarvis") }
+            .toSet()
+        val a = tokens(previous)
+        val b = tokens(current)
+        if (a.isEmpty() || b.isEmpty()) return false
+        if (a == b || previous.trim().equals(current.trim(), ignoreCase = true)) return true
+        val overlap = a.intersect(b).size.toDouble() / a.union(b).size.toDouble()
+        return overlap >= 0.72
     }
 
     private fun verifyTaskCompletion(
