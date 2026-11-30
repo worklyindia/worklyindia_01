@@ -167,8 +167,12 @@ ${screen.take(6500)}
             val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }
                 .getOrElse {
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
+                    if (isRateLimitFailure(it)) {
+                        JarvisAgentTaskManager.pause(context, "AI_RATE_LIMIT: $detail. Task and completed checkpoints are saved; no new phone action was executed.")
+                        return "JARVIS ka selected AI model abhi rate limit par hai, isliye planner request nahi chali. Maine wahi request baar-baar bhejna band kar diya hai. Aapka YouTube task aur completed progress safe hain; is attempt mein koi naya phone action nahi hua. Thodi der baad quota reset hone par wahi command dobara boliye, ya JARVIS Setup mein doosra provider select karke uski API key aur Test AI Connection verify karein. Main saved task ko current screen se resume karunga."
+                    }
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
-                    return "I couldn't reach the JARVIS planner after 3 attempts: $detail. Your YouTube task and completed progress are saved. Check the selected Groq/Gemini connection, then repeat the same command and I will resume from the current screen."
+                    return "JARVIS planner tak nahi pahunch saka: $detail. Aapka YouTube task aur completed progress save hain; koi naya phone action execute nahi hua. AI connection check karke wahi command dobara boliye."
                 }
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
@@ -440,7 +444,9 @@ IMPORTANT:
                     .also { check(it.isNotBlank()) { "AI provider returned an empty planner response." } }
             } catch (failure: Exception) {
                 lastFailure = failure
-                if (attempt == 3) break
+                // HTTP 429 / provider quota exhaustion will not recover by sending
+                // the identical prompt again. Stop immediately and preserve the task.
+                if (isRateLimitFailure(failure) || attempt == 3) break
                 try {
                     Thread.sleep(900L * attempt)
                 } catch (interrupted: InterruptedException) {
@@ -453,6 +459,25 @@ IMPORTANT:
             "Planner request failed after 3 attempts: ${lastFailure?.message ?: "unknown provider error"}",
             lastFailure
         )
+    }
+
+    /** Detect provider throttling/quota exhaustion so identical retries do not waste requests. */
+    private fun isRateLimitFailure(failure: Throwable): Boolean {
+        var current: Throwable? = failure
+        while (current != null) {
+            val message = current.message.orEmpty().lowercase(Locale.ROOT)
+            if (message.contains("http 429") ||
+                message.contains("rate_limit") ||
+                message.contains("rate limit") ||
+                message.contains("resource_exhausted") ||
+                message.contains("too many requests") ||
+                message.contains("quota exceeded") ||
+                message.contains("requests per minute") ||
+                message.contains("tokens per minute")
+            ) return true
+            current = current.cause
+        }
+        return false
     }
 
     /** Conservative match: only a repeated version of the interrupted goal resumes it. */
