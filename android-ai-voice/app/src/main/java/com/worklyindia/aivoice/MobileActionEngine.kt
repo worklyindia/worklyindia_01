@@ -227,6 +227,13 @@ ${screen.take(6500)}
                 return "JARVIS paused for your new instruction. The last phone action needs verification."
             }
             if (!result.startsWith("Done:")) {
+                if (result.startsWith("I won't tap", ignoreCase = true) ||
+                    result.contains("Android permission", ignoreCase = true) ||
+                    result.contains("user confirmation", ignoreCase = true)
+                ) {
+                    JarvisAgentTaskManager.pause(context, "WAITING_FOR_USER: $result")
+                    return result
+                }
                 checkpointRetries++
                 JarvisAgentTaskManager.markStepRunning(context, index)
                 if (checkpointRetries <= 3) {
@@ -278,7 +285,7 @@ ${screen.take(6500)}
         val currentTask = JarvisAgentTaskManager.current(context)
         val currentSize = currentTask?.steps?.size ?: maxActions
         if (currentSize < 30) {
-            val nextSteps = createContinuationPlan(context, spokenRequest, config, currentTask)
+            val nextSteps = createContinuationPlan(context, task.request, config, currentTask)
             if (nextSteps.isNotEmpty()) {
                 val extended = JarvisAgentTaskManager.appendSteps(
                     context,
