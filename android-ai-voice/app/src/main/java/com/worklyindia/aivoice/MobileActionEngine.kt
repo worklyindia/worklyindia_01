@@ -653,13 +653,33 @@ ${afterScreen.take(4500)}
     /** Fast local app launch; simple navigation never waits for an AI planner. */
     private fun executeQuickAppCommand(context: Context, request: String): String? {
         val value = request.trim()
-        val lower = value.lowercase(Locale.ROOT)
-        // Only intercept a pure app-launch command. A YouTube request that also
-        // contains search/play intent must reach the multi-step Mobile Control planner.
-        val prefix = Regex("(?i)^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)(?:\\s+app)?$").find(value)
-        val suffix = Regex("(?i)^(.+?)\\s+(?:kholo|khol do|open karo|launch karo|chalao)$").find(value)
-        val target = (prefix?.groupValues?.getOrNull(1) ?: suffix?.groupValues?.getOrNull(1))
-            ?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            .replace(Regex("[,.!?]+$"), "")
+            .replace(Regex("\\s+"), " ")
+        val normalized = value.lowercase(Locale.ROOT)
+            .replace("you tube", "youtube")
+            .replace("what's app", "whatsapp")
+            .replace("whats app", "whatsapp")
+
+        // Handle a simple app-launch request locally on the FIRST utterance.
+        // Do not send it to GROQ/Agent Team and do not ask a redundant confirmation.
+        // Supports common Hindi/Hinglish speech-recognition variants such as
+        // "YouTube open kare", "YouTube ko open karo", and "YouTube kholo".
+        val prefix = Regex("(?i)^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)(?:\\s+app)?$").find(normalized)
+        val suffix = Regex("(?i)^(.+?)\\s+(?:kholo|khol do|kholna|open karo|open kare|open kar|launch karo|start karo|chalao)$").find(normalized)
+        val objectForm = Regex("(?i)^(.+?)\\s+(?:ko\\s+)?(?:open|launch|start)\\s+(?:karo|kare|kar do|karna)$").find(normalized)
+        val target = (prefix?.groupValues?.getOrNull(1)
+            ?: suffix?.groupValues?.getOrNull(1)
+            ?: objectForm?.groupValues?.getOrNull(1))
+            ?.trim()
+            ?.removeSuffix(" app")
+            ?.takeIf { it.isNotBlank() } ?: return null
+
+        // Only treat a bare launch as quick-open. Requests with search/play intent
+        // must continue to the multi-step controller.
+        if (Regex("(?i)\\b(search|find|play|watch|song|video|gaana|gana|dhundo|khojo)\\b").containsMatchIn(normalized) ||
+            listOf("search", "play", "video", "song", "gaana", "gana", "चलाओ", "खोजो").any { normalized.contains(it) }
+        ) return null
+
         return openApp(context, target)
     }
 
