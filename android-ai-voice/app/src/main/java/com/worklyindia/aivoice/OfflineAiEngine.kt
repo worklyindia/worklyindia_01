@@ -1,5 +1,8 @@
 package com.worklyindia.aivoice
 
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Debug
 import java.io.File
 
 /**
@@ -25,10 +28,21 @@ class OfflineAiEngine {
         partialResponseListener?.invoke(value)
     }
 
-    fun loadModel(file: File): Boolean = synchronized(processLock) {
+    fun loadModel(file: File, context: Context? = null): Boolean = synchronized(processLock) {
         check(nativeAvailable) { "The offline AI native engine is not available in this app build." }
         if (!file.isFile || file.length() < MIN_VALID_MODEL_BYTES) {
             throw IllegalStateException("The offline AI model file is missing or incomplete.")
+        }
+        // Drop reclaimable Java/native caches before mapping the multi-GB GGUF.
+        // The weights are memory-mapped by llama.cpp (no mlock), so Android may
+        // reclaim clean pages under pressure instead of pinning the whole model.
+        runCatching { System.gc(); System.runFinalization() }
+        if (context != null) {
+            val info = ActivityManager.MemoryInfo()
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+            check(!info.lowMemory) {
+                "Android is critically low on memory. Close recent apps, wait a few seconds, then retry Qwen3-4B."
+            }
         }
         val loaded = nativeLoadModel(file.absolutePath)
         loadedModelPath = if (loaded) file.absolutePath else null
