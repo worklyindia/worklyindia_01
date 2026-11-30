@@ -21,6 +21,7 @@ object MobileActionEngine {
     private fun executeInternal(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
+        executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
         executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { return it }
         // Let users reach the permission/setup screens before Accessibility is enabled.
@@ -572,7 +573,7 @@ ${afterScreen.take(4500)}
         if (value.isBlank()) return false
         val knownApp = listOf(
             "youtube", "facebook", "instagram", "whatsapp", "what's app", "whats app",
-            "messenger", "telegram", "spotify", "chrome", "google maps", "maps"
+            "messenger", "telegram", "spotify", "chrome", "google", "google maps", "maps"
         ).any { value.contains(it) } || Regex("(?i)\\b(fb|insta)\\b").containsMatchIn(value)
         val appAction = listOf(
             "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
@@ -592,6 +593,59 @@ ${afterScreen.take(4500)}
             "message", "msg", "text", "bhej", "send", "hello", "hi ", "hey",
             "namaste", "likh", "karo", "kar do", "karna"
         ).any { value.contains(it) }
+    }
+
+    /**
+     * Handles direct Google/Chrome searches locally so a simple search does not
+     * depend on an AI planner. Search text is taken from the spoken request.
+     */
+    private fun executeGoogleSearchCommand(context: Context, request: String): String? {
+        val lower = request.trim().lowercase(Locale.ROOT)
+        val app = when {
+            lower.contains("chrome") -> "chrome"
+            lower.contains("google") -> "google"
+            else -> return null
+        }
+        val searchMatch = Regex("(?i)\\b(search|find|dhundo|dhoondo|khojo|\\u0916\\u094b\\u091c\\u094b|\\u0922\\u0942\\u0902\\u0922\\u094b)\\b").find(request)
+            ?: return null
+
+        val before = request.substring(0, searchMatch.range.first)
+        val after = request.substring(searchMatch.range.last + 1)
+        val candidate = if (after.isNotBlank()) after else before
+        val query = candidate
+            .replace(Regex("(?i)^.*?\\b(?:google|chrome)\\b"), "")
+            .replace(Regex("(?i)\\b(?:please|open|launch|start|khol|kholo|khol do|app|aur|and|par|pe|mein|me|mai|main|search|find|dhundo|dhoondo|khojo|karo|kar do|karna|please)\\b"), " ")
+            .replace(Regex("[,.:;!?]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (query.isBlank()) {
+            return if (app == "chrome") openApp(context, "Chrome") else openApp(context, "Google")
+        }
+
+        val searchUrl = Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))
+        return runCatching {
+            if (app == "google") {
+                val googleSearch = Intent("android.intent.action.WEB_SEARCH")
+                    .setPackage("com.google.android.googlequicksearchbox")
+                    .putExtra("query", query)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(googleSearch)
+                } catch (_: Exception) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, searchUrl).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            } else {
+                val chromeSearch = Intent(Intent.ACTION_VIEW, searchUrl)
+                    .setPackage("com.android.chrome")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(chromeSearch)
+                } catch (_: Exception) {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, searchUrl).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+            "Google par '$query' search khol raha hoon."
+        }.getOrElse { "Google search open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
     }
 
     /** Fast local app launch; simple navigation never waits for an AI planner. */
