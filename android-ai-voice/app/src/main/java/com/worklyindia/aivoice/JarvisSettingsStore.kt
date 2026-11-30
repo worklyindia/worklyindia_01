@@ -72,9 +72,12 @@ object JarvisSettingsStore {
 
  /** Live research using Gemini's Google Search grounding. Groq does not expose web search here. */
  fun generateResearchReply(c:Context,prompt:String,cfg:Config):String {
-  check(cfg.provider=="gemini") { "Live web research in JARVIS currently requires Gemini. Select Gemini in JARVIS Setup and save its API key." }
-  check(cfg.apiKey.isNotBlank()) { "Save your Gemini API key in JARVIS Setup before starting live research." }
-  val url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}"
+  val geminiEntry=JarvisApiStore.entries(c).firstOrNull{it.provider.id=="gemini"}
+  val researchKey=geminiEntry?.apiKey ?: cfg.apiKey
+  val researchModel=geminiEntry?.model ?: "gemini-2.5-flash"
+  val researchEndpoint=geminiEntry?.endpoint ?: "https://generativelanguage.googleapis.com/v1beta/models"
+  check(researchKey.isNotBlank()) { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
+  val url=researchEndpoint.trimEnd("/")+"/"+researchModel+":generateContent?key="+java.net.URLEncoder.encode(researchKey,"UTF-8")
   val connection=(URL(url).openConnection() as HttpURLConnection).apply {
    requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
    setRequestProperty("Content-Type","application/json")
