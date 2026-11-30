@@ -225,8 +225,8 @@ class SpeechDownloadsActivity : Activity() {
                     action.text = "Delete"
                     action.isEnabled = true
                     action.setOnClickListener {
-                        if (WakeWordAssistantService.isRunning) {
-                            Toast.makeText(this, "Stop Hey ChatWork before deleting an AI model.", Toast.LENGTH_LONG).show()
+                        if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
+                            Toast.makeText(this, "Close JARVIS and Offline AI Chat before deleting the Qwen model.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         AlertDialog.Builder(this).setTitle("Delete ${model.title}?")
