@@ -75,8 +75,22 @@ object JarvisApiCloudSync {
             ?: error("Sign in to your Workly India account before saving JARVIS APIs.")
 
     fun syncFromCloud(context: Context) {
-        val raw = request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), accessToken(context))
-        val array = JSONArray(raw)
+        val token = accessToken(context)
+        val previousLocal = JarvisApiStore.entries(context)
+        var array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
+        // One-time migration: preserve APIs from older app builds when the cloud vault is still empty.
+        if (array.length() == 0 && previousLocal.isNotEmpty()) {
+            previousLocal.forEachIndexed { index, entry ->
+                val saveBody = JSONObject()
+                    .put("p_provider", entry.provider.id)
+                    .put("p_model", entry.model)
+                    .put("p_endpoint", entry.endpoint)
+                    .put("p_api_key", entry.apiKey)
+                    .put("p_priority", index + 1)
+                request(context, "/rest/v1/rpc/jarvis_api_save", saveBody, token)
+            }
+            array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
+        }
         val entries = mutableListOf<JarvisApiStore.Entry>()
         for (i in 0 until array.length()) {
             val row = array.getJSONObject(i)
