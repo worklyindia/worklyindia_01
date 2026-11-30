@@ -46,13 +46,11 @@ object JarvisApiStore {
    val key=runCatching{decrypt(secret)}.getOrNull().orEmpty()
    if(key.isBlank()) null else Entry(o.optString("id"),p,key,o.optString("model",p.model),o.optString("endpoint",p.endpoint))
   }
-  if(loaded.isNotEmpty()) loaded else {
+  if(loaded.isNotEmpty()) loaded else if(prefs(c).getBoolean("legacy_migrated",false)) emptyList() else {
    val legacy=JarvisSettingsStore.read(c)
    val provider=catalog.firstOrNull{it.id==legacy.provider}
-   if(provider!=null && legacy.apiKey.isNotBlank()) {
-    val migrated=listOf(Entry("legacy_"+provider.id,provider,legacy.apiKey,provider.model,provider.endpoint))
-    write(c,migrated);migrated
-   } else emptyList()
+   val migrated=if(provider!=null && legacy.apiKey.isNotBlank()) listOf(Entry("legacy_"+provider.id,provider,legacy.apiKey,provider.model,provider.endpoint)) else emptyList()
+   write(c,migrated);migrated
   }
  }.getOrDefault(emptyList())
  fun generateReply(c:Context,prompt:String):String {
@@ -113,7 +111,7 @@ object JarvisApiStore {
  private fun write(c:Context,list:List<Entry>){
   val a=JSONArray()
   list.forEach{a.put(JSONObject().put("id",it.id).put("provider",it.provider.id).put("key",encrypt(it.apiKey)).put("model",it.model).put("endpoint",it.endpoint))}
-  check(prefs(c).edit().putString("entries",a.toString()).commit()){"Could not save API list."}
+  check(prefs(c).edit().putBoolean("legacy_migrated",true).putString("entries",a.toString()).commit()){"Could not save API list."}
  }
  private fun encrypt(v:String):String{
   val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key())
