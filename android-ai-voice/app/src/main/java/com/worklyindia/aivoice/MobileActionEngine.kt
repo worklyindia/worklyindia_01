@@ -557,7 +557,12 @@ ${afterScreen.take(4500)}
         }
         return runCatching {
             val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            when (action) {
+                Settings.ACTION_APP_NOTIFICATION_SETTINGS ->
+                    intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS ->
+                    intent.data = Uri.parse("package:${context.packageName}")
+            }
             context.startActivity(intent)
             "Done: opening $target settings."
         }.getOrElse { "Android couldn't open $target settings." }
