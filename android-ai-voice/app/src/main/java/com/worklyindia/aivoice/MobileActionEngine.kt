@@ -157,10 +157,11 @@ YouTube / media screen-reading rules:
 Current visible screen (local accessibility text; may be incomplete):
 ${screen.take(6500)}
 """.trimIndent()
-            val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }
+            val raw = runCatching { generatePlannerReplyWithRetry(context, prompt, config) }
                 .getOrElse {
-                    JarvisAgentTaskManager.pause(context, "AI planner unavailable: ${it.message ?: "request failed"}")
-                    return "JARVIS task paused because the AI planner is unavailable."
+                    val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
+                    JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
+                    return "I couldn't reach the JARVIS planner after 3 attempts: $detail. Your YouTube task and completed progress are saved. Check the selected Groq/Gemini connection, then repeat the same command and I will resume from the current screen."
                 }
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
@@ -376,7 +377,7 @@ IMPORTANT:
 - Do not include sending messages, purchases, payments, deletion, publishing, installing apps, credentials, or permission/security changes as automatic actions. Mark a necessary sensitive step clearly as requiring the user's confirmation.
 - Do not claim any action has already been performed.
 """.trimIndent()
-        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+        val raw = runCatching { generatePlannerReplyWithRetry(context, prompt, config) }.getOrNull()
         val jsonText = raw?.substringAfter('{', "")?.let { "{" + it.substringBeforeLast('}', "") + "}" }
         val array = runCatching {
             org.json.JSONObject(jsonText ?: "").optJSONArray("steps")
@@ -393,6 +394,37 @@ IMPORTANT:
                 "Verify the requested final outcome on screen"
             )
         }
+    }
+
+    /**
+     * Retry transient provider/network failures instead of immediately abandoning a
+     * multi-step phone task after one planner request. Preserve interruption semantics.
+     */
+    private fun generatePlannerReplyWithRetry(
+        context: Context,
+        prompt: String,
+        config: JarvisSettingsStore.Config
+    ): String {
+        var lastFailure: Exception? = null
+        for (attempt in 1..3) {
+            try {
+                return JarvisSettingsStore.generateReply(context, prompt, config)
+                    .also { check(it.isNotBlank()) { "AI provider returned an empty planner response." } }
+            } catch (failure: Exception) {
+                lastFailure = failure
+                if (attempt == 3) break
+                try {
+                    Thread.sleep(900L * attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IllegalStateException("Planner retry interrupted by a new voice command.", interrupted)
+                }
+            }
+        }
+        throw IllegalStateException(
+            "Planner request failed after 3 attempts: ${lastFailure?.message ?: "unknown provider error"}",
+            lastFailure
+        )
     }
 
     /** Conservative match: only a repeated version of the interrupted goal resumes it. */
