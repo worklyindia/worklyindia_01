@@ -704,6 +704,10 @@ class OfflineAiChatActivity : Activity() {
         }.take(120000)
     }
 
+    private fun statusOnUiThread(message: String) {
+        runOnUiThread { if (!isFinishing) status.text = message }
+    }
+
     private fun sendPrompt() {
         val prompt = promptInput.text?.toString()?.trim().orEmpty()
         if (prompt.isEmpty()) {
@@ -757,16 +761,29 @@ class OfflineAiChatActivity : Activity() {
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
             val answer = try {
-                engine.generate(contextPrompt) { partial ->
-                    runOnUiThread {
-                        thinkingBubble?.text = partial
-                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                if (JarvisLiveResearch.isFreshnessRequest(prompt)) {
+                    statusOnUiThread("Searching current information and checking sources…")
+                    JarvisSettingsStore.generateResearchReply(
+                        this,
+                        contextPrompt + "\n\nUse Google Search grounding for current facts. Include source URLs in the answer. If search fails or returns no sources, clearly say live information could not be verified; do not guess.",
+                        JarvisSettingsStore.read(this)
+                    )
+                } else {
+                    engine.generate(contextPrompt) { partial ->
+                        runOnUiThread {
+                            thinkingBubble?.text = partial
+                            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                        }
+                    }.trim().ifBlank {
+                        "AI ne empty response diya. Please shorter message bhejkar dobara try karein."
                     }
-                }.trim().ifBlank {
-                    "AI ne empty response diya. Please shorter message bhejkar dobara try karein."
                 }
             } catch (error: Throwable) {
-                "AI reply failed: ${error.message ?: error.javaClass.simpleName}. Model ko Settings se reload karke try karein."
+                if (JarvisLiveResearch.isFreshnessRequest(prompt)) {
+                    "Live research unavailable: ${error.message ?: error.javaClass.simpleName}. Add or check a Gemini API in JARVIS AI API Manager. I will not guess current information."
+                } else {
+                    "AI reply failed: ${error.message ?: error.javaClass.simpleName}. Model ko Settings se reload karke try karein."
+                }
             }
             val durationMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
