@@ -166,7 +166,7 @@ private fun JarvisFemaleAvatarScene(
                 letterSpacing = 2.sp
             )
             Text(
-                text = "Female 3D avatar · Microsoft Rocketbox Female Adult 07 · MIT",
+                text = "LISA · FEMALE HOLOGRAPHIC AI AVATAR",
                 color = Color(0xFF9DB1CC),
                 fontSize = 8.sp
             )
