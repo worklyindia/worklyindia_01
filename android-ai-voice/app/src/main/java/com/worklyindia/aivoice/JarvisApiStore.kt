@@ -68,10 +68,10 @@ object JarvisApiStore {
    val manager=QwenModelManager(c)
    val model=manager.models.firstOrNull{it.id==localModelId} ?: error("Selected local Qwen model is not in the model catalog.")
    val file=manager.file(model)
-   check(manager.valid(file,model)){"\${model.title} is missing or incomplete. Open Download Models and download it again."}
+   check(manager.valid(file,model)){"${model.title} is missing or incomplete. Open Download Models and download it again."}
    val engine=OfflineAiEngine()
    try {
-    check(engine.loadModel(file)){"\${model.title} could not load on this phone. Try Qwen 2.5 0.5B if memory is limited."}
+    check(engine.loadModel(file)){"${model.title} could not load on this phone. Try Qwen 2.5 0.5B if memory is limited."}
     return engine.generate(prompt)
    } finally { engine.unload() }
   }
@@ -109,7 +109,7 @@ object JarvisApiStore {
     }.trim()
     check(answer.isNotBlank()){"Provider returned an empty response."}
     return answer
-   }catch(error:Exception){ failures.add("\${entry.provider.label}: \${error.message.orEmpty().take(180)}") }
+   }catch(error:Exception){ failures.add("${entry.provider.label}: ${error.message.orEmpty().take(180)}") }
    finally{connection?.disconnect()}
   }
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
