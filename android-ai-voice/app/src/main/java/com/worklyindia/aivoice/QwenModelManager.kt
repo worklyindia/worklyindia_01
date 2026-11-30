@@ -336,6 +336,10 @@ class QwenModelManager(context: Context) {
             if (updateId > 0) dm.remove(updateId)
             listOf(name, "$name.update", "$name.previous").forEach { File(dir, it).delete() }
         }
+        val leftovers = legacy.any { (_, name) ->
+            listOf(name, "$name.update", "$name.previous").any { File(dir, it).exists() }
+        }
+        if (leftovers) return false
         val edit = prefs.edit()
         legacy.forEach { (id, _) ->
             listOf("download_", "installed_at_", "tested_", "installed_revision_", "update_download_",
