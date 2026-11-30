@@ -21,6 +21,8 @@ class JarvisWhatsAppMessageActivity : Activity() {
     private var messageText: String = ""
     private var tts: TextToSpeech? = null
     private var announced = false
+    @Volatile private var ttsReady = false
+    private var pendingAnnouncement: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,7 +39,16 @@ class JarvisWhatsAppMessageActivity : Activity() {
             setPadding(32, 32, 32, 32)
         })
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN")
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("hi", "IN")
+                ttsReady = true
+                pendingAnnouncement?.let { pending ->
+                    pendingAnnouncement = null
+                    speakAndFinish(pending)
+                }
+            } else {
+                finish()
+            }
         }
         val picker = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         runCatching { startActivityForResult(picker, REQUEST_CONTACT) }
@@ -116,11 +127,16 @@ class JarvisWhatsAppMessageActivity : Activity() {
     private fun announceAndFinish(text: String) {
         if (announced || isFinishing) return
         announced = true
-        val engine = tts
-        if (engine == null) {
-            finish()
+        if (tts == null || !ttsReady) {
+            pendingAnnouncement = text
             return
         }
+        speakAndFinish(text)
+    }
+
+    private fun speakAndFinish(text: String) {
+        val engine = tts
+        if (engine == null) { finish(); return }
         engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) { runOnUiThread { finish() } }
@@ -128,7 +144,6 @@ class JarvisWhatsAppMessageActivity : Activity() {
             override fun onError(utteranceId: String?) { runOnUiThread { finish() } }
         })
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-whatsapp-result")
-        // Avoid keeping the Activity alive if the device TTS engine never reports completion.
         window.decorView.postDelayed({ if (!isFinishing) finish() }, 9000L)
     }
 
