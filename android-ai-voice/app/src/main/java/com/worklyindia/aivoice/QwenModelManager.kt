@@ -293,7 +293,13 @@ class QwenModelManager(context: Context) {
         RandomAccessFile(file, "r").use { val b=ByteArray(4); it.readFully(b); b.contentEquals(byteArrayOf(71,71,85,70)) }
     } catch (_: Exception) { false }
 
-    fun markTested(model: Model, passed: Boolean) { prefs.edit().putBoolean("tested_" + model.id, passed).apply() }
+    fun markTested(model: Model, passed: Boolean) {
+        prefs.edit().putBoolean("tested_" + model.id, passed).apply()
+        if (passed) {
+            prefs.edit().putString("selected_model_id", model.id).apply()
+            runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, model.id) }
+        }
+    }
 
     fun cancelAndDelete(model: Model) {
         val id=prefs.getLong("download_" + model.id,-1)
