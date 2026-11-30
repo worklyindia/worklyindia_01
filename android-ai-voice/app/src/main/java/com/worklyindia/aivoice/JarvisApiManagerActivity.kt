@@ -48,7 +48,7 @@ class JarvisApiManagerActivity:Activity(){
   val localModel=manager.models.firstOrNull{it.id==localId}
   val localUsable=localModel!=null && manager.valid(manager.file(localModel),localModel)
   val rows=items.map{"api:"+it.id}.toMutableList()
-  if(localId!=null) rows.add(JarvisApiStore.localPriority(this,items.size).coerceIn(0,items.size),"local")
+  if(localId!=null) rows.add(items.size,"local")
   if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download Qwen.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
   rows.forEachIndexed{position,row->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
@@ -60,8 +60,7 @@ class JarvisApiManagerActivity:Activity(){
      val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;setOnClickListener{run()};background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),null,null)}
      actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
     }
-    icon("↑","Move local model up",position>0){moveFallbackRow(rows,position,-1)}
-    icon("↓","Move local model down",position<rows.lastIndex){moveFallbackRow(rows,position,1)}
+    // Local Qwen is intentionally fixed as the final fallback.
     icon("×","Remove local model"){JarvisSettingsStore.setSelectedLocalQwenModel(this@JarvisApiManagerActivity,null);refreshList()}
     card.addView(actions)
    }else{
