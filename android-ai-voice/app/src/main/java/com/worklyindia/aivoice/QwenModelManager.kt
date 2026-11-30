@@ -38,16 +38,16 @@ class QwenModelManager(context: Context) {
             "qwen3-4b-q4km",
             "Qwen3-4B Q4_K_M",
             2_500_000_000L,
-            "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
             "Qwen3-4B-Q4_K_M.gguf",
             512L * 1024 * 1024,
-            repository = "bartowski/Qwen_Qwen3-4B-GGUF"
+            repository = "Qwen/Qwen3-4B-GGUF"
         )
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
     fun recommendedModel(availableRam: Long): Model = models.first()
-    // mmap keeps the GGUF weights file-backed; a compact 1K context limits KV-cache
+    // mmap keeps the GGUF weights file-backed; a compact 768-token context limits KV-cache
     // use. Still require a minimum safety margin so Android is not forced into OOM.
     fun isSupported(model: Model, availableRam: Long) = availableRam >= model.minFreeRam
 
