@@ -1081,6 +1081,7 @@ class SpeechDownloadsActivity : Activity() {
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         availableRam = info.availMem
+        runCatching { qwenManager.removeLegacyModels() }
         refreshAll()
     }
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);ttsExecutor.shutdownNow();activeMossPlayer?.release();activeMossPlayer=null;super.onDestroy()}
