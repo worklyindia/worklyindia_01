@@ -168,7 +168,7 @@ class SpeechDownloadsActivity : Activity() {
         })
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", "")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 1K context")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -190,7 +190,6 @@ class SpeechDownloadsActivity : Activity() {
         val row = DownloadRow(status, progress, action, updateStatus) {
             val snapshot = runCatching { qwenManager.snapshot(model) }.getOrNull() ?: return@DownloadRow
             val storageOk = availableStorageBytes() >= model.size + 512L * 1024L * 1024L
-            val ramOk = qwenManager.isSupported(model, availableRam)
             val supported = storageOk
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
@@ -263,7 +262,6 @@ class SpeechDownloadsActivity : Activity() {
                     status.visibility = View.VISIBLE
                     status.text = when {
                         !storageOk -> "Not supported on this phone · Requires ${formatModelSize(model.size + 512L * 1024L * 1024L)} free storage; available ${formatModelSize(availableStorageBytes())}."
-                        false -> "Qwen3-4B uses memory-mapped weights; it can try loading with ${formatModelSize(model.minFreeRam)} free RAM. Available now: ${formatModelSize(availableRam)}."
                         snapshot.state == QwenModelManager.State.FAILED -> "Download failed · Check internet and retry."
                         else -> ""
                     }
@@ -272,7 +270,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (!supported) {
-                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B will use memory-mapped weights and a compact 1K context. Close other apps first if the phone has very little free RAM."
+                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B uses memory-mapped weights and a compact 1K context. Download is unlocked; actual loading still depends on Android memory availability."
                             AlertDialog.Builder(this).setTitle("Unlock ${model.title}").setMessage(guidance).setPositiveButton("OK", null).show()
                             return@setOnClickListener
                         }
