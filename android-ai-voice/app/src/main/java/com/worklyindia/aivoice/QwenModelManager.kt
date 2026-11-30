@@ -40,7 +40,7 @@ class QwenModelManager(context: Context) {
             2_500_000_000L,
             "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
             "Qwen3-4B-Q4_K_M.gguf",
-            1536L * 1024 * 1024,
+            512L * 1024 * 1024,
             repository = "Qwen/Qwen3-4B-GGUF"
         )
     )
