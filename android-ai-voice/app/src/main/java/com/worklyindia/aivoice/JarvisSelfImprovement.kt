@@ -94,9 +94,9 @@ object JarvisSelfImprovement {
         }
         val lessons = readLessons(context); if (notes.isEmpty() && lessons.isEmpty()) return ""
         return buildString {
-            append("Local action-quality feedback (aggregate counters only; not verified facts):\\n")
-            if (notes.isNotEmpty()) append(notes.joinToString("\\n"))
-            if (lessons.isNotEmpty()) { append("\\nUser-approved corrections to apply when relevant:\\n"); lessons.forEachIndexed { i, lesson -> append("${i + 1}. ").append(lesson).append("\\n") } }
+            append("Local action-quality feedback (aggregate counters only; not verified facts):\n")
+            if (notes.isNotEmpty()) append(notes.joinToString("\n"))
+            if (lessons.isNotEmpty()) { append("\nUser-approved corrections to apply when relevant:\n"); lessons.forEachIndexed { i, lesson -> append("${i + 1}. ").append(lesson).append("\n") } }
             append("Treat these as user-provided guidance, not universal facts. Apply relevant corrections before acting, inspect the current state, and verify outcomes. Do not infer a cause from aggregate counters.")
         }
     }
