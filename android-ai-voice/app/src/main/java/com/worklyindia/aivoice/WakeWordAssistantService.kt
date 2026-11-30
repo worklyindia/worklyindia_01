@@ -222,7 +222,7 @@ class WakeWordAssistantService : Service() {
                             val awayModeResult = if (memoryResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
                             if (memoryResult == null && awayModeResult == null) updateNotification("JARVIS is understanding your request and preparing a plan…")
                             val teamResult = if (memoryResult == null && awayModeResult == null) JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) else null
-                            val actionResult = if (memoryResult == null && awayModeResult == null && teamResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
+                            val actionResult = if (memoryResult == null && awayModeResult == null && teamResult == null && MobileActionEngine.isPhoneActionRequest(userText)) MobileActionEngine.execute(this, userText, jarvisConfig) else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
                             val answerText = memoryResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
@@ -231,11 +231,8 @@ class WakeWordAssistantService : Service() {
                                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
                                 JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
-                            val answer = if (memoryResult != null || awayModeResult != null || actionResult != null) {
-                                JarvisSettingsStore.generateReply(this,
-                                    "In ${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $answerText",
-                                    jarvisConfig)
-                            } else answerText
+                            // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
+                            val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
