@@ -113,7 +113,28 @@ object JarvisSettingsStore {
     else answer + "\n\nSources:\n" + sources.entries.take(8).joinToString("\n") { "- ${it.value}: ${it.key}" }
   } finally { connection.disconnect() }
  }
+ fun selectedLocalQwenModel(c:Context):String? = c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).getString("selected_qwen_model",null)
+ fun setSelectedLocalQwenModel(c:Context,modelId:String?){
+  if(modelId==null){c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().remove("selected_qwen_model").commit();return}
+  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local Qwen model."}
+  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local Qwen selection."}
+ }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
+  val localId=selectedLocalQwenModel(c)
+  if(localId!=null){
+   val manager=QwenModelManager(c)
+   val localModel=manager.models.firstOrNull{it.id==localId}
+   val localAttempt=runCatching {
+    check(localModel!=null){"Selected Qwen model is not in the model catalog."}
+    val file=manager.file(localModel)
+    check(manager.valid(file,localModel)){"Selected Qwen model is not downloaded or its file is incomplete. Open Download Models and download it again."}
+    val engine=OfflineAiEngine()
+    try { check(engine.loadModel(file)){"Qwen could not load on this phone. Try a smaller downloaded model."};engine.generate(prompt) }
+    finally { engine.unload() }
+   }
+   if(localAttempt.isSuccess)return localAttempt.getOrThrow()
+   if(JarvisApiStore.entries(c).isEmpty()&&cfg.apiKey.isBlank())throw IllegalStateException("Local Qwen failed: "+(localAttempt.exceptionOrNull()?.message ?: "model could not start"))
+  }
   if(JarvisApiStore.entries(c).isNotEmpty()) return JarvisApiStore.generateReply(c,prompt)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
