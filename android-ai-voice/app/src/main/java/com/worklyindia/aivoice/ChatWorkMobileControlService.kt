@@ -208,6 +208,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
             "remove", "confirm", "publish", "post", "share", "install", "uninstall",
             "allow", "grant", "password", "security", "permission", "checkout",
             "withdraw", "place order", "otp", "verification code", "one time password", "pin code",
+            "clear all", "clear memory", "erase", "reset", "cancel reminder",
             "भेजें", "भेजो", "हटाएं", "मिटाएं", "खरीदें", "भुगतान", "पुष्टि", "पासवर्ड", "ओटीपी", "पिन",
             "મોકલો", "કાઢી નાખો", "ચુકવણી", "ખરીદો", "મંજૂરી", "પુષ્ટિ", "પાસવર્ડ", "ઓટીપી", "પિન"
         )
