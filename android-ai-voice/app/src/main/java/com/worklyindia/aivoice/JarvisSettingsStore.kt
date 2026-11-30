@@ -121,21 +121,7 @@ object JarvisSettingsStore {
  }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   val localId=selectedLocalQwenModel(c)
-  if(localId!=null){
-   val manager=QwenModelManager(c)
-   val localModel=manager.models.firstOrNull{it.id==localId}
-   val localAttempt=runCatching {
-    check(localModel!=null){"Selected Qwen model is not in the model catalog."}
-    val file=manager.file(localModel)
-    check(manager.valid(file,localModel)){"Selected Qwen model is not downloaded or its file is incomplete. Open Download Models and download it again."}
-    val engine=OfflineAiEngine()
-    try { check(engine.loadModel(file)){"Qwen could not load on this phone. Try a smaller downloaded model."};engine.generate(prompt) }
-    finally { engine.unload() }
-   }
-   if(localAttempt.isSuccess)return localAttempt.getOrThrow()
-   if(JarvisApiStore.entries(c).isEmpty()&&cfg.apiKey.isBlank())throw IllegalStateException("Local Qwen failed: "+(localAttempt.exceptionOrNull()?.message ?: "model could not start"))
-  }
-  if(JarvisApiStore.entries(c).isNotEmpty()) return JarvisApiStore.generateReply(c,prompt)
+  if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   val h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
