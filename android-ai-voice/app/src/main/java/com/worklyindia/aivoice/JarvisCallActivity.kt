@@ -139,85 +139,131 @@ class JarvisCallActivity : ComponentActivity() {
     }
 
     private fun buildUi() {
+        val bg = 0xFF030B1A.toInt()
+        val cyan = 0xFF27CFFF.toInt()
+        val muted = 0xFF9CB6D5.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(18), dp(12), dp(18), dp(16))
-            setBackgroundColor(0xFF080F1D.toInt())
+            setPadding(dp(14), dp(8), dp(14), dp(12))
+            setBackgroundColor(bg)
         }
-        root.addView(TextView(this).apply {
-            text = "CHATWORK"
-            textSize = 13f
-            letterSpacing = .2f
-            setTextColor(0xFF8EA7C9.toInt())
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(TextView(this).apply {
+            text = "ChatWork"
+            textSize = 20f
+            setTextColor(0xFFF4F8FF.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        })
+        brand.addView(TextView(this).apply {
+            text = "VOICE CALL · LISA"
+            textSize = 10f
+            letterSpacing = 0.16f
+            setTextColor(muted)
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, dp(52), 1f))
+        header.addView(TextView(this).apply {
+            text = "●  LIVE"
+            textSize = 11f
+            letterSpacing = 0.08f
+            setTextColor(0xFF66F2B0.toInt())
             gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, dp(30)))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = callPanel(0xFF0C2330.toInt(), 0xFF176A83.toInt())
+        })
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(56)))
 
         hologram = Jarvis3DAvatarView(this).apply {
-            contentDescription = "JARVIS animated blue holographic human face"
+            contentDescription = "Lisa, JARVIS female 3D holographic avatar"
             setMode(Jarvis3DAvatarView.Mode.IDLE)
         }
-        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 1.15f))
-
-        root.addView(TextView(this).apply {
-            text = "ChatWork"
-            textSize = 28f
-            gravity = Gravity.CENTER
-            setTextColor(-1)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(-1, dp(44)))
+        root.addView(hologram, LinearLayout.LayoutParams(-1, 0, 4.8f))
 
         status = TextView(this).apply {
-            text = "Starting voice session…"
-            textSize = 14f
+            text = "Preparing voice session…"
+            textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(0xFF9DB1CC.toInt())
-            setPadding(dp(8), dp(8), dp(8), dp(14))
+            setTextColor(cyan)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = callPanel(0xFF0B1B30.toInt(), 0xFF15506C.toInt())
         }
-        root.addView(status)
+        root.addView(status, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(8)
+        })
 
         val scrollContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(makeBodyText("You: Waiting for your voice…").also { transcript = it })
-            addView(makeBodyText("ChatWork: Your reply will appear here.").also { reply = it })
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            addView(makeBodyText("YOU  ·  Waiting for your voice…").also { transcript = it })
+            addView(makeBodyText("LISA  ·  Your reply will appear here.").also { reply = it })
         }
-        root.addView(ScrollView(this).apply { addView(scrollContent) },
-            LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(ScrollView(this).apply {
+            isFillViewport = false
+            addView(scrollContent)
+        }, LinearLayout.LayoutParams(-1, 0, 1.7f))
 
         root.addView(TextView(this).apply {
-            text = "Listening automatically · Speak naturally · No microphone button needed"
-            textSize = 12f
+            text = "LISTENING AUTOMATICALLY  ·  SPEAK NATURALLY"
+            textSize = 10f
+            letterSpacing = 0.08f
             gravity = Gravity.CENTER
-            setTextColor(0xFF8EA7C9.toInt())
-            setPadding(0, dp(10), 0, dp(10))
+            setTextColor(muted)
+            setPadding(0, dp(8), 0, dp(8))
+        }, LinearLayout.LayoutParams(-1, dp(34)))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun actionButton(label: String, onClick: () -> Unit, emphasized: Boolean = false) {
+            val button = android.widget.Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 11f
+                setTextColor(if (emphasized) 0xFFFFFFFF.toInt() else 0xFFDCEBFF.toInt())
+                background = callPanel(
+                    if (emphasized) 0xFF123D65.toInt() else 0xFF101F36.toInt(),
+                    if (emphasized) cyan else 0xFF294A70.toInt()
+                )
+                setOnClickListener { onClick() }
+                minHeight = dp(46)
+                minimumHeight = dp(46)
+                setPadding(dp(3), 0, dp(3), 0)
+            }
+            actions.addView(button, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+        actionButton("AI Vision", {
+            startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
         })
-
-        root.addView(android.widget.Button(this).apply {
-            text = "Open JARVIS AI Vision"
-            isAllCaps = false
-            setOnClickListener {
-                startActivity(android.content.Intent(this@JarvisCallActivity, JarvisAiVisionActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-
-        root.addView(android.widget.Button(this).apply {
-            text = "Enable Background · Hey ChatWork"
-            isAllCaps = false
-            setOnClickListener {
-                // Release this call's microphone before the user starts the dedicated
-                // foreground wake-word service from Assistant Tools.
-                finishCall()
-                startActivity(android.content.Intent(this@JarvisCallActivity, AssistantToolsActivity::class.java))
-            }
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-
-        root.addView(android.widget.Button(this).apply {
-            text = "End ChatWork Call"
-            isAllCaps = false
-            setOnClickListener { finishCall() }
-        }, LinearLayout.LayoutParams(-1, dp(50)))
+        actionButton("Background", {
+            finishCall()
+            startActivity(android.content.Intent(this@JarvisCallActivity, AssistantToolsActivity::class.java))
+        })
+        actionButton("End Call", { finishCall() }, emphasized = true)
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(54)))
         setContentView(root)
     }
+
+    private fun callPanel(fill: Int, stroke: Int): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(14).toFloat()
+            setColor(fill)
+            setStroke(dp(1), stroke)
+        }
 
     private fun makeBodyText(value: String) = TextView(this).apply {
         text = value
