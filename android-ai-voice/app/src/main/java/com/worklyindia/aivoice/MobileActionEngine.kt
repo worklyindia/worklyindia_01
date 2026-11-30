@@ -93,6 +93,7 @@ object MobileActionEngine {
             val readyPlan = try {
                 createExecutionPlan(context, goal, config)
             } catch (failure: Exception) {
+                JarvisErrorReporter.report(context, failure, "mobile_action_plan_creation")
                 val detail = failure.message?.take(220).orEmpty().ifBlank { "AI could not produce a valid action checklist." }
                 return "I have not touched the phone. JARVIS could not create and validate a complete plan: $detail. Please check the AI connection and repeat the command."
             }
@@ -166,6 +167,7 @@ ${screen.take(6500)}
 """.trimIndent()
             val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }
                 .getOrElse {
+                    JarvisErrorReporter.report(context, it, "mobile_action_ai_planner")
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
                     if (isRateLimitFailure(it)) {
                         val localFailure = detail.lineSequence()
