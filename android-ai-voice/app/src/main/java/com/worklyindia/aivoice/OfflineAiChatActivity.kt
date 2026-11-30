@@ -20,7 +20,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -77,10 +76,10 @@ class OfflineAiChatActivity : Activity() {
         prepareChatBackend()
     }
 
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
+    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF8F7F3.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
-    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
-    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
+    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF1C1B19.toInt()
+    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF77736E.toInt()
     private val accent get() = 0xFF1769C2.toInt()
 
     private fun buildUi() {
@@ -515,22 +514,6 @@ class OfflineAiChatActivity : Activity() {
             }
         }
     }
-    private fun <T> readableSpinnerAdapter(items: List<T>): ArrayAdapter<T> =
-        object : ArrayAdapter<T>(this, android.R.layout.simple_spinner_item, items) {
-            private fun row(value: T) = TextView(this@OfflineAiChatActivity).apply {
-                text = value.toString()
-                textSize = 14f
-                setTextColor(primaryText)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setBackgroundColor(surface)
-            }
-            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
-                row(getItem(position)!!)
-            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
-                row(getItem(position)!!)
-        }
-
     private fun hasChatBackend(): Boolean =
         JarvisApiStore.entries(this).isNotEmpty() || JarvisSettingsStore.selectedLocalQwenModel(this) != null
 
@@ -592,6 +575,7 @@ class OfflineAiChatActivity : Activity() {
         thinkingBubble = addMessage("Thinking…", false)
         sendButton.isEnabled = false
         sendButton.alpha = 0.55f
+        status.visibility = View.VISIBLE
         status.text = "JARVIS is thinking…"
         JarvisPersonalLearning.recordTurn(this, prompt)
         JarvisSelfImprovement.recordCorrection(this, prompt)
@@ -612,7 +596,7 @@ class OfflineAiChatActivity : Activity() {
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
         val systemInstructions = """
-            You are Workly India AI, a capable, thoughtful assistant. Understand the user's actual question before answering.
+            You are JARVIS, the user's configured Android AI assistant. Understand the actual question before answering.
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
             Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
@@ -652,7 +636,7 @@ class OfflineAiChatActivity : Activity() {
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
             runOnUiThread {
-                if (!answer.startsWith("AI reply failed:") && chosenFile.isNotBlank()) {
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
                     val filePrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
                     if (filePrefs.getString("pending_file_context", "").orEmpty().trim() == chosenFile) {
                         filePrefs.edit().remove("pending_file_context").apply()
@@ -664,7 +648,7 @@ class OfflineAiChatActivity : Activity() {
                 status.text = "Reply completed in ${elapsedSeconds}s"
                 sendButton.isEnabled = true
                 sendButton.alpha = 1f
-                if (!answer.startsWith("AI reply failed:")) speakAnswer(answer)
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
     }
