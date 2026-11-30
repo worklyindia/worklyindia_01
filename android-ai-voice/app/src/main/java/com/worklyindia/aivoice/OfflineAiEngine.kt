@@ -2,7 +2,6 @@ package com.worklyindia.aivoice
 
 import android.app.ActivityManager
 import android.content.Context
-import android.os.Debug
 import java.io.File
 
 /**
@@ -67,6 +66,8 @@ class OfflineAiEngine {
     fun unload() = synchronized(processLock) {
         if (loadedModelPath != null) nativeUnloadModel()
         loadedModelPath = null
+        // Let Android reclaim memory-mapped pages after the native model is freed.
+        runCatching { System.gc() }
     }
 
     private external fun nativeLoadModel(modelPath: String): Boolean
