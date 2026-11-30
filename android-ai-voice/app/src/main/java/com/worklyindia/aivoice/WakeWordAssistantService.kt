@@ -13,6 +13,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.NoiseSuppressor
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -34,6 +35,7 @@ class WakeWordAssistantService : Service() {
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var noiseSuppressor: NoiseSuppressor? = null
     @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var stopRequested = false
     @Volatile private var serviceDestroyed = false
@@ -483,10 +485,9 @@ class WakeWordAssistantService : Service() {
         )
         try {
             check(next.state == AudioRecord.STATE_INITIALIZED) { "Could not initialize the microphone (state=${next.state})." }
-            next.startRecording()
-            check(next.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
-            // Attach Android/vendor DSP when available to reduce steady background
-            // noise and prevent the assistant speaker from feeding back into the mic.
+            // Attach supported device DSP to this AudioRecord session before recording.
+            // Noise suppression targets steady background noise; AEC reduces speaker
+            // feedback; AGC can lift a quiet speaker. Availability is device-dependent.
             releaseAudioEffects()
             if (NoiseSuppressor.isAvailable()) {
                 noiseSuppressor = runCatching {
@@ -498,6 +499,13 @@ class WakeWordAssistantService : Service() {
                     AcousticEchoCanceler.create(next.audioSessionId)?.apply { enabled = true }
                 }.getOrNull()
             }
+            if (AutomaticGainControl.isAvailable()) {
+                automaticGainControl = runCatching {
+                    AutomaticGainControl.create(next.audioSessionId)?.apply { enabled = true }
+                }.getOrNull()
+            }
+            next.startRecording()
+            check(next.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
             recorder = next
             return next
         } catch (failure: Exception) {
@@ -513,6 +521,9 @@ class WakeWordAssistantService : Service() {
         runCatching { echoCanceler?.enabled = false }
         runCatching { echoCanceler?.release() }
         echoCanceler = null
+        runCatching { automaticGainControl?.enabled = false }
+        runCatching { automaticGainControl?.release() }
+        automaticGainControl = null
     }
 
     /** Ignore the speaker's tail audio so the assistant does not wake itself after speaking. */
