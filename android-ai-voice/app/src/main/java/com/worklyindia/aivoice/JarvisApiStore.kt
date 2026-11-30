@@ -84,12 +84,18 @@ object JarvisApiStore {
     return engine.generate(prompt)
    } finally { engine.unload() }
   }
-  val localAt=if(localModelId==null)-1 else if(!hasValidatedInternet(c)) 0 else localPriority(c,providers.size)
+  val online=hasValidatedInternet(c)
+  if(!online && localModelId==null) error("No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline.")
+  val localAt=if(localModelId==null)-1 else if(!online) 0 else localPriority(c,providers.size)
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
     try { return tryLocal() }
-    catch(error:Exception) { failures.add("Local Qwen: "+(error.message ?: "model inference failed").take(220)) }
+    catch(error:Exception) {
+     val detail="Local Qwen: "+(error.message ?: "model inference failed").take(220)
+     failures.add(detail)
+     if(!online) throw IllegalStateException("JARVIS is offline and local Qwen could not generate a reply. "+detail,error)
+    }
     continue
    }
    val cloudIndex=if(localModelId!=null && slot>localAt)slot-1 else slot
