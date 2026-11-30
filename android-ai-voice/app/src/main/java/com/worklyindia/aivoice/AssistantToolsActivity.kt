@@ -75,7 +75,6 @@ class AssistantToolsActivity : Activity() {
         // Explicit entry points let the JARVIS agent open every Assistant Tools
         // workflow directly, then inspect the real dialog/screen before proceeding.
         when {
-            intent.getBooleanExtra("open_ai_active_setup", false) -> toggleAssistant()
             intent.getBooleanExtra("open_test_ai_connection", false) -> testAiConnection()
             intent.getBooleanExtra("open_add_memory", false) -> addMemory()
             intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
