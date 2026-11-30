@@ -13,7 +13,7 @@ import java.security.MessageDigest
  */
 object JarvisErrorReporter {
     private const val PREFS = "jarvis_error_reporting"
-    private const val LAST_ANNOUNCED = "last_announced_fingerprint"
+    private const val ANNOUNCED_FINGERPRINTS = "announced_fingerprints"
 
     /** Returns true only the first time this exact error is seen on this installation. */
     fun report(context: Context, error: Throwable, module: String): Boolean {
@@ -21,8 +21,15 @@ object JarvisErrorReporter {
         val type = error.javaClass.simpleName.ifBlank { "UnknownError" }
         val fingerprint = sha256("$module|$type|$safeMessage")
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val announce = prefs.getString(LAST_ANNOUNCED, null) != fingerprint
-        if (announce) prefs.edit().putString(LAST_ANNOUNCED, fingerprint).apply()
+        // Track a bounded set, not only the immediately previous error. This prevents
+        // A -> B -> A from speaking the same A error twice while allowing new errors.
+        val seen = prefs.getStringSet(ANNOUNCED_FINGERPRINTS, emptySet()).orEmpty().toMutableSet()
+        val announce = fingerprint !in seen
+        if (announce) {
+            seen.add(fingerprint)
+            while (seen.size > 100) seen.remove(seen.first())
+            prefs.edit().putStringSet(ANNOUNCED_FINGERPRINTS, seen).apply()
+        }
 
         val stack = redact(error.stackTraceToString()).take(12000)
         Thread({
