@@ -124,47 +124,75 @@ class ChatWorkMobileControlService : AccessibilityService() {
      */
     fun sendVerifiedWhatsAppDraft(recipientName: String, expectedText: String): Boolean {
         if (recipientName.isBlank() || expectedText.isBlank()) return false
-        val root = rootInActiveWindow ?: return false
-        return try {
-            val packageName = root.packageName?.toString().orEmpty()
-            if (packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
-            val visible = mutableListOf<String>()
-            collectVisibleNodes(root, visible, 0, 150)
-            val recipientVisible = visible.any { line ->
-                line.contains(recipientName, ignoreCase = true)
+        val readyDeadline = android.os.SystemClock.elapsedRealtime() + 12000L
+        var sendClicked = false
+        while (android.os.SystemClock.elapsedRealtime() < readyDeadline && !sendClicked) {
+            val root = rootInActiveWindow
+            if (root == null) {
+                Thread.sleep(300L)
+                continue
             }
-            if (!recipientVisible) return false
-            val composerMatches = findNode(root) { node ->
-                node.isEditable && !node.isPassword && node.text?.toString()?.trim() == expectedText.trim()
-            } != null
-            if (!composerMatches) return false
-            val sendNode = findNode(root) { node ->
-                val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
-                    .joinToString(" ").trim().lowercase(Locale.ROOT)
-                node.isClickable && (label == "send" || label == "send message" || label == "send voice message")
-            } ?: return false
-            val clicked = try { sendNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
-                finally { sendNode.recycle() }
-            if (!clicked) return false
-            // Verify that the exact text moved out of the editable composer and is visible in the chat.
-            val deadline = android.os.SystemClock.elapsedRealtime() + 5000L
-            var sent = false
-            while (android.os.SystemClock.elapsedRealtime() < deadline) {
-                Thread.sleep(250L)
-                val latest = rootInActiveWindow ?: continue
-                try {
-                    if (latest.packageName?.toString() !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
-                    val messageVisible = findNode(latest) { node ->
-                        !node.isEditable && node.text?.toString()?.trim() == expectedText.trim()
-                    } != null
-                    val composerEmpty = findNode(latest) { node -> node.isEditable && !node.isPassword }
-                        ?.let { field -> try { field.text.isNullOrBlank() } finally { field.recycle() } } ?: false
-                    if (messageVisible && composerEmpty) { sent = true; break }
-                } finally { latest.recycle() }
-            }
-            sent
-        } catch (_: Exception) { false }
-        finally { root.recycle() }
+            try {
+                val packageName = root.packageName?.toString().orEmpty()
+                if (packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) {
+                    Thread.sleep(300L)
+                    continue
+                }
+                fun exists(predicate: (AccessibilityNodeInfo) -> Boolean): Boolean {
+                    val match = findNode(root, predicate) ?: return false
+                    match.recycle()
+                    return true
+                }
+                // Exact contact title only: a mention in an old message is not enough.
+                val recipientVisible = exists { node ->
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                        .joinToString(" ").trim()
+                    label.equals(recipientName, ignoreCase = true)
+                }
+                val composerMatches = exists { node ->
+                    node.isEditable && !node.isPassword &&
+                        node.text?.toString()?.trim() == expectedText.trim()
+                }
+                if (!recipientVisible || !composerMatches) {
+                    Thread.sleep(300L)
+                    continue
+                }
+                val sendNode = findNode(root) { node ->
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                        .joinToString(" ").trim().lowercase(Locale.ROOT)
+                    node.isClickable && (label == "send" || label == "send message")
+                }
+                if (sendNode != null) {
+                    try { sendClicked = sendNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                    finally { sendNode.recycle() }
+                }
+            } finally { root.recycle() }
+            if (!sendClicked) Thread.sleep(300L)
+        }
+        if (!sendClicked) return false
+
+        // Report success only when the exact outgoing message appears and the composer clears.
+        val verifyDeadline = android.os.SystemClock.elapsedRealtime() + 7000L
+        while (android.os.SystemClock.elapsedRealtime() < verifyDeadline) {
+            Thread.sleep(300L)
+            val latest = rootInActiveWindow ?: continue
+            try {
+                if (latest.packageName?.toString() !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
+                fun exists(predicate: (AccessibilityNodeInfo) -> Boolean): Boolean {
+                    val match = findNode(latest, predicate) ?: return false
+                    match.recycle()
+                    return true
+                }
+                val messageVisible = exists { node ->
+                    !node.isEditable && node.text?.toString()?.trim() == expectedText.trim()
+                }
+                val composerEmpty = exists { node ->
+                    node.isEditable && !node.isPassword && node.text.isNullOrBlank()
+                }
+                if (messageVisible && composerEmpty) return true
+            } finally { latest.recycle() }
+        }
+        return false
     }
 
     private fun findNode(root: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
