@@ -297,7 +297,8 @@ class WakeWordAssistantService : Service() {
                             val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
                             val activeProvider = JarvisApiStore.lastUsedProvider(this)
-                                ?: if (actionResult != null || memoryResult != null || roleRulesResult != null || awayModeResult != null) "native_action"
+                                ?: if (researchResult != null) "gemini"
+                                else if (actionResult != null || memoryResult != null || roleRulesResult != null || awayModeResult != null) "native_action"
                                 else jarvisConfig.provider
                             val activeModel = JarvisApiStore.lastUsedModel(this)
                                 ?: JarvisSettingsStore.selectedLocalQwenModel(this)
