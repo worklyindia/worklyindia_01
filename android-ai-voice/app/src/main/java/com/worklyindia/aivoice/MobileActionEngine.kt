@@ -70,11 +70,11 @@ object MobileActionEngine {
         // task or making them say "continue task". The planner still re-reads
         // the live screen before choosing any action, so an in-flight tap is
         // never blindly replayed.
-        val sameGoalAfterRestart = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
-            (existing.lastError.startsWith("App restarted;") ||
-                existing.lastError.startsWith("RETRY_LIMIT:")) &&
+        val sameGoalAfterPause = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
+            !existing.lastError.startsWith("WAITING_FOR_USER:") &&
+            !existing.lastError.contains("Cancelled", ignoreCase = true) &&
             isSameTaskRequest(existing.request, spokenRequest)
-        val resumeRequested = awaitingUserInput || sameGoalAfterRestart ||
+        val resumeRequested = awaitingUserInput || sameGoalAfterPause ||
             spokenRequest.contains("resume", true) ||
             spokenRequest.contains("continue task", true) ||
             spokenRequest.contains("task continue", true) ||
@@ -197,8 +197,8 @@ ${screen.take(6500)}
                     val reason = if (completionVerified == false)
                         "The final screen does not yet prove the requested goal is complete."
                     else "The final screen is ambiguous, so completion cannot be verified."
-                    JarvisAgentTaskManager.pause(context, reason)
-                    return "JARVIS paused: $reason Review the screen, then say 'continue task'."
+                    JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: $reason Progress is saved.")
+                    return "I have not marked the task complete because the result is not verified yet. Your progress is saved; repeat the same command and I will continue from the current screen."
                 }
                 JarvisAgentTaskManager.markStepSkipped(context, index, "No further action needed; final goal independently verified. $message")
                 val latestSize = JarvisAgentTaskManager.current(context)?.steps?.size ?: maxActions
