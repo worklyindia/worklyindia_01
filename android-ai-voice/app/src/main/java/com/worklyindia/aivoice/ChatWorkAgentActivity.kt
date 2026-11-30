@@ -52,6 +52,23 @@ class ChatWorkAgentActivity : Activity() {
             setOnClickListener { createPlan(goal.text.toString()) }
         })
         buttons.addView(Button(this@ChatWorkAgentActivity).apply {
+            text = "Advanced Task Mode"
+            isAllCaps = false
+            setOnClickListener { runAdvancedTask(goal.text.toString()) }
+        })
+        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
+            text = "Task progress"
+            isAllCaps = false
+            setOnClickListener {
+                content.removeAllViews()
+                content.addView(TextView(this@ChatWorkAgentActivity).apply {
+                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                    textSize = 15f
+                    setPadding(0, 16, 0, 16)
+                })
+            }
+        })
+        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
             text = "Safe phone actions"
             isAllCaps = false
             setOnClickListener { showSafeActions() }
@@ -71,6 +88,63 @@ class ChatWorkAgentActivity : Activity() {
             setOnClickListener { finish() }
         })
         setContentView(root)
+    }
+
+    /**
+     * Runs the existing Operations Manager and specialist workflow off the UI thread.
+     * Task state and reports are persisted by JarvisAgentTeamManager; this screen
+     * only reports the result returned by that workflow and never invents completion.
+     */
+    private fun runAdvancedTask(rawGoal: String) {
+        val goal = rawGoal.trim().take(500)
+        if (goal.isBlank()) {
+            AlertDialog.Builder(this).setMessage("Pehle batayein JARVIS ko kaunsa bada kaam karna hai.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        if (plannerRunning) return
+        plannerRunning = true
+        content.removeAllViews()
+        content.addView(TextView(this).apply {
+            text = "JARVIS Operations Manager task ko teams mein divide karke supported work execute kar raha hai…"
+            textSize = 15f
+            setPadding(0, 16, 0, 16)
+        })
+        plannerExecutor.execute {
+            val result = runCatching {
+                JarvisAgentTeamManager.createTask(this, goal, JarvisSettingsStore.read(this))
+            }
+            runOnUiThread {
+                plannerRunning = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                content.removeAllViews()
+                val report = result.getOrElse { error ->
+                    "Task start nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                }
+                content.addView(TextView(this).apply {
+                    text = report
+                    textSize = 15f
+                    setPadding(0, 16, 0, 16)
+                })
+                content.addView(TextView(this).apply {
+                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                    textSize = 13f
+                    setPadding(0, 8, 0, 8)
+                })
+                content.addView(Button(this).apply {
+                    text = "Refresh task progress"
+                    isAllCaps = false
+                    setOnClickListener {
+                        content.removeAllViews()
+                        content.addView(TextView(this@ChatWorkAgentActivity).apply {
+                            text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                            textSize = 15f
+                            setPadding(0, 16, 0, 16)
+                        })
+                    }
+                })
+            }
+        }
     }
 
     private fun createPlan(rawGoal: String) {
