@@ -90,7 +90,14 @@ object MobileActionEngine {
             val goal = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
                 existing.request + "\\nContinue from the current phone screen; prior checkpoints are complete."
             } else spokenRequest
-            JarvisAgentTaskManager.start(context, goal, createExecutionPlan(context, goal, config))
+            val readyPlan = try {
+                createExecutionPlan(context, goal, config)
+            } catch (failure: Exception) {
+                val detail = failure.message?.take(220).orEmpty().ifBlank { "AI could not produce a valid action checklist." }
+                return "I have not touched the phone. JARVIS could not create and validate a complete plan: $detail. Please check the AI connection and repeat the command."
+            }
+            // start() durably saves the complete ordered checklist before the first phone action.
+            JarvisAgentTaskManager.start(context, goal, readyPlan)
         }
         val results = mutableListOf<String>()
         var maxActions = task.steps.size
@@ -363,12 +370,30 @@ Do not add generic filler steps. Never repeat completed work. Do not perform sen
         goal: String,
         config: JarvisSettingsStore.Config
     ): List<String> {
+        val deviceContext = buildString {
+            append("Device manufacturer: ").append(android.os.Build.MANUFACTURER).append("\\n")
+            append("Device model: ").append(android.os.Build.MODEL).append("\\n")
+            append("Android release: ").append(android.os.Build.VERSION.RELEASE).append("\\n")
+            append("Android SDK: ").append(android.os.Build.VERSION.SDK_INT).append("\\n")
+            append("ChatWork package: ").append(context.packageName).append("\\n")
+            append("Mobile Control connected: ").append(MobileControlServiceRegistry.service != null)
+        }
+        val initialScreen = MobileControlServiceRegistry.service?.describeActiveScreen(120)
+            ?: "No readable foreground screen is currently available."
         val prompt = """
-Create an execution checklist for this Android phone task:
+Create a complete execution checklist for this Android phone task.
+Do not execute any action while planning.
+Device and runtime context:
+$deviceContext
+
+Current foreground screen and accessibility state:
+${initialScreen.take(9000)}
+
+User's exact goal:
 $goal
 
 Return JSON only: {"steps":["step 1","step 2","step 3"]}.
-Create 2 to 10 short ordered checkpoints (use fewer when the task is simple).
+Create 1 to 10 short ordered checkpoints (use fewer when the task is simple).
 IMPORTANT:
 - Each checkpoint must represent exactly ONE atomic, reversible phone action, such as open an app, tap a visible search field, enter the requested search text, tap a matching result, or verify playback.
 - Split multi-action sequences into separate checkpoints.
@@ -377,23 +402,25 @@ IMPORTANT:
 - Do not include sending messages, purchases, payments, deletion, publishing, installing apps, credentials, or permission/security changes as automatic actions. Mark a necessary sensitive step clearly as requiring the user's confirmation.
 - Do not claim any action has already been performed.
 """.trimIndent()
-        val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
-        val jsonText = raw?.substringAfter('{', "")?.let { "{" + it.substringBeforeLast('}', "") + "}" }
+        val raw = generateAiReplyWithRetry(context, prompt, config)
+        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
         val array = runCatching {
-            org.json.JSONObject(jsonText ?: "").optJSONArray("steps")
-        }.getOrNull()
-        val planned = array?.let { values ->
-            (0 until values.length()).mapNotNull { i ->
-                values.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
-            }.take(30)
-        }.orEmpty()
-        return planned.ifEmpty {
-            listOf(
-                "Inspect the current screen and identify the requested target",
-                "Perform the next required reversible action",
-                "Verify the requested final outcome on screen"
-            )
+            org.json.JSONObject(jsonText).optJSONArray("steps")
+        }.getOrNull() ?: throw IllegalStateException("AI returned no valid JSON execution plan.")
+        val planned = (0 until array.length()).mapNotNull { i ->
+            array.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
         }
+        if (planned.isEmpty() || planned.size > 10) {
+            throw IllegalStateException("The execution plan must contain between 1 and 10 valid checkpoints.")
+        }
+        if (planned.any { step ->
+                val normalized = step.lowercase(Locale.ROOT)
+                normalized.length < 4 ||
+                    listOf("do the next action", "perform the next", "verify the requested", "inspect the current screen").any { normalized == it }
+            }) {
+            throw IllegalStateException("The AI plan contains a vague checkpoint; no phone action was started.")
+        }
+        return planned
     }
 
     /**
