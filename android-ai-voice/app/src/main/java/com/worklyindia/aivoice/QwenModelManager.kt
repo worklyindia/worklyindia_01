@@ -302,8 +302,6 @@ class QwenModelManager(context: Context) {
     }
 
     @Synchronized
-    @Synchronized
-    @Synchronized
     fun cancelAndDelete(model: Model) {
         check(!WakeWordAssistantService.isRunning) { "Stop Hey ChatWork before deleting the local Qwen model." }
         check(!OfflineAiChatActivity.isOpen) { "Close Offline AI Chat before deleting the local Qwen model." }
