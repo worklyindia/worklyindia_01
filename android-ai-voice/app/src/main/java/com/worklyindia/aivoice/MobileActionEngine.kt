@@ -570,7 +570,17 @@ ${afterScreen.take(4500)}
     fun isPhoneActionRequest(request: String): Boolean {
         val value = request.trim().lowercase(Locale.ROOT)
         if (value.isBlank()) return false
+        val knownApp = listOf(
+            "youtube", "facebook", "instagram", "whatsapp", "what's app", "whats app",
+            "messenger", "telegram", "spotify", "chrome", "google maps", "maps"
+        ).any { value.contains(it) } || Regex("(?i)\\b(fb|insta)\\b").containsMatchIn(value)
+        val appAction = listOf(
+            "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
+            "search", "find", "play", "dhundo", " खोजो", "चलाओ", "खोलो",
+            " kholo", " par", " mein", " me", " par search", " pe search"
+        ).any { value.contains(it) }
         return isWhatsAppMessageIntent(value) || value.contains("youtube") ||
+            (knownApp && (appAction || value.length <= 45)) ||
             Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
             Regex("(?i)^.+\\s+(kholo|khol do|open karo|launch karo|chalao)$").containsMatchIn(value) ||
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
