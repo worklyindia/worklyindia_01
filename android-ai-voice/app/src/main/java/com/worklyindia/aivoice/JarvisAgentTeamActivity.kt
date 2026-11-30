@@ -147,6 +147,20 @@ class JarvisAgentTeamActivity : Activity() {
                 text = "Updated: " + DateFormat.getDateTimeInstance().format(Date(task.updatedAt))
                 textSize = 11f
             })
+            card.addView(Button(this).apply {
+                text = "Delete task"
+                isAllCaps = false
+                setOnClickListener {
+                    AlertDialog.Builder(this@JarvisAgentTeamActivity)
+                        .setTitle("Delete this task?")
+                        .setMessage("This removes the saved plan and checklist from JARVIS Agent Team Manager.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Delete") { _, _ ->
+                            JarvisAgentTeamManager.deleteTask(this@JarvisAgentTeamActivity, task.id)
+                            renderTasks()
+                        }.show()
+                }
+            })
             when (task.status) {
                 "AWAITING_APPROVAL", "NEEDS_REVIEW" -> card.addView(Button(this).apply {
                     text = "Approve plan"; isAllCaps = false
