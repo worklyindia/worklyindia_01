@@ -244,12 +244,17 @@ class WakeWordAssistantService : Service() {
                                 this, diagnosticsSessionId, userText, actionResult, jarvisConfig.provider,
                                 SystemClock.elapsedRealtime() - actionStartedAt
                             )
+                            val teamStartedAt = SystemClock.elapsedRealtime()
                             val teamResult = if (
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
                                 actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
                             ) {
                                 JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                             } else null
+                            if (teamResult != null) JarvisConversationDiagnostics.action(
+                                this, diagnosticsSessionId, userText, teamResult, jarvisConfig.provider,
+                                SystemClock.elapsedRealtime() - teamStartedAt, actionName = "agent_team"
+                            )
                             // The configured Primary Conversation Language is authoritative
                             // for every response, including phone-command confirmations.
                             // STT language detection must never silently switch a Hindi user
@@ -297,6 +302,7 @@ class WakeWordAssistantService : Service() {
                                 this, diagnosticsSessionId, cleanAnswer, jarvisConfig.provider, activeModel,
                                 SystemClock.elapsedRealtime() - diagnosticsTurnStartedAt
                             )
+                            JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "ai_reply_ready")
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null || awayModeResult != null) "JARVIS action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
