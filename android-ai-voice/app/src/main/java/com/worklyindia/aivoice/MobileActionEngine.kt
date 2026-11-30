@@ -89,7 +89,7 @@ object MobileActionEngine {
             val goal = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
                 existing.request + "\\nContinue from the current phone screen; prior checkpoints are complete."
             } else spokenRequest
-            JarvisAgentTaskManager.start(context, goal, (1..8).map { "Agent action checkpoint $it" })
+            JarvisAgentTaskManager.start(context, goal, createExecutionPlan(context, goal, config))
         }
         val results = mutableListOf<String>()
         var maxActions = task.steps.size
@@ -113,8 +113,10 @@ object MobileActionEngine {
 You are JARVIS, an Android phone agent. Understand Hindi, Hinglish, Gujarati and English.
 Decide ONLY the next single action from the current screen. Re-plan after every action.
 Return JSON only:
-{"done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""}}
-If complete: {"done":true,"needs_user":false,"message":"...","action":null}.
+{"done":false,"checkpoint_done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""}}
+If the CURRENT CHECKPOINT is already visibly achieved on this screen (for example after an app/process restart), return {"done":false,"checkpoint_done":true,"needs_user":false,"message":"Already achieved","action":null} and do not repeat it.
+If the whole user goal is complete: {"done":true,"checkpoint_done":false,"needs_user":false,"message":"...","action":null}.
+Work through the stored execution checklist in order. Each checkpoint is one atomic phone action; do not skip ahead. If a checkpoint needs multiple taps/typing operations, the plan should have split them into separate checkpoints. Re-check the live screen after every action. After restart, mark an already-achieved checkpoint complete instead of replaying its tap or typing.
 Do not ask for permission or confirmation for every ordinary step. The user's spoken request is standing authorization for the directly requested, reversible, non-sensitive actions needed to complete that task (open app, navigate, scroll, search, read visible content, and tap ordinary navigation controls). Continue through these steps autonomously and re-plan from the updated screen.
 Ask the user only when Android itself requires a one-time system permission/consent that the user must grant, when multiple installed apps are equally plausible, when a required personal choice is missing, or immediately before an irreversible/high-impact action (send message, publish, pay, purchase, transfer, delete, install/uninstall, enter credentials, or change security/privacy/permission settings). Never repeatedly ask for a permission that is already granted. Never attempt to bypass Android system permission dialogs.
 If speech is imperfect, infer the most likely intent from the whole utterance, Hindi/Hinglish/Gujarati phonetic variants, common misspellings, and installed app names/aliases. Resolve a unique likely match automatically; ask only if two or more plausible targets remain.
@@ -139,6 +141,9 @@ Never automatically send messages, submit forms, pay, purchase, transfer money,
 delete data, publish, install/uninstall apps, enter passwords, or change security/permissions.
 For WhatsApp messaging, the user chooses and confirms the contact/draft; user presses Send manually.
 Original goal: ${task.request.take(700)}
+Stored execution checklist:
+${task.steps.mapIndexed { stepIndex, step -> "${stepIndex + 1}. [${step.state.name}] ${step.title}" }.joinToString("\n").take(2500)}
+Current checkpoint: ${task.steps.getOrNull(index)?.title ?: "Verify final goal"}
 New instruction: ${spokenRequest.take(700)}
 Completed action results:
 ${progress.take(2500)}
@@ -170,6 +175,12 @@ ${screen.take(6500)}
                 val reason = root.optString("message").ifBlank { "A user decision is required." }
                 JarvisAgentTaskManager.pause(context, "WAITING_FOR_USER: $reason")
                 return "JARVIS needs your answer: $reason"
+            }
+            if (root.optBoolean("checkpoint_done", false)) {
+                val note = root.optString("message").ifBlank { "Already achieved on the current screen; action not replayed." }
+                JarvisAgentTaskManager.markStepResult(context, index, true, note)
+                index++
+                continue
             }
             if (root.optBoolean("done", false)) {
                 val message = root.optString("message").ifBlank { "Requested task appears complete." }
@@ -272,6 +283,49 @@ ${screen.take(6500)}
         JarvisAgentTaskManager.pause(context, "Continuing automatically at the next checkpoint batch.")
         return executeAdaptive(context, "continue task", config)
             ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
+    }
+
+    /**
+     * Build and persist a concrete, ordered action checklist before touching the phone.
+     * Each item is deliberately atomic so a restarted task can safely inspect whether
+     * that one action already happened before deciding to repeat it.
+     */
+    private fun createExecutionPlan(
+        context: Context,
+        goal: String,
+        config: JarvisSettingsStore.Config
+    ): List<String> {
+        val prompt = """
+Create an execution checklist for this Android phone task:
+$goal
+
+Return JSON only: {"steps":["step 1","step 2","step 3"]}.
+Create 2 to 10 short ordered checkpoints (use fewer when the task is simple).
+IMPORTANT:
+- Each checkpoint must represent exactly ONE atomic, reversible phone action, such as open an app, tap a visible search field, enter the requested search text, tap a matching result, or verify playback.
+- Split multi-action sequences into separate checkpoints.
+- Use the same language as the user's request.
+- Include all actions needed for the stated goal; do not add unrelated setup.
+- Do not include sending messages, purchases, payments, deletion, publishing, installing apps, credentials, or permission/security changes as automatic actions. Mark a necessary sensitive step clearly as requiring the user's confirmation.
+- Do not claim any action has already been performed.
+""".trimIndent()
+        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+        val jsonText = raw?.substringAfter('{', "")?.let { "{" + it.substringBeforeLast('}', "") + "}" }
+        val array = runCatching {
+            org.json.JSONObject(jsonText ?: "").optJSONArray("steps")
+        }.getOrNull()
+        val planned = array?.let { values ->
+            (0 until values.length()).mapNotNull { i ->
+                values.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
+            }.take(30)
+        }.orEmpty()
+        return planned.ifEmpty {
+            listOf(
+                "Inspect the current screen and identify the requested target",
+                "Perform the next required reversible action",
+                "Verify the requested final outcome on screen"
+            )
+        }
     }
 
     /** Conservative match: only a repeated version of the interrupted goal resumes it. */
