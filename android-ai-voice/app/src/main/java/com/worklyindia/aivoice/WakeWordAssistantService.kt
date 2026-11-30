@@ -235,6 +235,8 @@ class WakeWordAssistantService : Service() {
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
                                 MobileActionEngine.execute(this, userText, jarvisConfig)
                             } else null
+                            // Feed the actual Mobile Action Engine response into local quality learning.
+                            JarvisSelfImprovement.recordOutcome(this, userText, actionResult)
                             val teamResult = if (
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
                                 actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
