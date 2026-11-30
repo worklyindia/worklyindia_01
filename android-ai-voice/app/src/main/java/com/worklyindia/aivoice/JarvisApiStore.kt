@@ -86,23 +86,12 @@ object JarvisApiStore {
  fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
   val savedProviders=entries(c)
   check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
-  // Route by task complexity using only models the user has actually configured.
-  // Prefer fast model tiers, then providers that have actually responded fastest on this phone.
-  // The saved user order remains the tie-breaker for providers with no latency history.
+  // Strict fallback: the API Manager's saved order is authoritative.
+  // Never reorder providers by model tier or historical latency.
   val complexityText=prompt.lowercase(java.util.Locale.ROOT)
   val complexTask=Regex("\\b(analy[sz]e|architecture|debug|diagnos|research|compare|multi.?step|plan|reason|strategy|implement|refactor|security|database|migration|long.?term|complex|detailed|review|audit|કોડ|વિશ્લેષણ|योजना|विश्लेषण|जटिल|रिसर्च)\\b").containsMatchIn(complexityText) ||
    complexityText.length>1800
-  fun modelTier(entry:Entry):Int {
-   val name=(entry.model+" "+entry.provider.id).lowercase(java.util.Locale.ROOT)
-   val strong=Regex("(reason|reasoner|thinking|opus|sonnet|pro|r1|70b|72b|32b|27b|large|max)").containsMatchIn(name)
-   val fast=Regex("(flash|mini|haiku|8b|small|fast|instant|0\\.5b|0\\.6b|1\\.5b|3b)").containsMatchIn(name)
-   return when { complexTask && strong->0; !complexTask && fast->0; complexTask && fast->2; !complexTask && strong->2; else->1 }
-  }
-  val providers=savedProviders.withIndex().sortedWith(
-   compareBy<IndexedValue<Entry>>({modelTier(it.value)})
-    .thenBy { latencyMs(c,it.value.provider.id).let { ms -> if(ms<0L) Long.MAX_VALUE else ms } }
-    .thenBy { it.index }
-  ).map{it.value}
+  val providers=savedProviders
   val maxTokens=if(complexTask)1400 else 480
   // Short requests should not wait nearly a minute on a slow/unreachable provider
   // before falling back. Complex work gets a larger generation window.
