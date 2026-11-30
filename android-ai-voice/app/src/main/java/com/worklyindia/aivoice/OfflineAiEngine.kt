@@ -11,6 +11,7 @@ import java.io.File
 class OfflineAiEngine {
     companion object {
         const val MIN_VALID_MODEL_BYTES = 400_000_000L
+        const val MIN_RUNTIME_FREE_RAM_BYTES = 512L * 1024L * 1024L
         // The JNI runtime owns one process-wide llama model. Keep Kotlin state and
         // lifecycle operations process-wide too, so a model test cannot leave a
         // different Activity believing that an unloaded native model is still ready.
@@ -39,8 +40,8 @@ class OfflineAiEngine {
         if (context != null) {
             val info = ActivityManager.MemoryInfo()
             (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-            check(!info.lowMemory) {
-                "Android is critically low on memory. Close recent apps, wait a few seconds, then retry Qwen3-4B."
+            check(!info.lowMemory && info.availMem >= MIN_RUNTIME_FREE_RAM_BYTES) {
+                "Qwen3-4B needs about 512 MB of currently available RAM to start safely. Close recent apps and retry."
             }
         }
         val loaded = nativeLoadModel(file.absolutePath)
