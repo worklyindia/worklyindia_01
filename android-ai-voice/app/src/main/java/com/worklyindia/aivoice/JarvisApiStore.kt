@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URL
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -63,17 +64,18 @@ object JarvisApiStore {
    var connection:java.net.HttpURLConnection?=null
    try {
     val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
-    connection=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=15000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json")}
+    val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=15000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json")}
+    connection=h
     val body=when(entry.provider.format){
      "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",900))
      "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",900).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
      else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",900)
     }
-    if(entry.provider.format!="gemini") connection.setRequestProperty("Authorization","Bearer "+entry.apiKey)
-    if(entry.provider.format=="anthropic"){connection.setRequestProperty("x-api-key",entry.apiKey);connection.setRequestProperty("anthropic-version","2023-06-01")}
-    connection.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
-    val code=connection.responseCode
-    val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+    if(entry.provider.format=="anthropic"){h.setRequestProperty("x-api-key",entry.apiKey);h.setRequestProperty("anthropic-version","2023-06-01")}
+    else if(entry.provider.format!="gemini") h.setRequestProperty("Authorization","Bearer "+entry.apiKey)
+    h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
+    val code=h.responseCode
+    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
     val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
     check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
     val answer=when(entry.provider.format){
