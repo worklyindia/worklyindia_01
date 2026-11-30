@@ -222,22 +222,24 @@ class WakeWordAssistantService : Service() {
                             // Explicit user corrections update only local aggregate feedback counters.
                             JarvisSelfImprovement.recordCorrection(this, userText)
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
+                            // Let the owner open editable role/rule settings by voice.
+                            val roleRulesResult = if (memoryResult == null) JarvisRoleRules.handleVoiceCommand(this, userText) else null
                             // Built-in intelligence must work even when Personal Memory is empty or disabled.
-                            val awayModeResult = if (memoryResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
+                            val awayModeResult = if (memoryResult == null && roleRulesResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
                             val isPhoneCommand = MobileActionEngine.isPhoneActionRequest(userText)
-                            if (memoryResult == null && awayModeResult == null) {
+                            if (memoryResult == null && roleRulesResult == null && awayModeResult == null) {
                                 updateNotification(if (isPhoneCommand) "JARVIS is handling your phone command…" else "JARVIS is understanding your request…")
                             }
                             // Route app open/search/navigation commands directly; reserve specialist teams
                             // for non-phone tasks that genuinely need multi-step orchestration.
-                            val actionResult = if (memoryResult == null && awayModeResult == null && isPhoneCommand) {
+                            val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
                                 MobileActionEngine.execute(this, userText, jarvisConfig)
                             } else null
-                            val teamResult = if (memoryResult == null && awayModeResult == null && actionResult == null) {
+                            val teamResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && actionResult == null) {
                                 JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                             } else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            val answerText = memoryResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
+                            val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val learnedContext = JarvisPersonalLearning.context(this)
