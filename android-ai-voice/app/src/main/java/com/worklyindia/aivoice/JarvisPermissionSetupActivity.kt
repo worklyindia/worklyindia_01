@@ -29,15 +29,15 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(2, "Device & app notifications", "OPTIONAL", "Lets JARVIS read notifications after you explicitly enable its notification access. Notifications may contain private information."),
         Row(3, "Usage access", "OPTIONAL", "Lets JARVIS identify which app is currently in use."),
         Row(4, "All files access", "RESTRICTED", "Broad storage access. Use only if file-management is a core feature; Google Play restricts eligibility."),
-        Row(5, "Premium SMS access", "NOT AVAILABLE", "Android/carrier-controlled restricted access. A normal third-party app cannot request or force-enable it."),
-        Row(6, "Wi-Fi control", "NOT A PERMISSION", "Android does not offer a general user-grantable Wi-Fi toggle permission to ordinary apps. Use the system Internet panel instead."),
+        Row(5, "Premium SMS access", "HIGH RISK / NOT REQUESTED", "This can send chargeable SMS and may increase your mobile bill. ChatWork does not request SEND_SMS because JARVIS does not need premium SMS for normal phone-control tasks. Android only lists apps that declare and qualify for SMS access."),
+        Row(6, "Wi-Fi control", "LIMITED BY ANDROID", "The app-op can be user-controlled on supported devices, but Android 10+ blocks ordinary apps from directly turning Wi-Fi on/off. JARVIS can open the Internet panel and let you choose the network."),
         Row(7, "Media management apps", "RESTRICTED", "Broad media modification access. Prefer Android Photo Picker unless this special access is essential."),
         Row(8, "Display over other apps", "OPTIONAL", "Needed only for a floating JARVIS overlay."),
-        Row(9, "PIP", "OPTIONAL", "Picture-in-picture also requires app/activity support. If available, enable it from ChatWork App info."),
+        Row(9, "Picture-in-picture (PIP)", "OPTIONAL", "Requires the activity to declare PiP support and Android to allow the app-op. JARVIS can use PiP only in supported screens."),
         Row(10, "Display pop-ups while in background", "DEVICE-DEPENDENT", "Realme/OEM-specific background pop-up setting; Android has no universal permission intent."),
         Row(11, "Send full-screen notifications", "LIMITED", "Android 14+ lets users allow full-screen intents for eligible alarm/call use cases."),
         Row(12, "Alarms & reminders", "OPTIONAL", "Needed only for precise scheduled reminders on Android 12+."),
-        Row(13, "Turn screen on", "NOT A PERMISSION", "No universal grant switch. Screen wake behavior is controlled by supported notification, lock-screen and device policies."),
+        Row(13, "Turn screen on", "ANDROID 14+ / DEVICE-DEPENDENT", "Android 14+ exposes a TURN_SCREEN_ON permission/app-op for eligible use. It is not a normal runtime popup and some device policies may still block waking the display."),
         Row(14, "JARVIS Screen Reading & Control (Accessibility)", "REQUIRED FOR SCREEN CONTROL", "Required for JARVIS to read visible screen labels and support taps, typing and scrolling. Enable ChatWork Mobile Control in Android Accessibility settings. Screen content is read locally when a command needs it.")
     )
 
@@ -116,7 +116,7 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     private fun buttonLabel(id: Int): String = when (id) {
-        5, 6, 13 -> "View Android limitation / settings"
+        5, 6, 13 -> "Open app / special access settings"
         10 -> "Open ChatWork App Info"
         14 -> "Enable Accessibility Service"
         else -> "Open Android settings"
@@ -140,11 +140,13 @@ class JarvisPermissionSetupActivity : Activity() {
             if (mode == AppOpsManager.MODE_ALLOWED) "Status: Allowed" else "Status: Not allowed"
         }
         4 -> if (Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
-        5 -> "Status: Not grantable by a regular third-party app"
-        6 -> "Status: No general Wi-Fi control permission exists"
+        5 -> if (packageManager.checkPermission("android.permission.SEND_SMS", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed(AppOpsManager.OPSTR_SEND_SMS)) "Status: SMS send access allowed; premium SMS may still be carrier-controlled" else "Status: Not requested / not enabled; premium SMS is intentionally not used by JARVIS"
+        6 -> if (appOpAllowed("android:change_wifi_state")) "Status: Wi-Fi control app-op allowed; direct toggle still blocked on Android 10+" else "Status: Wi-Fi control app-op not allowed / unsupported"
         7 -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
-        9, 10, 13 -> "Status: Device/OEM-controlled; verify in the opened settings"
+        9 -> if (Build.VERSION.SDK_INT >= 26 && appOpAllowed("android:picture_in_picture")) "Status: Allowed by Android app-op" else "Status: Not allowed / PiP unavailable"
+        10 -> "Status: Device/OEM-controlled; verify in the opened settings"
+        13 -> if (Build.VERSION.SDK_INT >= 34 && packageManager.checkPermission("android.permission.TURN_SCREEN_ON", packageName) == PackageManager.PERMISSION_GRANTED && appOpAllowed("android:turn_screen_on")) "Status: Permission and app-op allowed" else if (Build.VERSION.SDK_INT >= 34) "Status: Not allowed / device policy may restrict it" else "Status: Android 14+ permission not available"
         14 -> when {
             !ChatWorkMobileControlService.enabled(this) -> "Status: Not enabled — screen reading/control unavailable"
             MobileControlServiceRegistry.service == null -> "Status: Enabled; waiting for Accessibility service connection"
@@ -175,7 +177,8 @@ class JarvisPermissionSetupActivity : Activity() {
             6 -> if (Build.VERSION.SDK_INT >= 29) Intent("android.settings.panel.action.INTERNET_CONNECTIVITY") else Intent(Settings.ACTION_WIFI_SETTINGS)
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
-            9, 10, 13 -> appInfo()
+            9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
+            10, 13 -> appInfo()
             14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
@@ -187,10 +190,20 @@ class JarvisPermissionSetupActivity : Activity() {
             Toast.makeText(this, "Opened ChatWork App Info. Find the matching permission under app settings if your phone provides it.", Toast.LENGTH_LONG).show()
         } else if (!opened) {
             Toast.makeText(this, "Android could not open this settings page on this device.", Toast.LENGTH_LONG).show()
-        } else if (id == 5 || id == 6 || id == 13) {
-            Toast.makeText(this, rows.first { it.number == id }.description, Toast.LENGTH_LONG).show()
+        } else if (id == 5) {
+            Toast.makeText(this, "Premium SMS can create carrier charges. ChatWork does not request SMS sending access; use Android Settings > Apps > Special app access > Premium SMS access only for an app that genuinely needs it.", Toast.LENGTH_LONG).show()
+        } else if (id == 6) {
+            Toast.makeText(this, "Android 10+ does not let ordinary apps switch Wi-Fi directly. Use the Internet panel to choose Wi-Fi or a network.", Toast.LENGTH_LONG).show()
+        } else if (id == 13) {
+            Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
         }
     }
+
+    private fun appOpAllowed(operation: String): Boolean = runCatching {
+        val ops = getSystemService(AppOpsManager::class.java)
+        val mode = ops.checkOpNoThrow(operation, android.os.Process.myUid(), packageName)
+        mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+    }.getOrDefault(false)
 
     private fun tryOpen(intent: Intent): Boolean = try {
         startActivity(intent)
