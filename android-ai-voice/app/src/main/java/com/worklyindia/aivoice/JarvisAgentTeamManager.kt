@@ -354,7 +354,10 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
     private fun update(context: Context, id: String, transform: (Task) -> Task): Task? {
         var changed: Task? = null
         val updated = tasks(context).map { task -> if (task.id == id) transform(task).also { changed = it } else task }
-        if (changed != null) save(context, updated)
+        if (changed != null) {
+            if (changed?.status == "COMPLETED") save(context, updated.filterNot { it.id == id })
+            else save(context, updated)
+        }
         return changed
     }
 
