@@ -26,18 +26,6 @@ class JarvisWhatsAppMessageActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        recipientName = intent.getStringExtra(EXTRA_RECIPIENT).orEmpty().trim()
-        messageText = intent.getStringExtra(EXTRA_MESSAGE).orEmpty().trim()
-        if (recipientName.isBlank() || messageText.isBlank()) {
-            announceAndFinish("WhatsApp message ke liye contact ya message text missing hai.")
-            return
-        }
-        setContentView(TextView(this).apply {
-            text = "JARVIS is opening WhatsApp…"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setPadding(32, 32, 32, 32)
-        })
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.language = Locale("hi", "IN")
@@ -50,6 +38,18 @@ class JarvisWhatsAppMessageActivity : Activity() {
                 finish()
             }
         }
+        recipientName = intent.getStringExtra(EXTRA_RECIPIENT).orEmpty().trim()
+        messageText = intent.getStringExtra(EXTRA_MESSAGE).orEmpty().trim()
+        if (recipientName.isBlank() || messageText.isBlank()) {
+            announceAndFinish("WhatsApp message ke liye contact ya message text missing hai.")
+            return
+        }
+        setContentView(TextView(this).apply {
+            text = "JARVIS is opening WhatsApp…"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setPadding(32, 32, 32, 32)
+        })
         val picker = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         runCatching { startActivityForResult(picker, REQUEST_CONTACT) }
             .onFailure { announceAndFinish("Contact picker nahi khul saka. JARVIS ko dobara command dijiye.") }
