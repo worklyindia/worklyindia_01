@@ -39,6 +39,13 @@ object JarvisApiStore {
  private const val PREF="chatwork_jarvis_api_manager"
  private const val ALIAS="chatwork_jarvis_api_manager_v1"
  private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
+ // Learn real response latency per provider on this device. Unknown providers keep
+ // their configured order until they have completed one successful request.
+ private fun latencyMs(c:Context,providerId:String):Long =
+  prefs(c).getLong("latency_"+providerId,-1L)
+ private fun rememberLatency(c:Context,providerId:String,elapsedMs:Long) {
+  prefs(c).edit().putLong("latency_"+providerId,elapsedMs.coerceAtLeast(1L)).apply()
+ }
  fun entries(c:Context):List<Entry> = runCatching {
   val a=JSONArray(prefs(c).getString("entries","[]") ?: "[]")
   val loaded=(0 until a.length()).mapNotNull { i ->
@@ -72,7 +79,8 @@ object JarvisApiStore {
   val savedProviders=entries(c)
   check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
   // Route by task complexity using only models the user has actually configured.
-  // Original priority remains the tie-breaker and every configured provider remains a fallback.
+  // Prefer fast model tiers, then providers that have actually responded fastest on this phone.
+  // The saved user order remains the tie-breaker for providers with no latency history.
   val complexityText=prompt.lowercase(java.util.Locale.ROOT)
   val complexTask=Regex("\\b(analy[sz]e|architecture|debug|diagnos|research|compare|multi.?step|plan|reason|strategy|implement|refactor|security|database|migration|long.?term|complex|detailed|review|audit|કોડ|વિશ્લેષણ|योजना|विश्लेषण|जटिल|रिसर्च)\\b").containsMatchIn(complexityText) ||
    complexityText.length>1800
@@ -82,9 +90,15 @@ object JarvisApiStore {
    val fast=Regex("(flash|mini|haiku|8b|small|fast|instant|0\\.5b|0\\.6b|1\\.5b|3b)").containsMatchIn(name)
    return when { complexTask && strong->0; !complexTask && fast->0; complexTask && fast->2; !complexTask && strong->2; else->1 }
   }
-  val providers=savedProviders.withIndex().sortedWith(compareBy<IndexedValue<Entry>>({modelTier(it.value)},{it.index})).map{it.value}
-  val maxTokens=if(complexTask)1400 else 650
-  val readTimeoutMs=if(complexTask)45000 else 25000
+  val providers=savedProviders.withIndex().sortedWith(
+   compareBy<IndexedValue<Entry>>({modelTier(it.value)})
+    .thenBy { latencyMs(c,it.value.provider.id).let { ms -> if(ms<0L) Long.MAX_VALUE else ms } }
+    .thenBy { it.index }
+  ).map{it.value}
+  val maxTokens=if(complexTask)1400 else 480
+  // Short requests should not wait nearly a minute on a slow/unreachable provider
+  // before falling back. Complex work gets a larger generation window.
+  val readTimeoutMs=if(complexTask)40000 else 14000
   val system="You are JARVIS, an Android-first mobile AI companion. Select an answer strategy suited to the task. For simple commands, answer directly and briefly. For complex work, reason carefully, structure the steps, check assumptions, and state blockers. Never claim an action succeeded unless its tool result confirms it. Write clean spoken sentences without Markdown."
   val failures=mutableListOf<String>()
   fun tryLocal():String {
@@ -131,12 +145,14 @@ object JarvisApiStore {
     val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
     val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
     check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
+    val requestStartedAt=android.os.SystemClock.elapsedRealtime()
     val answer=when(entry.provider.format){
      "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
      "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
      else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
     }.trim()
     check(answer.isNotBlank()){"Provider returned an empty response."}
+    rememberLatency(c,entry.provider.id,android.os.SystemClock.elapsedRealtime()-requestStartedAt)
     return answer
    }catch(error:Exception){ failures.add("${entry.provider.label}: ${error.message.orEmpty().take(180)}") }
    finally{connection?.disconnect()}
