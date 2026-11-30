@@ -38,14 +38,57 @@ object JarvisApiStore {
  private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
  fun entries(c:Context):List<Entry> = runCatching {
   val a=JSONArray(prefs(c).getString("entries","[]") ?: "[]")
-  (0 until a.length()).mapNotNull { i ->
+  val loaded=(0 until a.length()).mapNotNull { i ->
    val o=a.optJSONObject(i) ?: return@mapNotNull null
    val p=catalog.firstOrNull{it.id==o.optString("provider")} ?: return@mapNotNull null
    val secret=o.optString("key")
    val key=runCatching{decrypt(secret)}.getOrNull().orEmpty()
    if(key.isBlank()) null else Entry(o.optString("id"),p,key,o.optString("model",p.model),o.optString("endpoint",p.endpoint))
   }
+  if(loaded.isNotEmpty()) loaded else {
+   val legacy=JarvisSettingsStore.read(c)
+   val provider=catalog.firstOrNull{it.id==legacy.provider}
+   if(provider!=null && legacy.apiKey.isNotBlank()) {
+    val migrated=listOf(Entry("legacy_"+provider.id,provider,legacy.apiKey,provider.model,provider.endpoint))
+    write(c,migrated);migrated
+   } else emptyList()
+  }
  }.getOrDefault(emptyList())
+ fun generateReply(c:Context,prompt:String):String {
+  val providers=entries(c)
+  check(providers.isNotEmpty()){"Add at least one AI API in JARVIS AI API Manager."}
+  val system="You are JARVIS, an Android-first mobile AI companion. Plan carefully, never claim an action succeeded unless its tool result confirms it, and write clean spoken sentences without Markdown."
+  val failures=mutableListOf<String>()
+  providers.forEachIndexed{index,entry->
+   var connection:java.net.HttpURLConnection?=null
+   try {
+    val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
+    connection=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=15000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json")}
+    val body=when(entry.provider.format){
+     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",900))
+     "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",900).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
+     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",900)
+    }
+    if(entry.provider.format!="gemini") connection.setRequestProperty("Authorization","Bearer "+entry.apiKey)
+    if(entry.provider.format=="anthropic"){connection.setRequestProperty("x-api-key",entry.apiKey);connection.setRequestProperty("anthropic-version","2023-06-01")}
+    connection.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
+    val code=connection.responseCode
+    val raw=(if(code in 200..299)connection.inputStream else connection.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
+    check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
+    val answer=when(entry.provider.format){
+     "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
+     "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
+     else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+    }.trim()
+    check(answer.isNotBlank()){"Provider returned an empty response."}
+    return answer
+   }catch(error:Exception){
+    failures.add("${index+1}. ${entry.provider.label}: ${error.message.orEmpty().take(180)}")
+   }finally{connection?.disconnect()}
+  }
+  throw IllegalStateException("All configured JARVIS AI APIs failed. Fallback attempts:\n"+failures.joinToString("\n"))
+ }
  fun save(c:Context,providerId:String,key:String,model:String,endpoint:String) {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
   require(key.isNotBlank()){"Enter the API key."}
