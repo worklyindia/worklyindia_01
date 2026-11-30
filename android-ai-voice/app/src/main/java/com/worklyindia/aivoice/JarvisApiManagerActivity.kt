@@ -75,7 +75,7 @@ class JarvisApiManagerActivity:Activity(){
    val p=providers[provider.selectedItemPosition];val secret=key.text?.toString().orEmpty()
    if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
-   Thread { runCatching { JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,JarvisApiStore.entries(this).size+1) }
+   Thread { runCatching { JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,run { val current=JarvisApiStore.entries(this); val index=current.indexOfFirst { it.provider.id==p.id }; if(index>=0) index+1 else current.size+1 }) }
     .onSuccess { runOnUiThread { dialog.dismiss();refreshList();Toast.makeText(this,p.label+" securely saved to your Workly account.",Toast.LENGTH_SHORT).show() } }
     .onFailure { e -> runOnUiThread { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true;Toast.makeText(this,e.message ?: "Could not save API.",Toast.LENGTH_LONG).show() } }
    }.start()
