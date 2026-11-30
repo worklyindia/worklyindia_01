@@ -120,7 +120,7 @@ assistant_tools, ai_active, test_ai_connection, model_downloads, add_memory, rev
 import_documents, manage_documents, notifications, call_manager, choose_contact,
 agent_team, agent_history, schedule_reminder, manage_reminders, calendar,
 mobile_control, permission_setup, installed_apps.
-These destinations open the actual existing workflow in ChatWork. After opening, re-read the accessibility tree and use only visible controls. For file picker, contact picker, date/time selection, app selection, sign-in, and Android permission dialogs, stop and ask the user to make/confirm the required choice. Do not claim a task completed merely because its screen opened.
+These destinations open the actual existing workflow in ChatWork. After opening, re-read the accessibility tree and use only visible controls. For file picker, contact picker, date/time selection, sign-in, and Android permission dialogs, ask only for the specific user choice or one-time system grant that is genuinely required. For app selection, resolve a unique installed-app match automatically and ask only when multiple candidates are equally plausible. Do not claim a task completed merely because its screen opened.
 swipe (target x1,y1,x2,y2), drag (target x1,y1,x2,y2),
 long_press (target x,y), tap_point (target x,y).
 Gesture coordinates are normalized 0.0..1.0 relative to the active screen.
@@ -223,8 +223,13 @@ ${screen.take(6500)}
                     return "JARVIS stopped: the last action's result was not visible on the updated screen."
                 }
                 null -> {
-                    JarvisAgentTaskManager.pause(context, "Action was dispatched, but its result could not be verified confidently. Review the phone screen, then say 'continue task'.")
-                    return "JARVIS paused for verification. I won't claim the last action succeeded until its result is confirmed."
+                    // Do not interrupt the user after every harmless tap or swipe.
+                    // Record uncertainty honestly, then let the planner inspect the
+                    // current screen and decide the next safe step automatically.
+                    JarvisAgentTaskManager.markStepResult(
+                        context, index, true,
+                        "$result Dispatched; the visual outcome was not independently verified, so the next step will be planned from the live screen."
+                    )
                 }
             }
             index++
