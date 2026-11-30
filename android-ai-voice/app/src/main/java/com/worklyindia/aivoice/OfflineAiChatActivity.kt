@@ -721,6 +721,7 @@ class OfflineAiChatActivity : Activity() {
         sendButton.alpha = 0.55f
         status.text = "Generating a reply on this phone…"
         JarvisPersonalLearning.recordTurn(this, prompt)
+        JarvisSelfImprovement.recordCorrection(this, prompt)
         val memoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty().trim()
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
