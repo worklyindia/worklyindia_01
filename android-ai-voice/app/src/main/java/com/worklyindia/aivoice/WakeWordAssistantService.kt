@@ -218,18 +218,20 @@ class WakeWordAssistantService : Service() {
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
-                            if (memoryResult == null) updateNotification("JARVIS is understanding your request and preparing a plan…")
-                            val teamResult = if (memoryResult == null) JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) else null
-                            val actionResult = if (memoryResult == null && teamResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
+                            // Handle Away Mode locally before AI planning to avoid unnecessary cloud calls.
+                            val awayModeResult = if (memoryResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
+                            if (memoryResult == null && awayModeResult == null) updateNotification("JARVIS is understanding your request and preparing a plan…")
+                            val teamResult = if (memoryResult == null && awayModeResult == null) JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) else null
+                            val actionResult = if (memoryResult == null && awayModeResult == null && teamResult == null) MobileActionEngine.execute(this, userText, jarvisConfig) else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            val answerText = memoryResult ?: teamResult ?: actionResult ?: run {
+                            val answerText = memoryResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val conversation = if (memoryContext.isBlank()) history.toString()
                                     else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
                                 JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
-                            val answer = if (memoryResult != null || actionResult != null) {
+                            val answer = if (memoryResult != null || awayModeResult != null || actionResult != null) {
                                 JarvisSettingsStore.generateReply(this,
                                     "In ${JarvisSpeechText.languageName(responseLanguage)}, say this result naturally and briefly. Do not add facts or claim anything beyond it: $answerText",
                                     jarvisConfig)
@@ -237,7 +239,7 @@ class WakeWordAssistantService : Service() {
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                            updateNotification(if (actionResult != null) "JARVIS mobile action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
+                            updateNotification(if (actionResult != null || awayModeResult != null) "JARVIS action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
                             speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
                             discardPlaybackAudio(activeAudio, buffer)
                             // Return to wake-word mode after 60 seconds of silence.
