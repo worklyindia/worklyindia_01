@@ -270,7 +270,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (!supported) {
-                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B uses memory-mapped weights and a compact 1K context. Download is unlocked; actual loading still depends on Android memory availability."
+                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B uses memory-mapped weights and a compact 768-token context. Download is unlocked; actual loading still depends on Android memory availability."
                             AlertDialog.Builder(this).setTitle("Unlock ${model.title}").setMessage(guidance).setPositiveButton("OK", null).show()
                             return@setOnClickListener
                         }
