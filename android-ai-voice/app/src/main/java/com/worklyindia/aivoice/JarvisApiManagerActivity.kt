@@ -55,7 +55,7 @@ class JarvisApiManagerActivity:Activity(){
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null,keyValue:String?=null){
   val providers=JarvisApiStore.catalog
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
-  val provider=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});setSelection(providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))}
+  val provider=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,providers.map{it.label});setSelection(providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0));isEnabled=existingId==null}
   val model=EditText(this).apply{hint="Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
   val endpoint=EditText(this).apply{hint="API endpoint (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
   val key=EditText(this).apply{hint="API key";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
