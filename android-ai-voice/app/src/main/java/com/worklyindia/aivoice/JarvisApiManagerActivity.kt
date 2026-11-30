@@ -124,7 +124,6 @@ class JarvisApiManagerActivity:Activity(){
    Thread { runCatching {
     JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
    }.onSuccess {
-    JarvisSettingsStore.setSelectedLocalQwenModel(this,null)
     runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,p.label+" securely saved to your Workly account.",Toast.LENGTH_SHORT).show()}
    }.onFailure{e->runOnUiThread{dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true;Toast.makeText(this,e.message?:"Could not save API.",Toast.LENGTH_LONG).show()}}
    }.start()
