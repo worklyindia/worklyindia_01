@@ -748,18 +748,18 @@ ${afterScreen.take(4500)}
         // Remove the app-opening phrase and conjunctions that mobile STT commonly
         // inserts: "WhatsApp open kare aur Ashvin bhai ko hello message send kare".
         var tail = normalized.substringAfter("whatsapp", "").trim()
-        tail = tail.replace(Regex("^(?:open|kholo|khol|khol do)\\\\s+(?:karo|kare|kar do)?\\\\s*(?:and|aur)?\\\\s*"), "")
-        tail = tail.replace(Regex("^(?:and|aur)\\\\s+"), "")
-        tail = tail.replace(Regex("\\\\s+(?:please\\\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$"), "")
+        tail = tail.replace(Regex("^(?:open|kholo|khol|khol do)\\s+(?:karo|kare|kar do)?\\s*(?:and|aur)?\\s*"), "")
+        tail = tail.replace(Regex("^(?:and|aur)\\s+"), "")
+        tail = tail.replace(Regex("\\s+(?:please\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$"), "")
         tail = tail.trim().trim(',', '.', ' ')
 
         var recipient: String? = null
         var message: String? = null
         val patterns = listOf(
-            Regex("(?i)^(.+?)\\\\s+ko\\\\s+(.+?)\\\\s+(?:message|msg|text)(?:\\\\s+(?:send|bhej|bhejo|karo|kare))?$"),
-            Regex("(?i)^(.+?)\\\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\\\s+(?:message|msg|text)(?:\\\\s+(?:send|bhej|bhejo|karo|kare))?$"),
-            Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\\\s+(?:message|msg|text)\\\\s+(.+)$"),
-            Regex("(?i)^(.+?)\\\\s+ko\\\\s+(.+?)\\\\s+(?:bhejo|bhej|send)(?:\\\\s+(?:karo|kare))?$")
+            Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
+            Regex("(?i)^(.+?)\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
+            Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)\\s+(.+)$"),
+            Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:bhejo|bhej|send)(?:\\s+(?:karo|kare))?$")
         )
         patterns.forEachIndexed { index, pattern ->
             if (recipient.isNullOrBlank()) pattern.find(tail)?.let { match ->
@@ -768,12 +768,12 @@ ${afterScreen.take(4500)}
             }
         }
         if (recipient.isNullOrBlank()) {
-            Regex("(?i)^(.+?)\\\\s*(?::|,)\\\\s*(.+)$").find(tail)?.let {
+            Regex("(?i)^(.+?)\\s*(?::|,)\\s*(.+)$").find(tail)?.let {
                 recipient = it.groupValues[1].trim(); message = it.groupValues[2].trim()
             }
         }
-        recipient = recipient?.replace(Regex("\\\\s+"), " ")?.trim()?.trim(',', ':', ' ')
-        message = message?.replace(Regex("\\\\s+"), " ")?.trim()?.trim(',', ':', ' ', '"')
+        recipient = recipient?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ')
+        message = message?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ', '"')
         if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
             return "Contact aur message samajh nahi aaya. WhatsApp par Ashvin bhai ko Hello message bhejne ke liye dobara boliye."
         }
