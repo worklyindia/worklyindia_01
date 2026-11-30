@@ -152,7 +152,7 @@ class JarvisPermissionSetupActivity : Activity() {
 
     private fun openSettings(id: Int) {
         val appInfo = { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri) }
-        val intent: Intent? = when (id) {
+        val intent: Intent = when (id) {
             1 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, appUri) else appInfo()
             2 -> {
                 if (Build.VERSION.SDK_INT >= 30) {
