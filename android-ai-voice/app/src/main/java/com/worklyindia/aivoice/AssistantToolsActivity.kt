@@ -375,10 +375,10 @@ class AssistantToolsActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("JARVIS Self-Improvement")
             .setMessage(
-                "Learning: ON · Local device only\\n\\n" +
+                "Learning: ON · Local device only\n\n" +
                 "JARVIS records coarse mobile-action outcomes automatically. Durable corrections are saved only when you explicitly enter and confirm them here. " +
-                "It does not automatically save your command text, chat transcript, screen contents, audio or passwords.\\n\\n" +
-                "Learned context:\\n$learned"
+                "It does not automatically save your command text, chat transcript, screen contents, audio or passwords.\n\n" +
+                "Learned context:\n$learned"
             )
             .setItems(options) { _, which ->
                 when (which) {
@@ -652,7 +652,7 @@ class AssistantToolsActivity : Activity() {
                         val number = cursor.getString(cursor.getColumnIndexOrThrow(numberColumn))
                         AlertDialog.Builder(this)
                             .setTitle("Call $name?")
-                            .setMessage("$number\\nJARVIS will open the dialer. You must review and tap Call.")
+                            .setMessage("$number\nJARVIS will open the dialer. You must review and tap Call.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Open Dialer") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_DIAL,
