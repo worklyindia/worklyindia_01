@@ -66,7 +66,7 @@ class JarvisApiManagerActivity:Activity(){
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:android.view.View?,position:Int,id:Long){if(existingId==null)updateDefaults()}
   }
-  val initial=providers.first{it.id==existingId}
+  val initial=providers.firstOrNull{it.id==existingId} ?: providers.first()
   model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
   if(!keyValue.isNullOrBlank())key.setText(keyValue)
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add AI API" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
