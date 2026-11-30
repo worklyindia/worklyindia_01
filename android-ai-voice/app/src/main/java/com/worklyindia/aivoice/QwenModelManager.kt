@@ -347,9 +347,9 @@ class QwenModelManager(context: Context) {
                 "update_revision_", "update_sha_", "update_size_", "update_tested_", "update_note_")
                 .forEach { prefix -> edit.remove(prefix + id) }
         }
-        if (prefs.getString("selected_model_id", null) in legacyIds) edit.remove("selected_model_id")
+        if (prefs.getString("selected_model_id", null)?.let { it in legacyIds } == true) edit.remove("selected_model_id")
         edit.putBoolean("legacy_qwen_models_pruned_v1", true).commit()
-        if (JarvisSettingsStore.selectedLocalQwenModel(app) in legacyIds) {
+        if (JarvisSettingsStore.selectedLocalQwenModel(app)?.let { it in legacyIds } == true) {
             runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
         }
         return true
