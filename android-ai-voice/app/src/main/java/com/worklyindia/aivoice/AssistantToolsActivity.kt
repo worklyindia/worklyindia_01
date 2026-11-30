@@ -369,27 +369,82 @@ class AssistantToolsActivity : Activity() {
 
     private fun selfImprovementSettings() {
         val learned = JarvisSelfImprovement.context(this).ifBlank {
-            "No action outcomes or explicit corrections recorded yet. JARVIS will learn only aggregate success/failure/correction counts locally."
+            "No action outcomes or user-approved corrections recorded yet."
         }
+        val options = arrayOf("Add a correction JARVIS should learn", "Review / edit / delete learned corrections", "Clear all local learning")
         AlertDialog.Builder(this)
             .setTitle("JARVIS Self-Improvement")
             .setMessage(
-                "Learning: ON · Local device only\n\n" +
-                "JARVIS records coarse action categories and outcome counts. If you explicitly say an answer/action was wrong, it records a correction against the last category. " +
-                "It does not save your command text, chat transcript, screen contents, audio or passwords.\n\n" +
-                learned
+                "Learning: ON · Local device only\\n\\n" +
+                "JARVIS records coarse mobile-action outcomes automatically. Durable corrections are saved only when you explicitly enter and confirm them here. " +
+                "It does not automatically save your command text, chat transcript, screen contents, audio or passwords.\\n\\n" +
+                "Learned context:\\n$learned"
             )
-            .setNeutralButton("Clear feedback data") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setMessage("Clear all local action-quality counters?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear") { _, _ ->
-                        JarvisSelfImprovement.clear(this)
-                        Toast.makeText(this, "Local self-improvement data cleared.", Toast.LENGTH_SHORT).show()
-                    }.show()
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editSelfImprovementLesson(null)
+                    1 -> manageSelfImprovementLessons()
+                    2 -> AlertDialog.Builder(this)
+                        .setMessage("Clear all local action feedback and learned corrections from this device?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            JarvisSelfImprovement.clear(this)
+                            Toast.makeText(this, "Local self-improvement data cleared.", Toast.LENGTH_SHORT).show()
+                        }.show()
+                }
             }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun manageSelfImprovementLessons() {
+        val lessons = JarvisSelfImprovement.lessons(this)
+        if (lessons.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Learned Corrections")
+                .setMessage("No user-approved corrections saved yet.")
+                .setPositiveButton("Add correction") { _, _ -> editSelfImprovementLesson(null) }
+                .setNegativeButton("Close", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Select a correction")
+            .setItems(lessons.toTypedArray()) { _, index -> editSelfImprovementLesson(index) }
             .setPositiveButton("Close", null)
             .show()
+    }
+
+    private fun editSelfImprovementLesson(index: Int?) {
+        val existing = index?.let { JarvisSelfImprovement.lessons(this).getOrNull(it) }.orEmpty()
+        val editor = EditText(this).apply {
+            setText(existing)
+            minLines = 3
+            maxLines = 8
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = "Example: When I say WhatsApp, open WhatsApp Business if that is the only installed version."
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (index == null) "Add a correction JARVIS should learn" else "Edit learned correction")
+            .setMessage("Only save non-sensitive guidance. This correction stays on this phone and is added to future AI context.")
+            .setView(editor)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val saved = if (index == null) JarvisSelfImprovement.addLesson(this, editor.text.toString())
+                    else JarvisSelfImprovement.updateLesson(this, index, editor.text.toString())
+                Toast.makeText(this, if (saved) "Correction saved locally." else "Could not save. Check the text or 30-item limit.", Toast.LENGTH_LONG).show()
+            }
+        if (index != null) {
+            builder.setNeutralButton("Delete") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Delete this learned correction?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        JarvisSelfImprovement.deleteLesson(this, index)
+                        Toast.makeText(this, "Correction deleted.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        builder.show()
     }
 
     private fun manageRoleRules() {
