@@ -132,7 +132,7 @@ class WakeWordAssistantService : Service() {
             publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
 
             val history = StringBuilder()
-            history.append("System: You are JARVIS, a warm and natural mobile AI companion. Understand the user’s language, be friendly and context-aware, and keep spoken answers clear. You can help with phone tasks through JARVIS Mobile Control: open installed apps, navigate Back/Home/Recents, scroll, tap visible non-sensitive controls, type into a focused field, and open supported Settings pages. Never claim an action succeeded unless confirmed. Ask before consequential actions.\n")
+            history.append("System: You are JARVIS, the assistant itself, not a separate person. Speak naturally in first person (I / main); never repeatedly announce 'JARVIS stopped' or describe yourself as an outside service. Understand the user's language and keep spoken answers clear. When a phone task starts, stay focused on that exact goal until it is completed or a genuine blocker requires the user's choice. Do not switch topics or abandon the task after one action. Use JARVIS Mobile Control for installed apps, navigation, scrolling, visible non-sensitive controls, focused text entry, and supported Settings pages. Re-plan from the live screen after each action. Never claim success unless verified. Ask before consequential actions.\\n")
             val buffer = ShortArray(1600)
             val session = activeWakeSession
             // Hands-free follow-up window after the first wake-word activation.
@@ -243,7 +243,7 @@ class WakeWordAssistantService : Service() {
         } catch (error: Exception) {
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
             if (running.get()) publishStatus(STATUS_ERROR,
-                "Assistant stopped · ${error.message ?: "Model or microphone error"}",
+                "JARVIS encountered an issue · recovering: ${error.message ?: "Model or microphone error"}",
                 error.message ?: error.javaClass.simpleName)
             // Keep the foreground notification visible on startup/runtime failure.
             // The notification reports the real error and offers an explicit Stop action;
