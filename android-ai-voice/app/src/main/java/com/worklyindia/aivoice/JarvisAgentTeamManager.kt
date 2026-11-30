@@ -186,6 +186,7 @@ Return only a numbered checklist, one step per line.
             }
             "$statusLine $teamLabel. ${outcome.report.take(500)} Agent Team Manager mein poori report dekh sakte hain."
         } catch (error: Exception) {
+            JarvisErrorReporter.report(context, error, "agent_team_manager")
             val message = error.message ?: error.javaClass.simpleName
             updateStatus(context, id, "FAILED", "Manager failed: $message")
             "Agent Manager ko kaam karte waqt dikkat aayi: $message"
@@ -212,6 +213,7 @@ Return only a numbered checklist, one step per line.
                         Prefer authoritative, current sources. Summarize key findings, distinguish facts from uncertainty, and include the returned source links. Never invent citations.
                     """.trimIndent(), config)
                 }.getOrElse { error ->
+                    JarvisErrorReporter.report(context, error, "agent_team_research")
                     return Outcome("NEEDS_USER", "Research Team could not complete live search: ${error.message ?: error.javaClass.simpleName}")
                 }
             } else null
@@ -265,7 +267,10 @@ Use the user's language and requested tone. Use relevant handoff details, but do
             futures.mapIndexed { index, future ->
                 val specialist = workingTeams[index]
                 runCatching { "${specialist.title}: " + future.get(55, java.util.concurrent.TimeUnit.SECONDS) }
-                    .getOrElse { error -> "${specialist.title}: FAILED — ${error.message ?: error.javaClass.simpleName}" }
+                    .getOrElse { error ->
+                        JarvisErrorReporter.report(context, error, "specialist_${specialist.id}")
+                        "${specialist.title}: FAILED — ${error.message ?: error.javaClass.simpleName}"
+                    }
             }
         } finally {
             pool.shutdownNow()
