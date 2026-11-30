@@ -253,6 +253,7 @@ class QwenModelManager(context: Context) {
     @Synchronized
     fun installVerifiedUpdate(model: Model) {
         check(!WakeWordAssistantService.isRunning) { "Stop Hey ChatWork before installing a model update." }
+        check(!OfflineAiChatActivity.isOpen) { "Close Offline AI Chat and wait for its model to unload before installing an update." }
         check(prefs.getBoolean("update_tested_" + model.id, false)) { "Run the model update test before installation." }
         check(verifiedUpdateFile(model)) { "The downloaded model update failed checksum verification." }
         val current = file(model); val staged = updateFile(model); val backup = File(dir, model.fileName + ".previous")
