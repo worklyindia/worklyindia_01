@@ -91,14 +91,15 @@ object JarvisApiStore {
  }
  fun save(c:Context,providerId:String,key:String,model:String,endpoint:String) {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
-  require(key.isNotBlank()){"Enter the API key."}
+  
   require(model.isNotBlank()){"Enter the model ID."}
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
   val old=entries(c).toMutableList()
   val existing=old.indexOfFirst{it.provider.id==providerId}
   val id=if(existing>=0)old[existing].id else providerId+"_"+System.currentTimeMillis()
-  val entry=Entry(id,p,key.trim(),model.trim(),url)
+  val finalKey=key.trim().ifBlank{if(existing>=0)old[existing].apiKey else error("Enter the API key.")}
+  val entry=Entry(id,p,finalKey,model.trim(),url)
   if(existing>=0)old[existing]=entry else old.add(entry)
   write(c,old)
  }
@@ -108,6 +109,7 @@ object JarvisApiStore {
   if(from<0||to !in list.indices)return
   val item=list.removeAt(from);list.add(to,item);write(c,list)
  }
+ fun replaceAll(c:Context,list:List<Entry>){ write(c,list) }
  private fun write(c:Context,list:List<Entry>){
   val a=JSONArray()
   list.forEach{a.put(JSONObject().put("id",it.id).put("provider",it.provider.id).put("key",encrypt(it.apiKey)).put("model",it.model).put("endpoint",it.endpoint))}
