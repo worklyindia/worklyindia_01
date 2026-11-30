@@ -42,7 +42,7 @@ object JarvisSelfImprovement {
     fun recordOutcome(context: Context, request: String, result: String?) {
         if (request.isBlank() || result.isNullOrBlank()) return
         val p = prefs(context)
-        val key = category(request)
+        val categoryKey = category(request)
         val s = result.lowercase(Locale.ROOT)
         val failed = listOf("failed", "could not", "couldn't", "cannot", "not connected", "not available", "error:", "unable to", "permission is missing").any { s.contains(it) }
         val succeeded = listOf("verified", "done:", "successfully opened", "opened ", "started ", "task completed", "is now on", "is now off").any { s.contains(it) }
@@ -52,10 +52,11 @@ object JarvisSelfImprovement {
             else -> "uncertain"
         }
         val counts = runCatching { JSONObject(p.getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
-        val item = counts.optJSONObject(key) ?: JSONObject()
+        val item = counts.optJSONObject(categoryKey) ?: JSONObject()
         item.put(field, (item.optInt(field, 0) + 1).coerceAtMost(MAX_COUNT))
-        counts.put(key, item)
-        p.edit().putString(key(context, "counts"), counts.toString()).putString(key(context, "last_category"), key).apply()
+        counts.put(categoryKey, item)
+        p.edit().putString(key(context, "counts"), counts.toString())
+            .putString(key(context, "last_category"), categoryKey).apply()
     }
 
     /** Explicit negative feedback applies only to the most recent action category. */
@@ -65,24 +66,24 @@ object JarvisSelfImprovement {
         val explicit = listOf("that was wrong", "wrong answer", "you made a mistake", "not correct", "galat hai", "galat jawab", "ye galat", "sahi nahi", "गलत है", "गलत जवाब", "यह गलत", "सही नहीं", "ખોટું છે", "સાચો નથી").any { s.contains(it) }
         if (!explicit) return
         val p = prefs(context)
-        val key = p.getString(key(context, "last_category"), null) ?: return
-        val counts = runCatching { JSONObject(p.getString("counts", "{}") ?: "{}") }.getOrDefault(JSONObject())
-        val item = counts.optJSONObject(key) ?: JSONObject()
+        val categoryKey = p.getString(key(context, "last_category"), null) ?: return
+        val counts = runCatching { JSONObject(p.getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val item = counts.optJSONObject(categoryKey) ?: JSONObject()
         item.put("corrections", (item.optInt("corrections", 0) + 1).coerceAtMost(MAX_COUNT))
-        counts.put(key, item)
+        counts.put(categoryKey, item)
         p.edit().putString(key(context, "counts"), counts.toString()).apply()
     }
 
     fun context(context: Context): String {
         val counts = runCatching { JSONObject(prefs(context).getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
         val notes = mutableListOf<String>()
-        for (key in listOf("app_navigation", "settings", "search", "general_action")) {
-            val item = counts.optJSONObject(key) ?: continue
+        for (categoryKey in listOf("app_navigation", "settings", "search", "general_action")) {
+            val item = counts.optJSONObject(categoryKey) ?: continue
             val failures = item.optInt("failures")
             val corrections = item.optInt("corrections")
             val successes = item.optInt("successes")
             if (failures + corrections + successes == 0) continue
-            notes += "$key: $successes successful outcomes, $failures failed outcomes, $corrections user corrections."
+            notes += "$categoryKey: $successes successful outcomes, $failures failed outcomes, $corrections user corrections."
         }
         if (notes.isEmpty()) return ""
         return "Local action-quality feedback (aggregate counters only; not verified facts):\n" +
