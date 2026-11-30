@@ -239,7 +239,19 @@ class WakeWordAssistantService : Service() {
                                 JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                             } else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
-                            val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
+                            val researchResult = if (
+                                memoryResult == null && roleRulesResult == null && awayModeResult == null &&
+                                actionResult == null && JarvisLiveResearch.isFreshnessRequest(userText)
+                            ) {
+                                updateNotification("JARVIS is checking current information and sources…")
+                                val researchPrompt = JarvisSpeechText.conversationPrompt(
+                                    "Research the user's current-information request using Google Search grounding. Cite the returned source URLs and distinguish confirmed facts from uncertainty. If search fails or returns no sources, say so clearly; never invent current facts.\n\nConversation:\n$history",
+                                    responseLanguage
+                                )
+                                runCatching { JarvisSettingsStore.generateResearchReply(this, researchPrompt, jarvisConfig) }
+                                    .getOrElse { "Live research is unavailable: ${it.message ?: "Google Search could not be reached"}. I will not guess current information. Add or check a Gemini API in JARVIS AI API Manager and try again." }
+                            } else null
+                            val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: actionResult ?: researchResult ?: teamResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val learnedContext = JarvisPersonalLearning.context(this)
