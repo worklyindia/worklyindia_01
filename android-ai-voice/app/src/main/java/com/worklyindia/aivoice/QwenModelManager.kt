@@ -138,9 +138,14 @@ class QwenModelManager(context: Context) {
                 val revisionKey = "installed_revision_" + model.id
                 val installedRevision = prefs.getString(revisionKey, null)
                 if (installedRevision.isNullOrBlank()) {
-                    prefs.edit().putString(revisionKey, release.revision).apply()
-                    messages += "${model.title}: update tracking initialized."
-                    continue
+                    // Legacy install: compare the actual local bytes with the registry checksum
+                    // so an old model is not mistakenly treated as current.
+                    val alreadyCurrent = runCatching { sha256(file(model)) == release.sha256 }.getOrDefault(false)
+                    if (alreadyCurrent) {
+                        prefs.edit().putString(revisionKey, release.revision).putString("update_note_" + model.id, "Model is up to date. Automatic checks run daily on Wi-Fi.").apply()
+                        messages += "${model.title}: current version verified."
+                        continue
+                    }
                 }
                 if (release.revision == installedRevision) continue
                 if (release.size != model.size) {
@@ -242,13 +247,13 @@ class QwenModelManager(context: Context) {
         check(prefs.getBoolean("update_tested_" + model.id, false)) { "Run the model update test before installation." }
         check(verifiedUpdateFile(model)) { "The downloaded model update failed checksum verification." }
         val current = file(model); val staged = updateFile(model); val backup = File(dir, model.fileName + ".previous")
+        val revision = prefs.getString("update_revision_" + model.id, null) ?: error("Update revision metadata is missing.")
         if (backup.exists()) check(backup.delete()) { "Could not clear the previous model backup." }
         if (current.exists()) check(current.renameTo(backup)) { "Could not preserve the current working model." }
         if (!staged.renameTo(current)) {
             if (backup.exists()) backup.renameTo(current)
             error("Could not install the new model. The previous model was restored.")
         }
-        val revision = prefs.getString("update_revision_" + model.id, null) ?: error("Update revision metadata is missing.")
         prefs.edit().putString("installed_revision_" + model.id, revision)
             .putString("installed_at_" + model.id, java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
             .putBoolean("tested_" + model.id, true).remove("update_download_" + model.id)
