@@ -22,14 +22,13 @@ Speech recognition is not yet guaranteed to work offline. Gujarati neural TTS is
 
 ## Offline Workly AI models (Wi-Fi or user-approved mobile-data download)
 
-Qwen model downloads include Qwen 2.5 Q4_K_M choices (0.5B, 1.5B and 3B) plus the official Qwen3 0.6B Q8_0 GGUF (~639 MB). The Qwen3 option requires the newer llama.cpp runtime and remains subject to device inference smoke tests. The downloads screen checks currently available RAM, disables models that do not meet the app's minimum free-RAM estimate, and displays transferred size, percentage and live network speed. Only the model selected with **Use this model in Chat** is loaded by Offline AI Chat; it is not a multi-model simultaneous session.
+The Android app offers one local language model: **Qwen3-4B Q4_K_M**. Older Qwen 2.5 and Qwen3 0.6B downloads are pruned from the app-specific model folder when it is safe to do so. Speech-recognition and text-to-speech packs are separate and are not deleted.
 
-The Android app now includes an on-demand downloader for the official
-`Qwen/Qwen2.5-3B-Instruct-GGUF` model using the `Q4_K_M` quantization:
+The Android app includes an on-demand downloader for the Qwen3-4B GGUF `Q4_K_M` quantization:
 
-- Model file: `qwen2.5-3b-instruct-q4_k_m.gguf`
-- Exact Hub file size: 2,104,932,768 bytes (about 2.1 GB decimal).
-- Source: https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF
+- Model file: `Qwen3-4B-Q4_K_M.gguf`
+- Approximate Hub file size: 2.50 GB decimal.
+- Source: https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF
 - Direct download from Hugging Face; no Cloudflare/R2 dependency.
 - The model is not bundled in the APK. On first launch, the app asks whether large model downloads may use mobile data. The saved choice is applied to Qwen and speech-pack downloads. If mobile data is approved, Android DownloadManager may use Wi-Fi or mobile data; otherwise it uses unmetered Wi-Fi only.
 - DownloadManager handles the background transfer and retry behavior; the app shows progress and can cancel/delete the model. Roaming is always disabled. Mobile data is enabled only after the user explicitly approves it.
@@ -41,7 +40,7 @@ The Android project now also contains a pinned llama.cpp native runtime build an
 - The `llama.cpp` runtime is pinned to release tag `b5092` (Qwen3-compatible) and built with Android NDK/CMake; the model is loaded from the app-private model file at runtime.
 - After download, the user can open **Offline AI Chat** from the main screen. The chat runs locally and keeps a limited recent conversation context on the phone.
 - The chat screen provides microphone input and spoken replies for Hindi, Indian English and Gujarati. Android speech recognition is asked to prefer offline mode; this is only a preference, not a guarantee. Offline recognition and TTS require compatible language packs/voices installed on the phone.
-- Qwen loading is blocked on devices reporting less than 6 GB total RAM. Actual performance still depends on the phone's chipset, free RAM and thermal limits.
+- Qwen3-4B uses memory-mapped GGUF weights (without mlock) and a compact 1K-token context. The download is not blocked by current free RAM; inference is attempted only when Android does not report critical memory pressure and the app has at least about 768 MB available. This reduces, but cannot eliminate, out-of-memory risk. Actual performance depends on chipset, available RAM and thermal limits.
 - Basic chat and text-based tasks work locally; web browsing, live job search, external integrations and server-side tools are not available while offline.
 - The APK build and real-device inference/voice tests are still required before calling this feature verified.
 
@@ -57,7 +56,7 @@ Indic Tiny TTS is still not integrated into Android inference and is not exposed
 
 Approximate model weights for the requested speech stack: IndicConformer Hindi+Gujarati ~395 MB; Shruti Hindi+Gujarati ~108 MB; Indic Tiny TTS Hindi+Gujarati+English ~273 MB. These are separate from the selected Qwen model. Model licensing/attribution must be retained: AI4Bharat MIT, Shruti Apache-2.0 (NOTICE required), Indic Tiny TTS CC-BY-4.0 for acoustic weights plus MIT Vocos, and Kokoro LiteRT bundle Apache-2.0.
 
-Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen 0.5B, 1.5B and 3B GGUF model packs and supported speech packs can be downloaded on demand (Wi-Fi, or mobile data if explicitly approved).
+Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen3-4B Q4_K_M and supported speech packs can be downloaded on demand (Wi-Fi, or mobile data if explicitly approved).
 
 ## Shared owner-phone voice relay (review branch only)
 
