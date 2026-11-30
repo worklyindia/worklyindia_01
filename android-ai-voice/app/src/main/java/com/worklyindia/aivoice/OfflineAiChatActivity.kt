@@ -74,6 +74,7 @@ class OfflineAiChatActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isOpen = true
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
         ChatWorkTheme.applyWindow(this)
@@ -1104,7 +1105,11 @@ class OfflineAiChatActivity : Activity() {
         offlineRecording = false
         activeAudioRecord?.let { runCatching { it.stop() }; it.release() }
         val wakeServiceActive = WakeWordAssistantService.isRunning
-        if (!wakeServiceActive) worker.execute { engine.unload() }
+        if (!wakeServiceActive) worker.execute {
+            try { engine.unload() } finally { isOpen = false }
+        } else {
+            isOpen = false
+        }
         worker.shutdown()
         vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
         vitsPlayer = null
@@ -1112,6 +1117,8 @@ class OfflineAiChatActivity : Activity() {
     }
 
     companion object {
+        @Volatile var isOpen: Boolean = false
+            private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103
