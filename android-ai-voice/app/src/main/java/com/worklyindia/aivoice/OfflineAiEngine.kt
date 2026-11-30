@@ -40,9 +40,9 @@ class OfflineAiEngine {
         require(prompt.isNotBlank()) { "Enter a message first." }
         partialResponseListener = onPartial
         try {
-            // 160 tokens gives the small on-device models room to answer fully,
-            // while keeping replies bounded for mobile latency and memory.
-            val result = nativeGenerate(prompt.trim().take(4000), 160).trim()
+            // Qwen3-4B runs with a compact 1K native context to reduce KV-cache RAM.
+            // Keep the prompt/output bounded so the combined sequence fits safely.
+            val result = nativeGenerate(prompt.trim().take(3000), 128).trim()
             check(result.isNotEmpty()) { "The model returned an empty response. Try a shorter message or reload the model." }
             result
         } finally {
