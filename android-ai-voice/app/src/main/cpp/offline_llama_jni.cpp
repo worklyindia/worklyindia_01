@@ -126,7 +126,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     const int required = -llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
         nullptr, 0, true, true);
-    if (required <= 0 || required > 840) {
+    if (required <= 0 || required > 660) {
         return env->NewStringUTF("Message is too long for the offline model. Please shorten it.");
     }
 
