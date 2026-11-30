@@ -37,7 +37,8 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(10, "Display pop-ups while in background", "DEVICE-DEPENDENT", "Realme/OEM-specific background pop-up setting; Android has no universal permission intent."),
         Row(11, "Send full-screen notifications", "LIMITED", "Android 14+ lets users allow full-screen intents for eligible alarm/call use cases."),
         Row(12, "Alarms & reminders", "OPTIONAL", "Needed only for precise scheduled reminders on Android 12+."),
-        Row(13, "Turn screen on", "NOT A PERMISSION", "No universal grant switch. Screen wake behavior is controlled by supported notification, lock-screen and device policies.")
+        Row(13, "Turn screen on", "NOT A PERMISSION", "No universal grant switch. Screen wake behavior is controlled by supported notification, lock-screen and device policies."),
+        Row(14, "JARVIS Screen Reading & Control (Accessibility)", "REQUIRED FOR SCREEN CONTROL", "Required for JARVIS to read visible screen labels and support taps, typing and scrolling. Enable ChatWork Mobile Control in Android Accessibility settings. Screen content is read locally when a command needs it.")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,6 +118,7 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun buttonLabel(id: Int): String = when (id) {
         5, 6, 13 -> "View Android limitation / settings"
         10 -> "Open ChatWork App Info"
+        14 -> "Enable Accessibility Service"
         else -> "Open Android settings"
     }
 
@@ -143,6 +145,11 @@ class JarvisPermissionSetupActivity : Activity() {
         7 -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / unavailable on this Android version"
         8 -> if (Build.VERSION.SDK_INT >= 23 && Settings.canDrawOverlays(this)) "Status: Allowed" else "Status: Not allowed"
         9, 10, 13 -> "Status: Device/OEM-controlled; verify in the opened settings"
+        14 -> when {
+            !ChatWorkMobileControlService.enabled(this) -> "Status: Not enabled — screen reading/control unavailable"
+            MobileControlServiceRegistry.service == null -> "Status: Enabled; waiting for Accessibility service connection"
+            else -> "Status: Enabled and connected — JARVIS can read supported screen labels"
+        }
         11 -> if (Build.VERSION.SDK_INT >= 34) {
             if (getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) "Status: Allowed" else "Status: Not allowed"
         } else "Status: Android version does not expose this special-access switch"
@@ -169,6 +176,7 @@ class JarvisPermissionSetupActivity : Activity() {
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9, 10, 13 -> appInfo()
+            14 -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             11 -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, appUri) else appInfo()
             12 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri) else appInfo()
             else -> appInfo()
