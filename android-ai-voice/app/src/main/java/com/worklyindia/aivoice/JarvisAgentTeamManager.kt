@@ -141,15 +141,37 @@ Create 3 to 5 short, practical, independently checkable steps. Use the same lang
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
 """.trimIndent()
-            val plan = JarvisSettingsStore.generateReply(context, planPrompt, config)
-            val steps = plan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
-                .filter { it.isNotBlank() }.take(5)
+            val draftPlan = JarvisSettingsStore.generateReply(context, planPrompt, config)
+            // Self-review the plan once before execution. Resolve non-critical ambiguity
+            // with conservative defaults; ask the user only for essential missing input,
+            // permission, or an irreversible/consequential choice.
+            val reviewPrompt = """
+You are JARVIS Operations Manager performing a mandatory plan quality review.
+Original user request: $goal
+Specialist teams: ${assigned.joinToString { it.title }}
+Draft plan:
+$draftPlan
+
+Review the plan for missing dependencies, duplicate steps, unnecessary steps, unsafe actions,
+and whether each step is directly relevant to the user's goal.
+Rules:
+- Keep 3 to 5 short, executable and verifiable steps.
+- Do not ask questions for details that can be safely inferred or handled with a conservative default.
+- If a detail is non-essential, state the assumption inside the relevant step and continue.
+- Only mark an essential blocker if work genuinely cannot proceed without user input or permission.
+- Do not claim work has already been executed.
+- Use the user's language.
+Return only a numbered checklist, one step per line.
+""".trimIndent()
+            val reviewedPlan = JarvisSettingsStore.generateReply(context, reviewPrompt, config)
+            val steps = reviewedPlan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
+                .filter { it.isNotBlank() && it !in setOf("-", "•") }.take(5)
             if (steps.isEmpty()) {
-                updateStatus(context, id, "NEEDS_REVIEW", "The manager did not return a usable checklist. Please retry.")
-                return "The manager could not prepare a usable plan. Please try again."
+                updateStatus(context, id, "NEEDS_REVIEW", "The manager could not prepare a valid reviewed plan. No task action was claimed.")
+                return "JARVIS plan review did not return a usable checklist. No work was marked complete; please retry once."
             }
             val planned = initial.copy(status = "IN_PROGRESS", steps = steps,
-                report = "Plan prepared. Specialist teams are starting the supported parts.", updatedAt = System.currentTimeMillis())
+                report = "Plan prepared and self-reviewed. Non-essential ambiguity will use conservative defaults; only essential blockers will be escalated.", updatedAt = System.currentTimeMillis())
             saveTask(context, planned)
             val outcome = executeSpecialists(context, goal, assigned, config, steps)
             val updated = planned.copy(status = outcome.status, progress = outcome.progress,
