@@ -528,8 +528,10 @@ class OfflineAiChatActivity : Activity() {
         if (JarvisSettingsStore.selectedLocalQwenModel(this) == null) {
             val savedId = getSharedPreferences("workly_qwen_models", MODE_PRIVATE)
                 .getString("selected_model_id", null)
-            val ready = QwenModelManager(this).models.firstOrNull { it.id == savedId }
-            if (ready != null && QwenModelManager(this).snapshot(ready).state == QwenModelManager.State.READY) {
+            val manager = QwenModelManager(this)
+            val readyModels = manager.models.filter { manager.snapshot(it).state == QwenModelManager.State.READY }
+            val ready = readyModels.firstOrNull { it.id == savedId } ?: readyModels.firstOrNull()
+            if (ready != null) {
                 runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(this, ready.id) }
             }
         }
