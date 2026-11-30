@@ -6,6 +6,7 @@ import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -174,7 +175,7 @@ class JarvisPermissionSetupActivity : Activity() {
             3 -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
             4 -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, appUri) else appInfo()
             5 -> appInfo()
-            6 -> if (Build.VERSION.SDK_INT >= 29) Intent("android.settings.panel.action.INTERNET_CONNECTIVITY") else Intent(Settings.ACTION_WIFI_SETTINGS)
+            6 -> appInfo()
             7 -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, appUri) else appInfo()
             8 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, appUri) else appInfo()
             9 -> Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS").setData(appUri)
@@ -193,7 +194,7 @@ class JarvisPermissionSetupActivity : Activity() {
         } else if (id == 5) {
             Toast.makeText(this, "Premium SMS can create carrier charges. ChatWork does not request SMS sending access; use Android Settings > Apps > Special app access > Premium SMS access only for an app that genuinely needs it.", Toast.LENGTH_LONG).show()
         } else if (id == 6) {
-            Toast.makeText(this, "Android 10+ does not let ordinary apps switch Wi-Fi directly. Use the Internet panel to choose Wi-Fi or a network.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "If your phone exposes Wi-Fi control access, find it under Settings > Apps > Special app access > Wi-Fi control > ChatWork. Android 10+ still blocks ordinary apps from directly switching Wi-Fi; JARVIS must use the Internet panel.", Toast.LENGTH_LONG).show()
         } else if (id == 13) {
             Toast.makeText(this, "Check Android Settings > Apps > Special app access > Turn screen on, if your device exposes this switch. It may be OEM-restricted.", Toast.LENGTH_LONG).show()
         }
@@ -202,7 +203,7 @@ class JarvisPermissionSetupActivity : Activity() {
     private fun appOpAllowed(operation: String): Boolean = runCatching {
         val ops = getSystemService(AppOpsManager::class.java)
         val mode = ops.checkOpNoThrow(operation, android.os.Process.myUid(), packageName)
-        mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
+        mode == AppOpsManager.MODE_ALLOWED
     }.getOrDefault(false)
 
     private fun tryOpen(intent: Intent): Boolean = try {
