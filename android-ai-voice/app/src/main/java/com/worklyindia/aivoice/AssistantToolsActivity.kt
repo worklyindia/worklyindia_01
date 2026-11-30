@@ -68,7 +68,7 @@ class AssistantToolsActivity : Activity() {
         addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {\n            isFillViewport = true\n            addView(root)\n        })
         when {
             intent.getBooleanExtra("open_reminder_editor", false) -> scheduleReminder()
             intent.getBooleanExtra("open_calendar_editor", false) -> addCalendarEvent()
