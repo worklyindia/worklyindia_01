@@ -72,9 +72,23 @@ class AssistantToolsActivity : Activity() {
             isFillViewport = true
             addView(root)
         })
+        // Explicit entry points let the JARVIS agent open every Assistant Tools
+        // workflow directly, then inspect the real dialog/screen before proceeding.
         when {
+            intent.getBooleanExtra("open_ai_active_setup", false) -> toggleAssistant()
+            intent.getBooleanExtra("open_test_ai_connection", false) -> testAiConnection()
+            intent.getBooleanExtra("open_add_memory", false) -> addMemory()
+            intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
+            intent.getBooleanExtra("open_import_documents", false) -> chooseFile()
+            intent.getBooleanExtra("open_manage_documents", false) -> manageImportedDocuments()
+            intent.getBooleanExtra("open_call_manager", false) -> openCallManager()
+            intent.getBooleanExtra("open_choose_contact", false) -> chooseContactToCall()
             intent.getBooleanExtra("open_reminder_editor", false) -> scheduleReminder()
+            intent.getBooleanExtra("open_manage_reminders", false) -> manageReminders()
             intent.getBooleanExtra("open_calendar_editor", false) -> addCalendarEvent()
+            intent.getBooleanExtra("open_installed_apps", false) -> showApps()
+            intent.getBooleanExtra("open_permission_setup", false) ->
+                startActivity(Intent(this, JarvisPermissionSetupActivity::class.java))
         }
     }
 
