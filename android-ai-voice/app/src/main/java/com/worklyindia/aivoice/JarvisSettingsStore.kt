@@ -118,7 +118,13 @@ object JarvisSettingsStore {
    else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
    h.outputStream.use{it.write(body.toString().toByteArray())};val code=h.responseCode
    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();val o=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-   check(code in 200..299){o.optJSONObject("error")?.optString("message")?.ifBlank{"AI provider HTTP $code"}?:o.optString("message").ifBlank{"AI provider HTTP $code"}}
+   val providerError = o.optJSONObject("error")?.optString("message")?.ifBlank { null }
+    ?: o.optString("message").ifBlank { "AI provider request failed" }
+   val retryAfter = h.getHeaderField("Retry-After")?.trim()?.takeIf { it.isNotBlank() }
+   check(code in 200..299) {
+    "AI provider HTTP $code: $providerError" +
+     if (retryAfter != null) " (Retry-After: $retryAfter)" else ""
+   }
    val answer=if(gem)o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty() else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
    return answer.trim().also{check(it.isNotBlank()){"Selected AI provider returned an empty reply."}}
   }finally{h.disconnect()}
