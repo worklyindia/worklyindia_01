@@ -130,6 +130,7 @@ object JarvisApiStore {
    val entry=providers.getOrNull(cloudIndex) ?: continue
    var connection:java.net.HttpURLConnection?=null
    try {
+    val requestStartedAt=android.os.SystemClock.elapsedRealtime()
     val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
     val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=readTimeoutMs;doOutput=true;setRequestProperty("Content-Type","application/json")}
     connection=h
@@ -145,7 +146,6 @@ object JarvisApiStore {
     val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
     val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
     check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
-    val requestStartedAt=android.os.SystemClock.elapsedRealtime()
     val answer=when(entry.provider.format){
      "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
      "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
