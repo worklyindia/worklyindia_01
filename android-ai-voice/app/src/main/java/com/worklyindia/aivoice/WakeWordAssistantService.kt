@@ -235,7 +235,10 @@ class WakeWordAssistantService : Service() {
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
                                 MobileActionEngine.execute(this, userText, jarvisConfig)
                             } else null
-                            val teamResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && actionResult == null) {
+                            val teamResult = if (
+                                memoryResult == null && roleRulesResult == null && awayModeResult == null &&
+                                actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
+                            ) {
                                 JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                             } else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
