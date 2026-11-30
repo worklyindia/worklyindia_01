@@ -110,8 +110,15 @@ object JarvisApiStore {
    } finally { engine.unload() }
   }
   val online=hasValidatedInternet(c)
-  if(!online && localModelId==null) error("No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline.")
-  val localAt=if(localModelId==null)-1 else if(!online) 0 else localPriority(c,providers.size)
+  if(!online) {
+   check(localModelId!=null) { "No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline." }
+   val answer=tryLocal()
+   rememberLastUsed(c,"local_qwen",localModelId)
+   return answer
+  }
+  // Online: try every configured cloud API in the exact saved order.
+  // Local Qwen is only the final fallback after every cloud API fails.
+  val localAt=if(localModelId==null)-1 else providers.size
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
