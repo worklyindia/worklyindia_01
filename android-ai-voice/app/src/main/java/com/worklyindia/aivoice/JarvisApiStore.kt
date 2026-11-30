@@ -53,12 +53,38 @@ object JarvisApiStore {
    write(c,migrated);migrated
   }
  }.getOrDefault(emptyList())
- fun generateReply(c:Context,prompt:String):String {
+ fun localPriority(c:Context, apiCount:Int):Int {
+  return prefs(c).getInt("local_fallback_priority",apiCount).coerceIn(0,apiCount)
+ }
+ fun setLocalPriority(c:Context, priority:Int) {
+  check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
+ }
+ fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
   val providers=entries(c)
-  check(providers.isNotEmpty()){"Add at least one AI API in JARVIS AI API Manager."}
+  check(providers.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
   val system="You are JARVIS, an Android-first mobile AI companion. Plan carefully, never claim an action succeeded unless its tool result confirms it, and write clean spoken sentences without Markdown."
   val failures=mutableListOf<String>()
-  providers.forEachIndexed{index,entry->
+  fun tryLocal():String {
+   val manager=QwenModelManager(c)
+   val model=manager.models.firstOrNull{it.id==localModelId} ?: error("Selected local Qwen model is not in the model catalog.")
+   val file=manager.file(model)
+   check(manager.valid(file,model)){"\${model.title} is missing or incomplete. Open Download Models and download it again."}
+   val engine=OfflineAiEngine()
+   try {
+    check(engine.loadModel(file)){"\${model.title} could not load on this phone. Try Qwen 2.5 0.5B if memory is limited."}
+    return engine.generate(prompt)
+   } finally { engine.unload() }
+  }
+  val localAt=if(localModelId==null)-1 else localPriority(c,providers.size)
+  val total=providers.size+(if(localModelId!=null)1 else 0)
+  for(slot in 0 until total) {
+   if(slot==localAt) {
+    try { return tryLocal() }
+    catch(error:Exception) { failures.add("Local Qwen: "+(error.message ?: "model inference failed").take(220)) }
+    continue
+   }
+   val cloudIndex=if(localModelId!=null && slot>localAt)slot-1 else slot
+   val entry=providers.getOrNull(cloudIndex) ?: continue
    var connection:java.net.HttpURLConnection?=null
    try {
     val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
@@ -83,11 +109,10 @@ object JarvisApiStore {
     }.trim()
     check(answer.isNotBlank()){"Provider returned an empty response."}
     return answer
-   }catch(error:Exception){
-    failures.add("${index+1}. ${entry.provider.label}: ${error.message.orEmpty().take(180)}")
-   }finally{connection?.disconnect()}
+   }catch(error:Exception){ failures.add("\${entry.provider.label}: \${error.message.orEmpty().take(180)}") }
+   finally{connection?.disconnect()}
   }
-  throw IllegalStateException("All configured JARVIS AI APIs failed. Fallback attempts:\n"+failures.joinToString("\n"))
+  throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
  }
  fun save(c:Context,providerId:String,key:String,model:String,endpoint:String) {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
