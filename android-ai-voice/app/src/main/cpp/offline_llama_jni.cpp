@@ -103,7 +103,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::lock_guard<std::mutex> lock(engine_mutex);
     if (model == nullptr) return env->NewStringUTF("Offline AI model is not loaded.");
 
-    // Qwen2.5 uses the ChatML conversation format.
+    // Qwen3 uses the ChatML conversation format with an explicit non-thinking mode for fast mobile replies.
     const std::string system_prompt =
         "<|im_start|>system\n"
         "You are JARVIS, a helpful offline assistant running a small Qwen model on an Android phone. "
@@ -150,7 +150,10 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     struct llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.25f));
+    // Qwen3's recommended balanced sampling keeps local answers less repetitive.
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.95f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.6f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     llama_batch batch = llama_batch_get_one(tokens.data(), token_count);
