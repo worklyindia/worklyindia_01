@@ -242,9 +242,10 @@ class WakeWordAssistantService : Service() {
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val learnedContext = JarvisPersonalLearning.context(this)
                                 val improvementContext = JarvisSelfImprovement.context(this)
-                                val allMemoryContext = listOf(memoryContext, learnedContext, improvementContext).filter { it.isNotBlank() }.joinToString("\n")
+                                val roleAndRules = JarvisRoleRules.promptContext(this)
+                                val allMemoryContext = listOf(memoryContext, learnedContext, improvementContext, roleAndRules).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
-                                    else "User-approved memory, low-risk personalization and local aggregate action-quality feedback (use only when relevant):\n$allMemoryContext\n\nConversation:\n$history"
+                                    else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
