@@ -216,6 +216,7 @@ class WakeWordAssistantService : Service() {
                         if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
                         if (userText.isNotBlank()) {
                             val diagnosticsTurnStartedAt = SystemClock.elapsedRealtime()
+                            JarvisApiStore.clearLastUsed(this)
                             JarvisConversationDiagnostics.input(this, diagnosticsSessionId, userText, jarvisConfig.provider)
                             JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "speech_recognized")
                             // Persist only coarse JARVIS usage timing and explicit low-risk style preferences.
@@ -295,11 +296,15 @@ class WakeWordAssistantService : Service() {
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
                             val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
-                            val activeModel = JarvisSettingsStore.selectedLocalQwenModel(this)
-                                ?: JarvisApiStore.entries(this).firstOrNull { it.provider.id == jarvisConfig.provider }?.model
-                                ?: if (jarvisConfig.provider == "gemini") "gemini-2.5-flash" else "openai/gpt-oss-20b"
+                            val activeProvider = JarvisApiStore.lastUsedProvider(this)
+                                ?: if (actionResult != null || memoryResult != null || roleRulesResult != null || awayModeResult != null) "native_action"
+                                else jarvisConfig.provider
+                            val activeModel = JarvisApiStore.lastUsedModel(this)
+                                ?: JarvisSettingsStore.selectedLocalQwenModel(this)
+                                ?: JarvisApiStore.entries(this).firstOrNull { it.provider.id == activeProvider }?.model
+                                ?: if (activeProvider == "gemini") "gemini-2.5-flash" else "configured_default"
                             JarvisConversationDiagnostics.reply(
-                                this, diagnosticsSessionId, cleanAnswer, jarvisConfig.provider, activeModel,
+                                this, diagnosticsSessionId, cleanAnswer, activeProvider, activeModel,
                                 SystemClock.elapsedRealtime() - diagnosticsTurnStartedAt
                             )
                             JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "ai_reply_ready")
