@@ -14,6 +14,7 @@ object MobileActionEngine {
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
+        JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { result ->
             JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or contact picker"))
             JarvisAgentTaskManager.markStepRunning(context, 0)
