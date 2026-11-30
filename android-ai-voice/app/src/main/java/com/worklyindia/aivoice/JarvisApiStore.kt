@@ -69,9 +69,23 @@ object JarvisApiStore {
   check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
  }
  fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
-  val providers=entries(c)
-  check(providers.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
-  val system="You are JARVIS, an Android-first mobile AI companion. Plan carefully, never claim an action succeeded unless its tool result confirms it, and write clean spoken sentences without Markdown."
+  val savedProviders=entries(c)
+  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
+  // Route by task complexity using only models the user has actually configured.
+  // Original priority remains the tie-breaker and every configured provider remains a fallback.
+  val complexityText=prompt.lowercase(java.util.Locale.ROOT)
+  val complexTask=Regex("\\b(analy[sz]e|architecture|debug|diagnos|research|compare|multi.?step|plan|reason|strategy|implement|refactor|security|database|migration|long.?term|complex|detailed|review|audit|કોડ|વિશ્લેષણ|योजना|विश्लेषण|जटिल|रिसर्च)\\b").containsMatchIn(complexityText) ||
+   complexityText.length>1800
+  fun modelTier(entry:Entry):Int {
+   val name=(entry.model+" "+entry.provider.id).lowercase(java.util.Locale.ROOT)
+   val strong=Regex("(reason|reasoner|thinking|opus|sonnet|pro|r1|70b|72b|32b|27b|large|max)").containsMatchIn(name)
+   val fast=Regex("(flash|mini|haiku|8b|small|fast|instant|0\\.5b|0\\.6b|1\\.5b|3b)").containsMatchIn(name)
+   return when { complexTask && strong->0; !complexTask && fast->0; complexTask && fast->2; !complexTask && strong->2; else->1 }
+  }
+  val providers=savedProviders.withIndex().sortedWith(compareBy<IndexedValue<Entry>>({modelTier(it.value)},{it.index})).map{it.value}
+  val maxTokens=if(complexTask)1400 else 650
+  val readTimeoutMs=if(complexTask)45000 else 25000
+  val system="You are JARVIS, an Android-first mobile AI companion. Select an answer strategy suited to the task. For simple commands, answer directly and briefly. For complex work, reason carefully, structure the steps, check assumptions, and state blockers. Never claim an action succeeded unless its tool result confirms it. Write clean spoken sentences without Markdown."
   val failures=mutableListOf<String>()
   fun tryLocal():String {
    val manager=QwenModelManager(c)
@@ -103,12 +117,12 @@ object JarvisApiStore {
    var connection:java.net.HttpURLConnection?=null
    try {
     val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
-    val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=15000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json")}
+    val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=readTimeoutMs;doOutput=true;setRequestProperty("Content-Type","application/json")}
     connection=h
     val body=when(entry.provider.format){
-     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",900))
-     "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",900).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
-     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",900)
+     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",maxTokens))
+     "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",maxTokens).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
+     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",if(complexTask)0.25 else 0.5).put("max_tokens",maxTokens)
     }
     if(entry.provider.format=="anthropic"){h.setRequestProperty("x-api-key",entry.apiKey);h.setRequestProperty("anthropic-version","2023-06-01")}
     else if(entry.provider.format!="gemini") h.setRequestProperty("Authorization","Bearer "+entry.apiKey)
