@@ -106,7 +106,7 @@ object JarvisApiStore {
    val memoryInfo=android.app.ActivityManager.MemoryInfo()
    (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
    check(manager.isSupported(model,memoryInfo.availMem)) {
-    "Qwen3-4B needs about 768 MB of currently available RAM to attempt loading. Close background apps and retry; the model stays safely stored."
+    "Qwen3-4B needs about 512 MB of currently available RAM to attempt loading. Close background apps and retry; the model stays safely stored."
    }
    val engine=OfflineAiEngine()
    try {
