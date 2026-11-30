@@ -53,34 +53,14 @@ object JarvisAgentTeamManager {
         val explicitAgentRequest = lower.startsWith("agent ") || lower.startsWith("agent,") ||
             lower.startsWith("agent team") || lower.startsWith("team ") ||
             lower.startsWith("manager ") || lower.startsWith("jarvis agent")
-        // Route clear task requests to the Operations Manager even when the user
-        // does not say "Agent". Ordinary questions and conversation stay in chat.
-        val naturalTaskRequest = listOf(
-            "search ", "search karo ", "web search ", "google pe ", "internet pe ",
-            "find ", "look up ", "research ", "compare ", "latest ", "news ",
-            "weather", "mausam", "aaj ka rate", "price check", "khojo ", "dhundo ",
-            "pata karo ", "तलाश ", "खोज ", "मौसम", "खबर", "तुलना ",
-            "remind me ", "set a reminder", "yaad dilana ", "yaad dila ",
-            "याद दिलाना ", "रिमाइंडर ", "write ", "draft ", "translate ",
-            "summarize ", "likh do ", "अनुवाद ", "email likh ", "message likh ",
-            "open ", "launch ", "start ", "tap ", "scroll ", "wifi settings",
-            "bluetooth settings", "phone settings", "app kholo", "khol do ",
-            "show teams", "list teams", "team list", "teams batao", "show tasks",
-            "list tasks", "task status", "team status", "status report", "pending tasks",
-            "kaam ka status", "fix ", "debug ", "review code", "build apk", "github "
-        ).any { lower.startsWith(it) } ||
-            Regex("^.+\\s+(kholo|khol do|chalao|open karo|launch karo|start karo)$").containsMatchIn(lower) ||
-            (
-                lower.length >= 18 &&
-                listOf(
-                    "please ", "can you ", "could you ", "help me ", "make ", "create ",
-                    "build ", "fix ", "solve ", "complete ", "finish ", "check and ",
-                    "kar do", "karke do", "bana do", "taiyar karo", "theek karo",
-                    "sudhar do", "mere liye", "mujhe chahiye", "karna hai",
-                    "कर दो", "बना दो", "ठीक करो", "पूरा करो", "मेरे लिए", "करना है"
-                ).any { lower.contains(it) }
-            )
-        if (!explicitAgentRequest && !naturalTaskRequest) return null
+        // Planning is opt-in. Ordinary conversation and short phone commands
+        // must not enter the slow specialist-team workflow.
+        val explicitPlanRequest = listOf(
+            "plan banao", "plan bana do", "plan bana", "team work", "team ko do",
+            "team se karvao", "team se karwao", "agent plan", "kaam ka plan",
+            "योजना बनाओ", "प्लान बनाओ"
+        ).any { lower.contains(it) }
+        if (!explicitAgentRequest && !explicitPlanRequest) return null
         val goal = if (explicitAgentRequest) request.replace(
             Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
         ).trim() else request
@@ -137,35 +117,13 @@ object JarvisAgentTeamManager {
 You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
 User task: $goal
-Create 3 to 5 short, practical, independently checkable steps. Use the same language as the user.
+Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
 """.trimIndent()
             val draftPlan = JarvisSettingsStore.generateReply(context, planPrompt, config)
-            // Self-review the plan once before execution. Resolve non-critical ambiguity
-            // with conservative defaults; ask the user only for essential missing input,
-            // permission, or an irreversible/consequential choice.
-            val reviewPrompt = """
-You are JARVIS Operations Manager performing a mandatory plan quality review.
-Original user request: $goal
-Specialist teams: ${assigned.joinToString { it.title }}
-Draft plan:
-$draftPlan
-
-Review the plan for missing dependencies, duplicate steps, unnecessary steps, unsafe actions,
-and whether each step is directly relevant to the user's goal.
-Rules:
-- Keep 3 to 5 short, executable and verifiable steps.
-- Do not ask questions for details that can be safely inferred or handled with a conservative default.
-- If a detail is non-essential, state the assumption inside the relevant step and continue.
-- Only mark an essential blocker if work genuinely cannot proceed without user input or permission.
-- Do not claim work has already been executed.
-- Use the user's language.
-Return only a numbered checklist, one step per line.
-""".trimIndent()
-            val reviewedPlan = JarvisSettingsStore.generateReply(context, reviewPrompt, config)
-            val steps = reviewedPlan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
-                .filter { it.isNotBlank() && it !in setOf("-", "•") }.take(5)
+            // One model round-trip for voice planning; execution below still verifies outcomes.
+            val steps = draftPlan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
             if (steps.isEmpty()) {
                 updateStatus(context, id, "NEEDS_REVIEW", "The manager could not prepare a valid reviewed plan. No task action was claimed.")
                 return "JARVIS plan review did not return a usable checklist. No work was marked complete; please retry once."
@@ -401,7 +359,13 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
     }
 
     fun saveTask(context: Context, task: Task) {
+        if (task.status == "COMPLETED") { deleteTask(context, task.id); return }
         save(context, listOf(task) + tasks(context).filterNot { it.id == task.id })
+    }
+
+    /** Remove a task manually or immediately after verified completion. */
+    fun deleteTask(context: Context, id: String) {
+        save(context, tasks(context).filterNot { it.id == id })
     }
 
     private fun save(context: Context, list: List<Task>) {
