@@ -82,12 +82,12 @@ object JarvisConversationDiagnostics {
     private fun sanitize(raw: String): String {
         var value = raw
         value = value.replace(
-            Regex("""(?i)\\b(?:password|passcode|otp|one[- ]time code|api[_ -]?key|access token|refresh token|secret)\\b\\s*(?:is|:|=)?\\s*[^\\s,;]{4,}"""),
+            Regex("""(?i)\b(?:password|passcode|otp|one[- ]time code|api[_ -]?key|access token|refresh token|secret)\b\s*(?:is|:|=)?\s*[^\s,;]{4,}"""),
             "[credential redacted]"
         )
-        value = value.replace(Regex("""(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+"""), "Bearer [redacted]")
-        value = value.replace(Regex("""\\b(?:sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{16,})\\b"""), "[key redacted]")
-        val messageCommand = Regex("""(?is)\\b(?:send|bhej|bhejo|likh|forward)\\b.{0,100}\\b(?:message|msg|sms|whatsapp)\\b|\\b(?:message|msg|sms)\\b.{0,100}\\b(?:send|bhej|bhejo|forward)\\b""")
+        value = value.replace(Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+"""), "Bearer [redacted]")
+        value = value.replace(Regex("""\b(?:sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{16,})\b"""), "[key redacted]")
+        val messageCommand = Regex("""(?is)\b(?:send|bhej|bhejo|likh|forward)\b.{0,100}\b(?:message|msg|sms|whatsapp)\b|\b(?:message|msg|sms)\b.{0,100}\b(?:send|bhej|bhejo|forward)\b""")
         if (messageCommand.containsMatchIn(value)) value = "[message-related command redacted]"
         return value.take(8000)
     }
