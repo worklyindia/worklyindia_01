@@ -27,6 +27,18 @@ object MobileActionEngine {
             }
             return result
         }
+        // Let users reach the permission/setup screens before Accessibility is enabled.
+        if (MobileControlServiceRegistry.service == null) {
+            val request = spokenRequest.lowercase(Locale.ROOT)
+            val setupDestination = when {
+                request.contains("assistant tools") || request.contains("assistant tool") -> "assistant_tools"
+                request.contains("mobile control") -> "mobile_control"
+                request.contains("accessibility") || request.contains("permission setup") ||
+                    request.contains("special permission") -> "permission_setup"
+                else -> null
+            }
+            if (setupDestination != null) return openAssistantTool(context, setupDestination)
+        }
         return executeAdaptive(context, spokenRequest, config)
     }
 
@@ -497,8 +509,6 @@ ${afterScreen.take(4500)}
             "installed_apps", "open_installed_app", "choose_app" ->
                 Intent(context, AssistantToolsActivity::class.java)
                     .putExtra("open_installed_apps", true)
-            "memory", "imported_documents", "call_manager", "choose_contact" ->
-                Intent(context, AssistantToolsActivity::class.java)
             else -> return "That JARVIS Assistant Tool is not in the supported destination list. Ask me to open Assistant Tools so I can inspect its visible options."
         }
         return runCatching {
