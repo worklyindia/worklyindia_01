@@ -11,6 +11,8 @@ import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -30,6 +32,8 @@ class WakeWordAssistantService : Service() {
     private val diagnosticsSessionId = JarvisConversationDiagnostics.newSessionId()
     @Volatile private var worker = Executors.newSingleThreadExecutor()
     @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var noiseSuppressor: NoiseSuppressor? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var stopRequested = false
     @Volatile private var serviceDestroyed = false
@@ -155,7 +159,7 @@ class WakeWordAssistantService : Service() {
                     updateNotification("Microphone interrupted · reconnecting…")
                     publishStatus(STATUS_LOADING, "Reconnecting the microphone…")
                     runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
-                    runCatching { activeAudio.release() }
+                    runCatching { releaseAudioEffects(); activeAudio.release() }
                     recorder = null
                     var replacement: AudioRecord? = null
                     var lastFailure: Exception? = null
@@ -185,9 +189,9 @@ class WakeWordAssistantService : Service() {
                     energy += sample * sample
                 }
                 val rms = sqrt(energy / count)
-                val inConversation = SystemClock.elapsedRealtime() < conversationUntil
-                val detected = if (inConversation && rms >= VOICE_RMS_THRESHOLD) "FOLLOW_UP"
-                    else session.accept(buffer, count).orEmpty()
+                // Ambient speech energy alone must never start a new command.
+                // Require the trained wake phrase for every turn, even in follow-up window.
+                val detected = session.accept(buffer, count).orEmpty()
                 if (detected.isNotBlank()) {
                         session.reset()
                         wakeDisplayForWakeWord()
@@ -481,12 +485,34 @@ class WakeWordAssistantService : Service() {
             check(next.state == AudioRecord.STATE_INITIALIZED) { "Could not initialize the microphone (state=${next.state})." }
             next.startRecording()
             check(next.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start microphone recording." }
+            // Attach Android/vendor DSP when available to reduce steady background
+            // noise and prevent the assistant speaker from feeding back into the mic.
+            releaseAudioEffects()
+            if (NoiseSuppressor.isAvailable()) {
+                noiseSuppressor = runCatching {
+                    NoiseSuppressor.create(next.audioSessionId)?.apply { enabled = true }
+                }.getOrNull()
+            }
+            if (AcousticEchoCanceler.isAvailable()) {
+                echoCanceler = runCatching {
+                    AcousticEchoCanceler.create(next.audioSessionId)?.apply { enabled = true }
+                }.getOrNull()
+            }
             recorder = next
             return next
         } catch (failure: Exception) {
-            runCatching { next.release() }
+            runCatching { releaseAudioEffects(); next.release() }
             throw failure
         }
+    }
+
+    private fun releaseAudioEffects() {
+        runCatching { noiseSuppressor?.enabled = false }
+        runCatching { noiseSuppressor?.release() }
+        noiseSuppressor = null
+        runCatching { echoCanceler?.enabled = false }
+        runCatching { echoCanceler?.release() }
+        echoCanceler = null
     }
 
     /** Ignore the speaker's tail audio so the assistant does not wake itself after speaking. */
@@ -548,6 +574,7 @@ class WakeWordAssistantService : Service() {
         JarvisSettingsStore.setActive(this, false)
         running.set(false)
         runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
+        releaseAudioEffects()
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
