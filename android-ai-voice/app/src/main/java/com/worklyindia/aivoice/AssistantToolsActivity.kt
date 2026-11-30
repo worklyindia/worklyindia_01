@@ -57,6 +57,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
         addButton("JARVIS Self-Improvement · Action feedback") { selfImprovementSettings() }
+        addButton("JARVIS AI Roles & User Rules · Add / Edit / Delete") { manageRoleRules() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
@@ -80,6 +81,7 @@ class AssistantToolsActivity : Activity() {
             intent.getBooleanExtra("open_test_ai_connection", false) -> testAiConnection()
             intent.getBooleanExtra("open_add_memory", false) -> addMemory()
             intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
+            intent.getBooleanExtra("open_role_rules", false) -> manageRoleRules()
             intent.getBooleanExtra("open_import_documents", false) -> chooseFile()
             intent.getBooleanExtra("open_manage_documents", false) -> manageImportedDocuments()
             intent.getBooleanExtra("open_call_manager", false) -> openCallManager()
@@ -388,6 +390,129 @@ class AssistantToolsActivity : Activity() {
             }
             .setPositiveButton("Close", null)
             .show()
+    }
+
+    private fun manageRoleRules() {
+        val options = arrayOf(
+            "Edit JARVIS AI Role / Personality",
+            "Edit My User Role",
+            "View / Edit / Enable / Delete Rules",
+            "Add a new Rule"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Roles & Rules")
+            .setMessage("Roles and rules are stored locally on this device. User rules have priority over the configurable AI persona.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editRole("JARVIS AI Role", JarvisRoleRules.aiRole(this), true)
+                    1 -> editRole("My User Role", JarvisRoleRules.userRole(this), false)
+                    2 -> manageRulesList()
+                    3 -> editRule(null)
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun editRole(title: String, current: String, aiRole: Boolean) {
+        val editor = EditText(this).apply {
+            setText(current)
+            minLines = 5
+            maxLines = 12
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = if (aiRole) "Describe JARVIS's role, thinking style and behavior" else "Describe your role, preferences and how JARVIS should assist you"
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(editor)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save Role") { _, _ ->
+                val value = editor.text.toString().trim()
+                if (aiRole) JarvisRoleRules.setAiRole(this, value)
+                else JarvisRoleRules.setUserRole(this, value)
+                Toast.makeText(this, "Role saved locally.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun manageRulesList() {
+        val rules = JarvisRoleRules.listRules(this)
+        if (rules.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("JARVIS Rules")
+                .setMessage("No custom rules yet. Add a rule to define how JARVIS should behave.")
+                .setPositiveButton("Add Rule") { _, _ -> editRule(null) }
+                .setNegativeButton("Close", null).show()
+            return
+        }
+        val labels = rules.mapIndexed { index, rule ->
+            "${index + 1}. [${rule.owner}] ${rule.title} · ${if (rule.enabled) "ON" else "OFF"}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Select a Rule to Edit")
+            .setItems(labels) { _, index -> editRule(rules[index]) }
+            .setNeutralButton("Add Rule") { _, _ -> editRule(null) }
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun editRule(existing: JarvisRoleRules.Rule?) {
+        val titleInput = EditText(this).apply {
+            hint = "Rule title"
+            setText(existing?.title.orEmpty())
+        }
+        val instructionInput = EditText(this).apply {
+            hint = "Write the exact behavior JARVIS should follow"
+            setText(existing?.instruction.orEmpty())
+            minLines = 4
+            maxLines = 10
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val owner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@AssistantToolsActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("USER", "AI"))
+            setSelection(if (existing?.owner == "AI") 1 else 0)
+        }
+        val enabled = android.widget.CheckBox(this).apply {
+            text = "Rule enabled"
+            isChecked = existing?.enabled ?: true
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 8)
+            addView(titleInput)
+            addView(instructionInput)
+            addView(TextView(this@AssistantToolsActivity).apply { text = "Rule owner" })
+            addView(owner)
+            addView(enabled)
+        }
+        val builder = AlertDialog.Builder(this).setTitle(if (existing == null) "Add JARVIS Rule" else "Edit JARVIS Rule")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                val instruction = instructionInput.text.toString().trim()
+                if (title.isBlank() || instruction.isBlank()) {
+                    Toast.makeText(this, "Enter both a rule title and instruction.", Toast.LENGTH_LONG).show()
+                } else {
+                    val saved = if (existing == null) {
+                        JarvisRoleRules.addRule(this, title, instruction, owner.selectedItem.toString()) != null
+                    } else {
+                        JarvisRoleRules.updateRule(this, existing.id, title, instruction, enabled.isChecked, owner.selectedItem.toString())
+                    }
+                    Toast.makeText(this, if (saved) "Rule saved locally." else "Could not save rule (maximum 100 rules).", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (existing != null) {
+            builder.setNeutralButton("Delete") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Delete rule '${existing.title}'?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        JarvisRoleRules.deleteRule(this, existing.id)
+                        Toast.makeText(this, "Rule deleted.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        builder.show()
     }
 
     private fun chooseFile() {
