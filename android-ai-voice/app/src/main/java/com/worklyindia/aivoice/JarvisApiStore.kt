@@ -110,7 +110,7 @@ object JarvisApiStore {
    }
    val engine=OfflineAiEngine()
    try {
-    check(engine.loadModel(file)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
+    check(engine.loadModel(file, c)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
     return engine.generate(prompt)
    } finally { engine.unload() }
   }
