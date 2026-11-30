@@ -27,6 +27,7 @@ import org.json.JSONObject
  */
 class WakeWordAssistantService : Service() {
     private val running = AtomicBoolean(false)
+    private val diagnosticsSessionId = JarvisConversationDiagnostics.newSessionId()
     @Volatile private var worker = Executors.newSingleThreadExecutor()
     @Volatile private var recorder: AudioRecord? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
@@ -214,6 +215,9 @@ class WakeWordAssistantService : Service() {
                         val recognizedLanguage = recognized.second
                         if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
                         if (userText.isNotBlank()) {
+                            val diagnosticsTurnStartedAt = SystemClock.elapsedRealtime()
+                            JarvisConversationDiagnostics.input(this, diagnosticsSessionId, userText, jarvisConfig.provider)
+                            JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "speech_recognized")
                             // Persist only coarse JARVIS usage timing and explicit low-risk style preferences.
                             JarvisPersonalLearning.recordTurn(this, userText)
                             history.append("User: ").append(userText).append("\n")
@@ -232,9 +236,14 @@ class WakeWordAssistantService : Service() {
                             }
                             // Route app open/search/navigation commands directly; reserve specialist teams
                             // for non-phone tasks that genuinely need multi-step orchestration.
+                            val actionStartedAt = SystemClock.elapsedRealtime()
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
                                 MobileActionEngine.execute(this, userText, jarvisConfig)
                             } else null
+                            if (actionResult != null) JarvisConversationDiagnostics.action(
+                                this, diagnosticsSessionId, userText, actionResult, jarvisConfig.provider,
+                                SystemClock.elapsedRealtime() - actionStartedAt
+                            )
                             val teamResult = if (
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
                                 actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
@@ -281,6 +290,13 @@ class WakeWordAssistantService : Service() {
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
                             val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                            val activeModel = JarvisSettingsStore.selectedLocalQwenModel(this)
+                                ?: JarvisApiStore.entries(this).firstOrNull { it.provider.id == jarvisConfig.provider }?.model
+                                ?: if (jarvisConfig.provider == "gemini") "gemini-2.5-flash" else "openai/gpt-oss-20b"
+                            JarvisConversationDiagnostics.reply(
+                                this, diagnosticsSessionId, cleanAnswer, jarvisConfig.provider, activeModel,
+                                SystemClock.elapsedRealtime() - diagnosticsTurnStartedAt
+                            )
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null || awayModeResult != null) "JARVIS action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
@@ -296,6 +312,7 @@ class WakeWordAssistantService : Service() {
                     }
             }
         } catch (error: Exception) {
+            JarvisConversationDiagnostics.error(this, diagnosticsSessionId, "wake_word_assistant", error)
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
             val announceError = JarvisErrorReporter.report(this, error, "wake_word_assistant")
             if (running.get() && announceError) publishStatus(STATUS_ERROR,
