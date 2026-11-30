@@ -214,6 +214,8 @@ class WakeWordAssistantService : Service() {
                         val recognizedLanguage = recognized.second
                         if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
                         if (userText.isNotBlank()) {
+                            // Persist only coarse JARVIS usage timing and explicit low-risk style preferences.
+                            JarvisPersonalLearning.recordTurn(this, userText)
                             history.append("User: ").append(userText).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
@@ -227,8 +229,10 @@ class WakeWordAssistantService : Service() {
                             val answerText = memoryResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
-                                val conversation = if (memoryContext.isBlank()) history.toString()
-                                    else "User-approved long-term memory (use only when relevant):\n$memoryContext\n\nConversation:\n$history"
+                                val learnedContext = JarvisPersonalLearning.context(this)
+                                val allMemoryContext = listOf(memoryContext, learnedContext).filter { it.isNotBlank() }.joinToString("\n")
+                                val conversation = if (allMemoryContext.isBlank()) history.toString()
+                                    else "User-approved memory and low-risk personalization (use only when relevant):\n$allMemoryContext\n\nConversation:\n$history"
                                 JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
