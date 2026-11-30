@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
+import android.os.Build
 import java.util.Locale
 
 /**
@@ -22,8 +23,16 @@ class ChatWorkMobileControlService : AccessibilityService() {
         super.onDestroy()
     }
 
+    // Keep only minimal event metadata in memory. Screen text is fetched on demand
+    // after a user command; event content is never cached, logged, or transmitted.
+    @Volatile private var lastForegroundPackage: String = ""
+    @Volatile private var lastWindowEventAt: Long = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Do not inspect, retain, log, or transmit background accessibility events.
+        if (event == null) return
+        val packageNameFromEvent = event.packageName?.toString().orEmpty()
+        if (packageNameFromEvent.isNotBlank()) lastForegroundPackage = packageNameFromEvent
+        lastWindowEventAt = android.os.SystemClock.elapsedRealtime()
     }
 
     override fun onInterrupt() {}
@@ -47,18 +56,50 @@ class ChatWorkMobileControlService : AccessibilityService() {
         dispatchScreenGesture(xRatio, yRatio, xRatio, yRatio, 80L)
 
 
-    /** Returns a bounded, local-only summary of the currently visible UI. */
+    /**
+     * Returns a bounded, local-only summary of the foreground app's accessibility
+     * tree. Prefer the active application window over ChatWork's own window so a
+     * voice command issued while another app is foreground reads that app.
+     */
     fun describeActiveScreen(maxNodes: Int = 90): String {
-        val root = rootInActiveWindow ?: return "No active app window is available."
+        val selected = findForegroundApplicationRoot()
+            ?: return "No active app window is available. Open the app you want JARVIS to inspect and try again."
+        val root = selected.first
+        val sourcePackage = selected.second
         return try {
             val lines = mutableListOf<String>()
             val windowBounds = Rect()
             root.getBoundsInScreen(windowBounds)
+            lines.add("Foreground app: ${sourcePackage.ifBlank { "unknown" }}. Last accessibility event package: ${lastForegroundPackage.ifBlank { "unknown" }}.")
             lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
+            lines.add("Screen labels are accessibility text only; video pixels, protected surfaces, and unlabeled custom views may not be readable.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.size <= 1) "The active screen exposes no readable accessibility labels. " + lines.first()
-            else lines.joinToString("\n").take(9000)
+            if (lines.size <= 3) lines.joinToString("\n") + "\nThe active screen exposes no readable accessibility labels."
+            else lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
+    }
+
+    /** Select a non-ChatWork foreground app window when available. */
+    private fun findForegroundApplicationRoot(): Pair<AccessibilityNodeInfo, String>? {
+        val appWindows = runCatching { windows }.getOrNull().orEmpty()
+            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val ordered = appWindows.sortedByDescending { window ->
+            when {
+                window.isActive -> 2
+                window.isFocused -> 1
+                else -> 0
+            }
+        }
+        for (window in ordered) {
+            val candidate = runCatching { window.root }.getOrNull() ?: continue
+            val sourcePackage = candidate.packageName?.toString().orEmpty()
+            if (sourcePackage.isNotBlank() && sourcePackage != packageName) {
+                return candidate to sourcePackage
+            }
+            candidate.recycle()
+        }
+        val fallback = rootInActiveWindow ?: return null
+        return fallback to fallback.packageName?.toString().orEmpty()
     }
 
     private fun collectVisibleNodes(
@@ -68,10 +109,17 @@ class ChatWorkMobileControlService : AccessibilityService() {
         maxNodes: Int
     ) {
         if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser) return
-        val label = listOfNotNull(
-            node.text?.toString()?.takeIf { it.isNotBlank() },
-            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-        ).joinToString(" ").replace(Regex("\\s+"), " ").take(180)
+        val labelParts = mutableListOf<String>()
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        if (Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        if (Build.VERSION.SDK_INT >= 28) {
+            node.paneTitle?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+            node.tooltipText?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        }
+        if (Build.VERSION.SDK_INT >= 30) node.stateDescription?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        val label = labelParts.distinct().joinToString(" · ")
+            .replace(Regex("\\s+"), " ").take(220)
         if (label.isNotBlank() && !node.isPassword) {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
@@ -81,6 +129,9 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 if (node.isScrollable) add("scrollable")
                 if (node.isCheckable) add("checkable")
                 if (node.isChecked) add("checked")
+                if (node.isSelected) add("selected")
+                if (node.isFocused) add("focused")
+                node.className?.toString()?.substringAfterLast('.')?.takeIf { it.isNotBlank() }?.let { add(it) }
             }.joinToString(",")
             lines.add("${"  ".repeat(depth.coerceAtMost(8))}${if (flags.isBlank()) "text" else flags}: $label [${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}]")
         }
