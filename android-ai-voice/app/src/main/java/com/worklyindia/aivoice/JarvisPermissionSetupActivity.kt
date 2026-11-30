@@ -158,7 +158,7 @@ class JarvisPermissionSetupActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 30) {
                     Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS").putExtra(
                         "android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME",
-                        ComponentName(this, JarvisNotificationListenerService::class.java)
+                        ComponentName(this, JarvisNotificationListenerService::class.java).flattenToString()
                     )
                 } else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
             }
