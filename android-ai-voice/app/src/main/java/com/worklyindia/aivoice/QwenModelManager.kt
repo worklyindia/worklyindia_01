@@ -30,15 +30,25 @@ class QwenModelManager(context: Context) {
     private val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = app.getSharedPreferences("workly_qwen_models", Context.MODE_PRIVATE)
     private val dir get() = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("App storage unavailable"), "workly-ai")
+    // The app intentionally offers one local LLM to keep storage and model selection simple.
+    // File size is an approximate display/storage estimate; the registry supplies the exact size
+    // and SHA-256 before an update is staged.
     val models = listOf(
-        Model("0.5b", "Qwen 2.5 0.5B Q4_K_M", 491400032L, "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf", "qwen2.5-0.5b-instruct-q4_k_m.gguf", 900L*1024*1024, repository = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"),
-        Model("1.5b", "Qwen 2.5 1.5B Q4_K_M", 1117320736L, "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf", "qwen2.5-1.5b-instruct-q4_k_m.gguf", 1900L*1024*1024, repository = "Qwen/Qwen2.5-1.5B-Instruct-GGUF"),
-        Model("3b", "Qwen 2.5 3B Q4_K_M", 2104932768L, "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf", "qwen2.5-3b-instruct-q4_k_m.gguf", 3500L*1024*1024, true, "Qwen/Qwen2.5-3B-Instruct-GGUF"),
-        Model("qwen3-0.6b", "Qwen3 0.6B Q8_0", 639446688L, "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf", "qwen3-0.6b-q8_0.gguf", 1400L*1024*1024, repository = "Qwen/Qwen3-0.6B-GGUF")
+        Model(
+            "qwen3-4b-q4km",
+            "Qwen3-4B Q4_K_M",
+            2_500_000_000L,
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+            "qwen3-4b-q4_k_m.gguf",
+            1536L * 1024 * 1024,
+            repository = "Qwen/Qwen3-4B-GGUF"
+        )
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
-    fun recommendedModel(availableRam: Long): Model = models.filter { availableRam >= it.minFreeRam }.maxByOrNull { it.minFreeRam } ?: models.first()
+    fun recommendedModel(availableRam: Long): Model = models.first()
+    // mmap keeps the GGUF weights file-backed; a compact 1K context limits KV-cache
+    // use. Still require a minimum safety margin so Android is not forced into OOM.
     fun isSupported(model: Model, availableRam: Long) = availableRam >= model.minFreeRam
 
     fun snapshot(model: Model): Snapshot {
@@ -51,7 +61,7 @@ class QwenModelManager(context: Context) {
                 prefs.edit().putString("installed_at_" + model.id, stamp).apply()
             }
             val tested = prefs.getBoolean("tested_" + model.id, false)
-            return Snapshot(if (tested) State.READY else State.NEEDS_TEST, model.size, model.size)
+            return Snapshot(if (tested) State.READY else State.NEEDS_TEST, f.length(), f.length())
         }
         val id=prefs.getLong("download_" + model.id, -1)
         if (id <= 0) return Snapshot(State.NOT_DOWNLOADED, total=model.size)
@@ -148,8 +158,8 @@ class QwenModelManager(context: Context) {
                     }
                 }
                 if (release.revision == installedRevision) continue
-                if (release.size != model.size) {
-                    prefs.edit().putString("update_note_" + model.id, "New release changes the file size. App model catalog update required before safe installation.").apply()
+                if (release.size !in (model.size - 64L * 1024 * 1024)..(model.size + 64L * 1024 * 1024)) {
+                    prefs.edit().putString("update_note_" + model.id, "New release size is outside the verified model range. App model catalog update required.").apply()
                     messages += "${model.title}: catalog update required."
                     continue
                 }
@@ -297,5 +307,40 @@ class QwenModelManager(context: Context) {
             .remove("update_sha_" + model.id).remove("update_size_" + model.id)
             .remove("update_tested_" + model.id).remove("update_note_" + model.id).apply()
     }
-    fun valid(file: File, model: Model): Boolean = file.isFile && file.length()==model.size && isGguf(file)
+
+    /**
+     * One-time cleanup of legacy Qwen downloads. Only the four exact legacy filenames
+     * are touched; speech models and user files are never scanned or deleted.
+     * Defer cleanup while the wake service or Offline AI chat may have a model mapped.
+     */
+    @Synchronized
+    fun removeLegacyModels(): Boolean {
+        if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) return false
+        if (prefs.getBoolean("legacy_qwen_models_pruned_v1", false)) return true
+        val legacy = listOf(
+            "0.5b" to "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+            "1.5b" to "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            "3b" to "qwen2.5-3b-instruct-q4_k_m.gguf",
+            "qwen3-0.6b" to "qwen3-0.6b-q8_0.gguf"
+        )
+        legacy.forEach { (id, name) ->
+            val downloadId = prefs.getLong("download_" + id, -1L)
+            if (downloadId > 0) dm.remove(downloadId)
+            val updateId = prefs.getLong("update_download_" + id, -1L)
+            if (updateId > 0) dm.remove(updateId)
+            listOf(name, "$name.update", "$name.previous").forEach { File(dir, it).delete() }
+        }
+        val edit = prefs.edit()
+        legacy.forEach { (id, _) ->
+            listOf("download_", "installed_at_", "tested_", "installed_revision_", "update_download_",
+                "update_revision_", "update_sha_", "update_size_", "update_tested_", "update_note_")
+                .forEach { prefix -> edit.remove(prefix + id) }
+        }
+        edit.putBoolean("legacy_qwen_models_pruned_v1", true).remove("selected_model_id").commit()
+        runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+        return true
+    }
+
+    fun valid(file: File, model: Model): Boolean =
+        file.isFile && file.length() in (model.size - 64L * 1024 * 1024)..(model.size + 64L * 1024 * 1024) && isGguf(file)
 }
