@@ -156,16 +156,25 @@ class QwenModelManager(context: Context) {
                 val staged = updateFile(model)
                 val savedSha = prefs.getString("update_sha_" + model.id, null)
                 val savedRevision = prefs.getString("update_revision_" + model.id, null)
-                if (savedRevision == release.revision && savedSha == release.sha256 && staged.isFile) {
-                    if (staged.length() == release.size && sha256(staged) == release.sha256) continue
-                    staged.delete()
-                }
                 val existingId = prefs.getLong("update_download_" + model.id, -1L)
-                if (existingId > 0) {
+                var activeDownload = false
+                var completedAndValid = false
+                if (existingId > 0 && savedRevision == release.revision && savedSha == release.sha256) {
                     val cursor = dm.query(DownloadManager.Query().setFilterById(existingId))
-                    val active = cursor?.use { it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) in listOf(DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED) } ?: false
-                    if (active && savedRevision == release.revision) continue
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
+                                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED -> activeDownload = true
+                                DownloadManager.STATUS_SUCCESSFUL -> completedAndValid = staged.isFile &&
+                                    staged.length() == release.size && runCatching { sha256(staged) == release.sha256 }.getOrDefault(false)
+                            }
+                        }
+                    }
                 }
+                // Never delete or touch a staging file while DownloadManager is writing it.
+                if (activeDownload || completedAndValid) continue
+                if (existingId > 0) dm.remove(existingId)
+                if (staged.exists()) staged.delete()
                 if (!dir.exists() && !dir.mkdirs()) throw IOException("Cannot create model update folder.")
                 val available = StatFs(dir.absolutePath).availableBytes
                 check(available >= release.size + 512L * 1024L * 1024L) { "Not enough free storage for the staged model update." }
