@@ -137,9 +137,9 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     if (token_count < 0) return env->NewStringUTF("Could not prepare the message for the model.");
 
     llama_context_params context_params = llama_context_default_params();
-    // 768-token context keeps the KV cache small on memory-constrained Android phones.
+    // A 1024-token context leaves room for both the prompt and a complete short answer.
     // mmap + no mlock lets Android reclaim clean model pages under memory pressure.
-    context_params.n_ctx = 768;
+    context_params.n_ctx = 1024;
     context_params.n_batch = std::max(1, token_count);
     const int worker_threads = 2;
     context_params.n_threads = worker_threads;
@@ -160,7 +160,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     jclass engine_class = env->GetObjectClass(thiz);
     jmethodID token_callback = engine_class == nullptr ? nullptr :
         env->GetMethodID(engine_class, "onNativeToken", "(Ljava/lang/String;)V");
-    const int limit = std::clamp(static_cast<int>(max_tokens), 16, 96);
+    const int limit = std::clamp(static_cast<int>(max_tokens), 32, 192);
 
     if (llama_decode(context, batch) != 0) {
         llama_sampler_free(sampler);
