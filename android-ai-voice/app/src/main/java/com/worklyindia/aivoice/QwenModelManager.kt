@@ -38,10 +38,10 @@ class QwenModelManager(context: Context) {
             "qwen3-4b-q4km",
             "Qwen3-4B Q4_K_M",
             2_500_000_000L,
-            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+            "https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
             "Qwen3-4B-Q4_K_M.gguf",
             512L * 1024 * 1024,
-            repository = "Qwen/Qwen3-4B-GGUF"
+            repository = "bartowski/Qwen_Qwen3-4B-GGUF"
         )
     )
     fun file(model: Model) = File(dir, model.fileName)
