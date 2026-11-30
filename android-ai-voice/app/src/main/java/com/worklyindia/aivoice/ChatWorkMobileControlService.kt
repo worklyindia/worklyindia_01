@@ -16,6 +16,39 @@ class ChatWorkMobileControlService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         MobileControlServiceRegistry.service = this
+        resumeInterruptedTaskAfterRestart()
+    }
+
+    /**
+     * Resume only a task that was durably marked as interrupted by process restart.
+     * The original spoken goal remains the authorization; the planner re-reads the
+     * current screen and reconciles the pending checkpoint before taking any action.
+     */
+    private fun resumeInterruptedTaskAfterRestart() {
+        val task = runCatching { JarvisAgentTaskManager.current(this) }.getOrNull() ?: return
+        if (task.state != JarvisAgentTaskManager.State.PAUSED ||
+            !task.lastError.startsWith("App restarted;")
+        ) return
+        val config = runCatching { JarvisSettingsStore.read(this) }.getOrNull() ?: return
+        if (!config.active) return
+        val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (keyguard?.isKeyguardLocked == true) return
+
+        val recoveryPrefs = getSharedPreferences("jarvis_task_recovery", MODE_PRIVATE)
+        if (recoveryPrefs.getString("attempted_task_id", "") == task.id) return
+        // Persist the one-shot guard before starting work so service rebinds cannot
+        // launch two agents against the same task.
+        recoveryPrefs.edit().putString("attempted_task_id", task.id).commit()
+        Thread({
+            val latest = runCatching { JarvisAgentTaskManager.current(this) }.getOrNull()
+            if (MobileControlServiceRegistry.service === this &&
+                latest?.id == task.id &&
+                latest.state == JarvisAgentTaskManager.State.PAUSED &&
+                latest.lastError.startsWith("App restarted;")
+            ) {
+                runCatching { MobileActionEngine.execute(this, "continue task", config) }
+            }
+        }, "JARVIS-task-recovery").start()
     }
 
     override fun onDestroy() {
