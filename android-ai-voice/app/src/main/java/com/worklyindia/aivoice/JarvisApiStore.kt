@@ -103,9 +103,14 @@ object JarvisApiStore {
    val model=manager.models.firstOrNull{it.id==localModelId} ?: error("Selected local Qwen model is not in the model catalog.")
    val file=manager.file(model)
    check(manager.valid(file,model)){"${model.title} is missing or incomplete. Open Download Models and download it again."}
+   val memoryInfo=android.app.ActivityManager.MemoryInfo()
+   (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
+   check(manager.isSupported(model,memoryInfo.availMem)) {
+    "Qwen3-4B needs at least 1.5 GB currently available RAM. Close background apps and retry; the model stays safely stored."
+   }
    val engine=OfflineAiEngine()
    try {
-    check(engine.loadModel(file)){"${model.title} could not load on this phone. Try Qwen 2.5 0.5B if memory is limited."}
+    check(engine.loadModel(file)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
     return engine.generate(prompt)
    } finally { engine.unload() }
   }
