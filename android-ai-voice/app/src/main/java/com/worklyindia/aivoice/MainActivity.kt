@@ -28,6 +28,9 @@ class MainActivity : Activity() {
         }
 
         // Register this installation's push token after the owner device is paired.
+        // Restore the signed-in user's encrypted JARVIS API list before they open the assistant.
+        Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) } }.start()
+
         val deviceToken = SecureDeviceTokenStore.read(this)
         if (!deviceToken.isNullOrBlank()) {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
