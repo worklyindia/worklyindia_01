@@ -120,7 +120,7 @@ class JarvisSetupActivity:Activity(){
   ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,ttsReady,"No downloaded language pack found for the selected TTS model.")
   val cfg=JarvisSettingsStore.read(this)
   status.text=when{
-   JarvisApiStore.entries(this).isEmpty()->"No AI API saved. Open AI API Manager and add at least one provider."
+   JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null->"No AI API or local Qwen selected. Open AI API Manager to add an API or select a downloaded Qwen model."
    (selectedSttEngine=="offline"&&availableSttModels.isEmpty())||(selectedTtsEngine=="offline"&&ttsReady.isEmpty())->"Download the selected offline speech model pack(s), or choose Mobile Google Mic / Mobile TTS from the model list."
    !WakeWordEngineFactory.isReady(this)->"JARVIS wake-word model is not downloaded or is incomplete. Download it from Download Models first."
    else->"Ready to save and activate. Selected STT: ${selectedStt.joinToString()} · TTS: ${selectedTts.joinToString()}."
@@ -159,7 +159,13 @@ class JarvisSetupActivity:Activity(){
   val cfg=JarvisSettingsStore.read(this);val stt=cfg.sttLanguage;val tts=cfg.ttsLanguage
   val sttPack=SpeechModelCatalog.indicConformer(stt);val ttsPack=ttsPack(tts)
   val missing=mutableListOf<String>()
-  if(JarvisApiStore.entries(this).isEmpty())missing.add("AI API · Add one in AI API Manager")
+  val localQwenId=JarvisSettingsStore.selectedLocalQwenModel(this)
+  if(JarvisApiStore.entries(this).isEmpty()&&localQwenId==null)missing.add("AI API or downloaded local Qwen model · Select one in AI API Manager")
+  if(localQwenId!=null){
+   val localManager=QwenModelManager(this)
+   val localModel=localManager.models.firstOrNull{it.id==localQwenId}
+   if(localModel==null||!localManager.valid(localManager.file(localModel),localModel))missing.add("Selected local Qwen model is missing or incomplete · Download it again")
+  }
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
