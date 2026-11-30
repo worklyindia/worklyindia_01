@@ -168,7 +168,7 @@ class SpeechDownloadsActivity : Activity() {
         })
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 1K context")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 768-token context")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
