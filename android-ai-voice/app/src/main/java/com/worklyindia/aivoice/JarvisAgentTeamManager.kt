@@ -37,7 +37,7 @@ object JarvisAgentTeamManager {
             if (words.any { s.contains(it) }) teams.firstOrNull { it.id == id }?.let { if (it !in selected) selected.add(it) }
         }
         add("mobile", listOf("phone", "mobile", "app", "open", "launch", "start", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "kholo", "khol", "chalao", "फोन", "मोबाइल", "ऐप", "खोल"))
-        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "news", "weather", "mausam", "मौसम", "खबर", "google pe", "internet pe", "web search", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
+        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "current", "today", "recent", "new update", "as of now", "this week", "news", "weather", "mausam", "abhi ka", "aaj ka", "taaza", "taza", "मौसम", "खबर", "आज का", "आज की", "ताज़ा", "नवीनतम", "वर्तमान", "આજનું", "નવીનતમ", "હાલનું", "google pe", "internet pe", "web search", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
         add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "banao", "anuvad", "लिख", "अनुवाद", "सारांश"))
         add("memory", listOf("remember", "memory", "yaad rakh", "yaad rakhna", "याद रख"))
         add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "yaad dilana", "yaad karwana", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
@@ -60,7 +60,14 @@ object JarvisAgentTeamManager {
             "team se karvao", "team se karwao", "agent plan", "kaam ka plan",
             "योजना बनाओ", "प्लान बनाओ"
         ).any { lower.contains(it) }
-        if (!explicitAgentRequest && !explicitPlanRequest) return null
+        // Automatically route freshness-sensitive questions to the Research Team.
+        val freshResearchRequest = listOf(
+            "latest", "current", "today", "recent", "new update", "as of now", "right now",
+            "this week", "abhi ka", "aaj ka", "taaza", "taza",
+            "आज का", "आज की", "ताज़ा", "ताजा", "नवीनतम", "वर्तमान",
+            "આજનું", "આજના", "નવીનતમ", "હાલનું"
+        ).any { lower.contains(it) }
+        if (!explicitAgentRequest && !explicitPlanRequest && !freshResearchRequest) return null
         val goal = if (explicitAgentRequest) request.replace(
             Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
         ).trim() else request
