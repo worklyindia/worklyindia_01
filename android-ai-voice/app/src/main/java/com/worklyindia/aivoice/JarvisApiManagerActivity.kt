@@ -72,10 +72,13 @@ class JarvisApiManagerActivity:Activity(){
   model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add AI API" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-   val p=providers[provider.selectedItemPosition];val secret=key.text?.toString().orEmpty().ifBlank{keyValue.orEmpty()}
-   runCatching{JarvisApiStore.save(this,p.id,secret,model.text.toString(),endpoint.text.toString())}
-    .onSuccess{dialog.dismiss();refreshList();Toast.makeText(this,"\${p.label} saved in fallback order.",Toast.LENGTH_SHORT).show()}
-    .onFailure{Toast.makeText(this,it.message?: "Could not save API.",Toast.LENGTH_LONG).show()}
+   val p=providers[provider.selectedItemPosition];val secret=key.text?.toString().orEmpty()
+   if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+   Thread { runCatching { JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,JarvisApiStore.entries(this).size+1) }
+    .onSuccess { runOnUiThread { dialog.dismiss();refreshList();Toast.makeText(this,p.label+" securely saved to your Workly account.",Toast.LENGTH_SHORT).show() } }
+    .onFailure { e -> runOnUiThread { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true;Toast.makeText(this,e.message ?: "Could not save API.",Toast.LENGTH_LONG).show() } }
+   }.start()
   }}
   dialog.show()
  }
