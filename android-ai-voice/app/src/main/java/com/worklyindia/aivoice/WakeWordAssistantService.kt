@@ -251,8 +251,9 @@ class WakeWordAssistantService : Service() {
             }
         } catch (error: Exception) {
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
-            if (running.get()) publishStatus(STATUS_ERROR,
-                "JARVIS encountered an issue · recovering: ${error.message ?: "Model or microphone error"}",
+            val announceError = JarvisErrorReporter.report(this, error, "wake_word_assistant")
+            if (running.get() && announceError) publishStatus(STATUS_ERROR,
+                "JARVIS error: ${error.message ?: error.javaClass.simpleName}",
                 error.message ?: error.javaClass.simpleName)
             // Keep the foreground notification visible on startup/runtime failure.
             // The notification reports the real error and offers an explicit Stop action;
