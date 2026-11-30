@@ -220,11 +220,20 @@ class WakeWordAssistantService : Service() {
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
-                            // Handle Away Mode locally before AI planning to avoid unnecessary cloud calls.
+                            // Built-in intelligence must work even when Personal Memory is empty or disabled.
                             val awayModeResult = if (memoryResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
-                            if (memoryResult == null && awayModeResult == null) updateNotification("JARVIS is understanding your request and preparing a plan…")
-                            val teamResult = if (memoryResult == null && awayModeResult == null) JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) else null
-                            val actionResult = if (memoryResult == null && awayModeResult == null && teamResult == null && MobileActionEngine.isPhoneActionRequest(userText)) MobileActionEngine.execute(this, userText, jarvisConfig) else null
+                            val isPhoneCommand = MobileActionEngine.isPhoneActionRequest(userText)
+                            if (memoryResult == null && awayModeResult == null) {
+                                updateNotification(if (isPhoneCommand) "JARVIS is handling your phone command…" else "JARVIS is understanding your request…")
+                            }
+                            // Route app open/search/navigation commands directly; reserve specialist teams
+                            // for non-phone tasks that genuinely need multi-step orchestration.
+                            val actionResult = if (memoryResult == null && awayModeResult == null && isPhoneCommand) {
+                                MobileActionEngine.execute(this, userText, jarvisConfig)
+                            } else null
+                            val teamResult = if (memoryResult == null && awayModeResult == null && actionResult == null) {
+                                JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
+                            } else null
                             val responseLanguage = JarvisSpeechText.responseLanguage(userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages)
                             val answerText = memoryResult ?: awayModeResult ?: teamResult ?: actionResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
