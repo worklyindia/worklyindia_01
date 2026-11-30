@@ -287,8 +287,8 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button, isUpdate: Boolean = false) {
-        if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
-            Toast.makeText(this, "Stop Hey ChatWork before testing another AI model.", Toast.LENGTH_LONG).show()
+        if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
+            Toast.makeText(this, "Close JARVIS and Offline AI Chat before testing or replacing the Qwen model.", Toast.LENGTH_LONG).show()
             return
         }
         trigger.isEnabled = false
