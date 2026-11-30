@@ -176,6 +176,17 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(-1, dp(64)))
 
+        root.addView(TextView(this).apply {
+            text = "Minimize JARVIS · Picture-in-Picture"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(if (dark) 0xFFB8D4FF.toInt() else 0xFF1769C2.toInt())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { enterJarvisPictureInPicture() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+
         setContentView(root)
         signalAnimation.playAnimation()
         // Direct-channel update notices open the official download in the browser.
@@ -188,6 +199,22 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        }
+    }
+
+    private fun enterJarvisPictureInPicture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            android.widget.Toast.makeText(this, "Picture-in-picture is not supported on this device.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        runCatching {
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(9, 16))
+                .build()
+            enterPictureInPictureMode(params)
+        }.onFailure {
+            android.widget.Toast.makeText(this, "Android did not allow JARVIS PiP. Check ChatWork App Info > Picture-in-picture.", android.widget.Toast.LENGTH_LONG).show()
         }
     }
 
