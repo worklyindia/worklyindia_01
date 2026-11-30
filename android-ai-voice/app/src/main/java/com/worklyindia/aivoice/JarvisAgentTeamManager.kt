@@ -123,7 +123,7 @@ object JarvisAgentTeamManager {
             val planPrompt = """
 You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
-User task: $goal
+Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):\n${JarvisRoleRules.promptContext(context)}\nUser task: $goal
 Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
