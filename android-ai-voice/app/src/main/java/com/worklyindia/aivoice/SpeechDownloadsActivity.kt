@@ -57,6 +57,8 @@ class SpeechDownloadsActivity : Activity() {
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         availableRam = info.availMem
+        // Remove only the exact legacy Qwen GGUF files; keep all speech packs and user files.
+        runCatching { qwenManager.removeLegacyModels() }
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
         window.statusBarColor = bg; window.navigationBarColor = bg
@@ -1048,7 +1050,7 @@ class SpeechDownloadsActivity : Activity() {
         if(prefs.contains("allow_mobile_data")) { action(prefs.getBoolean("allow_mobile_data",false)); return }
         if(choiceShowing) return
         choiceShowing=true
-        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("AI models can use 0.5–2.1 GB each. Wi-Fi only avoids mobile data charges.")
+        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("Qwen3-4B is about 2.5 GB. Wi-Fi only avoids mobile data charges.")
             .setNegativeButton("Wi-Fi only") { _,_-> prefs.edit().putBoolean("allow_mobile_data",false).apply();choiceShowing=false;action(false) }
             .setPositiveButton("Allow mobile data") { _,_-> prefs.edit().putBoolean("allow_mobile_data",true).apply();choiceShowing=false;action(true) }
             .setOnCancelListener { choiceShowing=false }.show()
