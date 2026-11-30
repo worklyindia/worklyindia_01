@@ -44,12 +44,12 @@ class SpeechDownloadsActivity : Activity() {
     private var availableRam = 0L
     private var activeMossPlayer: MediaPlayer? = null
     private var pendingWakeWordTest = false
-    private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val refresh: () -> Unit)
+    private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val updateStatus: TextView? = null, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -185,7 +185,7 @@ class SpeechDownloadsActivity : Activity() {
         modelCard.addView(test)
         modelCard.addView(updateStatus)
         modelCard.addView(updateAction)
-        val row = DownloadRow(status, progress, action) {
+        val row = DownloadRow(status, progress, action, updateStatus) {
             val snapshot = runCatching { qwenManager.snapshot(model) }.getOrNull() ?: return@DownloadRow
             val storageOk = availableStorageBytes() >= model.size + 512L * 1024L * 1024L
             val ramOk = qwenManager.isSupported(model, availableRam)
