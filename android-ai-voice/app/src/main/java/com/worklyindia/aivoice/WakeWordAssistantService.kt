@@ -95,7 +95,12 @@ class WakeWordAssistantService : Service() {
             }
             val jarvisConfig = JarvisSettingsStore.read(this)
             check(jarvisConfig.active) { "JARVIS is deactivated. Open JARVIS Active · Setup to activate it." }
-            check(jarvisConfig.apiKey.isNotBlank()) { "Save a Groq or Google AI Studio (Gemini) API key in JARVIS Setup." }
+            val hasAiBackend = JarvisApiStore.entries(this).isNotEmpty() ||
+                JarvisSettingsStore.selectedLocalQwenModel(this) != null ||
+                jarvisConfig.apiKey.isNotBlank()
+            check(hasAiBackend) {
+                "JARVIS AI Manager mein kam se kam ek cloud API save karein ya downloaded Local Qwen model select karein."
+            }
             val sttLanguages = jarvisConfig.sttLanguages
             val ttsLanguages = jarvisConfig.ttsLanguages
             val sttLanguage = sttLanguages.first()
@@ -112,8 +117,10 @@ class WakeWordAssistantService : Service() {
             }
             val wakePack = SpeechModelCatalog.chatWorkWakeWord()
             check(WakeWordEngineFactory.isReady(this,jarvisConfig.wakeWordModel)) { "Download the JARVIS wake-word model first." }
-            publishStatus(STATUS_LOADING, "Testing ${jarvisConfig.provider.uppercase(Locale.ROOT)} AI connection…")
-            JarvisSettingsStore.generateReply(this, "Reply with exactly READY.", jarvisConfig)
+            // Do not make a blocking LLM round-trip during microphone startup.
+            // Backend presence was checked above; real provider/model errors are reported
+            // against the user's command so startup stays responsive.
+            publishStatus(STATUS_LOADING, "AI backend ready · preparing voice session…")
             check(running.get()) { "JARVIS listening was stopped." }
 
             publishStatus(STATUS_LOADING, "Preparing selected speech languages…")
