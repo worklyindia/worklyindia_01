@@ -186,6 +186,7 @@ ${screen.take(6500)}
                 val note = root.optString("message").ifBlank { "Already achieved on the current screen; action not replayed." }
                 JarvisAgentTaskManager.markStepResult(context, index, true, note)
                 index++
+                checkpointRetries = 0
                 continue
             }
             if (root.optBoolean("done", false)) {
@@ -284,11 +285,17 @@ ${screen.take(6500)}
                     nextSteps.take(30 - currentSize)
                 )
                 maxActions = extended.steps.size
-                // Internal checkpoint boundary; never interrupt the user's task here.
                 return executeRemainingCheckpoints(context, spokenRequest, config, results, index, maxActions)
             }
+            val finalScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+            if (verifyTaskCompletion(context, config, task.request, finalScreen) == true) {
+                JarvisAgentTaskManager.complete(context)
+                return (results + "I completed your requested task and verified the result on screen.").joinToString(" ")
+            }
+            JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: The planner found no additional action, but the final goal could not be verified. Progress is saved.")
+            return (results + "I have not marked this task complete because the final result is not visible yet. Your progress is saved.").joinToString(" ")
         }
-        JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: The task reached its 30-action limit. Completed progress is saved.")
+        JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: The task reached its 30-action safety limit. Completed progress is saved.")
         return (results + "This task reached the 30-action safety limit. Progress is saved; repeat the same command to resume.").joinToString(" ")
     }
 
