@@ -56,7 +56,7 @@ class OfflineAiEngine {
         try {
             // Qwen3-4B runs with a compact 1K native context to reduce KV-cache RAM.
             // Keep the prompt/output bounded so the combined sequence fits safely.
-            val result = nativeGenerate(prompt.trim().take(3000), 128).trim()
+            val result = nativeGenerate(prompt.trim().take(1800), 96).trim()
             check(result.isNotEmpty()) { "The model returned an empty response. Try a shorter message or reload the model." }
             result
         } finally {
