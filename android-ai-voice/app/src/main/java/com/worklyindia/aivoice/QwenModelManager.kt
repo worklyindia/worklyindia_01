@@ -340,14 +340,18 @@ class QwenModelManager(context: Context) {
             listOf(name, "$name.update", "$name.previous").any { File(dir, it).exists() }
         }
         if (leftovers) return false
+        val legacyIds = legacy.map { it.first }.toSet()
         val edit = prefs.edit()
         legacy.forEach { (id, _) ->
             listOf("download_", "installed_at_", "tested_", "installed_revision_", "update_download_",
                 "update_revision_", "update_sha_", "update_size_", "update_tested_", "update_note_")
                 .forEach { prefix -> edit.remove(prefix + id) }
         }
-        edit.putBoolean("legacy_qwen_models_pruned_v1", true).remove("selected_model_id").commit()
-        runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+        if (prefs.getString("selected_model_id", null) in legacyIds) edit.remove("selected_model_id")
+        edit.putBoolean("legacy_qwen_models_pruned_v1", true).commit()
+        if (JarvisSettingsStore.selectedLocalQwenModel(app) in legacyIds) {
+            runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+        }
         return true
     }
 
