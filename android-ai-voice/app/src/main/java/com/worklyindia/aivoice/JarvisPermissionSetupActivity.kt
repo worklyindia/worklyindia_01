@@ -21,10 +21,10 @@ class JarvisPermissionSetupActivity : Activity() {
     private val rows = listOf(
         PermissionRow("Device & app notifications", "ENABLE", "Lets JARVIS read notifications only if you explicitly grant notification access. Notifications can contain private information.", Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
         PermissionRow("Usage access", "ENABLE", "Lets JARVIS identify which app is currently in use for contextual assistance.", Settings.ACTION_USAGE_ACCESS_SETTINGS),
-        PermissionRow("All files access", "AVOID", "Not requested. Use Android's file picker for files the user selects."),
-        PermissionRow("Premium SMS access", "DISABLE", "Keep disabled. JARVIS does not need permission to send premium SMS."),
+        PermissionRow("All files access", "ENABLE", "Opens Android All files access settings where supported. Grant only if broad file access is genuinely required; Google Play restricts this permission.", if (Build.VERSION.SDK_INT >= 30) Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION else Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
+        PermissionRow("Premium SMS access", "ENABLE", "Opens app settings as a fallback. Android/carrier controls this access; a normal third-party app cannot force-enable Premium SMS permission. Keep disabled unless a trusted SMS feature specifically requires it.", Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
         PermissionRow("Wi-Fi control", "OPTIONAL", "Android does not provide a general Wi-Fi-control special-access switch to third-party apps. Open App info to review available app permissions; direct Wi-Fi changes remain platform-restricted.", Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
-        PermissionRow("Media management apps", "AVOID", "Not requested. Use the system photo picker or document picker for selected media."),
+        PermissionRow("Media management apps", "ENABLE", "Opens Android media-management access where supported. This is broad access and may be restricted by Google Play; prefer the system photo picker.", if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_REQUEST_MANAGE_MEDIA else Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
         PermissionRow("Display over other apps", "ENABLE", "Required only for the optional floating JARVIS overlay.", Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
         PermissionRow("PIP", "OPTIONAL", "Picture-in-picture is controlled from ChatWork App info → Picture-in-picture, if your Android/OEM exposes that setting.", Settings.ACTION_APPLICATION_DETAILS_SETTINGS),
         PermissionRow("Display pop-ups while in background", "ENABLE", "Check ChatWork's app-specific background pop-up permission in App info. Availability depends on the phone manufacturer.", null),
@@ -91,11 +91,11 @@ class JarvisPermissionSetupActivity : Activity() {
                 setTextColor(muted)
             }
             card.addView(status)
-            if (row.classification == "ENABLE" || row.classification == "OPTIONAL") {
+            if (true) {
                 card.addView(Button(this).apply {
-                    text = if (row.classification == "ENABLE") "Open permission settings" else "Optional · Open settings"
+                    text = "Open permission settings"
                     isAllCaps = false
-                    isEnabled = row.settingsAction != null || row.name == "Display pop-ups while in background"
+                    isEnabled = true
                     setOnClickListener { openSettings(row) }
                 })
             } else {
@@ -129,6 +129,8 @@ class JarvisPermissionSetupActivity : Activity() {
                 val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
                 if (enabled.contains(packageName)) "Status: Allowed" else "Status: Not allowed"
             }
+            "All files access" -> if (Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager()) "Status: Allowed" else "Status: Not allowed / check Settings"
+            "Media management apps" -> if (Build.VERSION.SDK_INT >= 31 && android.provider.MediaStore.canManageMedia(this)) "Status: Allowed" else "Status: Not allowed / check Settings"
             "Usage access" -> {
                 val mode = getSystemService(android.app.AppOpsManager::class.java).checkOpNoThrow(
                     android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName
@@ -141,9 +143,9 @@ class JarvisPermissionSetupActivity : Activity() {
 
     private fun openSettings(row: PermissionRow) {
         val intent = when (row.name) {
-            "Display over other apps", "Modify system settings", "PIP", "Wi-Fi control", "Turn screen on" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
+            "Display over other apps", "Modify system settings", "PIP", "Wi-Fi control", "Turn screen on", "All files access", "Media management apps" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
             "Send full-screen notifications", "Alarms & reminders" -> Intent(row.settingsAction, Uri.parse("package:$packageName"))
-            "Display pop-ups while in background" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            "Display pop-ups while in background", "Premium SMS access", "Wi-Fi control", "PIP", "Turn screen on" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             else -> row.settingsAction?.let { Intent(it) }
         }
         if (intent == null) {
