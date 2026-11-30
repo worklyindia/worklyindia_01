@@ -723,13 +723,15 @@ class OfflineAiChatActivity : Activity() {
         JarvisPersonalLearning.recordTurn(this, prompt)
         val memoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty().trim()
         val learnedPreferences = JarvisPersonalLearning.context(this)
+        val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val importedDocs = importedDocumentContext()
         val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
             .getString("pending_file_context", "").orEmpty().trim()
         val chosenFile = importedDocs.ifBlank { legacyFileContext }
         val memoryContext = listOf(
             if (memoryItems.isNotBlank()) "User-approved saved memory (use only if relevant):\n$memoryItems" else "",
-            if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else ""
+            if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
+            if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else ""
         ).filter { it.isNotBlank() }.joinToString("\n\n").let { if (it.isBlank()) "" else "$it\n\n" }
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
