@@ -301,13 +301,19 @@ class QwenModelManager(context: Context) {
         }
     }
 
+    @Synchronized
     fun cancelAndDelete(model: Model) {
+        check(!WakeWordAssistantService.isRunning) { "Stop Hey ChatWork before deleting the local Qwen model." }
+        check(!OfflineAiChatActivity.isOpen) { "Close Offline AI Chat before deleting the local Qwen model." }
         val id=prefs.getLong("download_" + model.id,-1)
         if(id>0) dm.remove(id)
         val updateId = prefs.getLong("update_download_" + model.id, -1L)
         if (updateId > 0) dm.remove(updateId)
         file(model).delete(); updateFile(model).delete()
-        prefs.edit().remove("download_" + model.id).remove("installed_at_" + model.id)
+        if (JarvisSettingsStore.selectedLocalQwenModel(app) == model.id) {
+            runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+        }
+        prefs.edit().remove("selected_model_id").remove("download_" + model.id).remove("installed_at_" + model.id)
             .remove("tested_" + model.id).remove("installed_revision_" + model.id)
             .remove("update_download_" + model.id).remove("update_revision_" + model.id)
             .remove("update_sha_" + model.id).remove("update_size_" + model.id)
