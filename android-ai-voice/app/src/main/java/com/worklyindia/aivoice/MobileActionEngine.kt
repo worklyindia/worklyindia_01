@@ -570,6 +570,11 @@ ${afterScreen.take(4500)}
     /** True only for clearly spoken phone-navigation/action requests. */
     fun isPhoneActionRequest(request: String): Boolean {
         val value = request.trim().lowercase(Locale.ROOT)
+            .replace("यू ट्यूब", "youtube")
+            .replace("यूट्यूब", "youtube")
+            .replace("ओपन", "open")
+            .replace("खोलो", "kholo")
+            .replace("खोल दो", "khol do")
         if (value.isBlank()) return false
         val knownApp = listOf(
             "youtube", "facebook", "instagram", "whatsapp", "what's app", "whats app",
@@ -656,6 +661,11 @@ ${afterScreen.take(4500)}
             .replace(Regex("[,.!?]+$"), "")
             .replace(Regex("\\s+"), " ")
         val normalized = value.lowercase(Locale.ROOT)
+            .replace("यू ट्यूब", "youtube")
+            .replace("यूट्यूब", "youtube")
+            .replace("ओपन", "open")
+            .replace("खोलो", "kholo")
+            .replace("खोल दो", "khol do")
             .replace("you tube", "youtube")
             .replace("what's app", "whatsapp")
             .replace("whats app", "whatsapp")
