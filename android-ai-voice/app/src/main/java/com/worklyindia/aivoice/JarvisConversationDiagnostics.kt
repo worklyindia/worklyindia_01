@@ -26,9 +26,9 @@ object JarvisConversationDiagnostics {
     fun reply(context: Context, sessionId: String, text: String, provider: String, model: String, durationMs: Long) =
         record(context, sessionId, "ai_reply", aiReply = text, provider = provider, model = model, durationMs = durationMs)
 
-    fun action(context: Context, sessionId: String, command: String, result: String, provider: String, durationMs: Long) =
+    fun action(context: Context, sessionId: String, command: String, result: String, provider: String, durationMs: Long, actionName: String = "mobile_action") =
         record(context, sessionId, "action", userText = command, aiReply = result, provider = provider,
-            actionName = "mobile_action", actionStatus = "result_returned", durationMs = durationMs)
+            actionName = actionName, actionStatus = "result_returned", durationMs = durationMs)
 
     fun stage(context: Context, sessionId: String, name: String, durationMs: Long? = null) =
         record(context, sessionId, "stage", stage = name, durationMs = durationMs)
