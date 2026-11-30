@@ -302,6 +302,7 @@ class QwenModelManager(context: Context) {
     }
 
     @Synchronized
+    @Synchronized
     fun cancelAndDelete(model: Model) {
         check(!WakeWordAssistantService.isRunning) { "Stop Hey ChatWork before deleting the local Qwen model." }
         check(!OfflineAiChatActivity.isOpen) { "Close Offline AI Chat before deleting the local Qwen model." }
@@ -313,7 +314,8 @@ class QwenModelManager(context: Context) {
         if (JarvisSettingsStore.selectedLocalQwenModel(app) == model.id) {
             runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
         }
-        prefs.edit().remove("selected_model_id").remove("download_" + model.id).remove("installed_at_" + model.id)
+        val edit = prefs.edit().remove("download_" + model.id).remove("installed_at_" + model.id)
+        if (prefs.getString("selected_model_id", null) == model.id) edit.remove("selected_model_id")
             .remove("tested_" + model.id).remove("installed_revision_" + model.id)
             .remove("update_download_" + model.id).remove("update_revision_" + model.id)
             .remove("update_sha_" + model.id).remove("update_size_" + model.id)
@@ -354,7 +356,7 @@ class QwenModelManager(context: Context) {
                 .forEach { prefix -> edit.remove(prefix + id) }
         }
         if (prefs.getString("selected_model_id", null)?.let { it in legacyIds } == true) edit.remove("selected_model_id")
-        edit.putBoolean("legacy_qwen_models_pruned_v1", true).commit()
+        check(edit.putBoolean("legacy_qwen_models_pruned_v1", true).commit()) { "Could not save legacy Qwen cleanup state." }
         if (JarvisSettingsStore.selectedLocalQwenModel(app)?.let { it in legacyIds } == true) {
             runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
         }
