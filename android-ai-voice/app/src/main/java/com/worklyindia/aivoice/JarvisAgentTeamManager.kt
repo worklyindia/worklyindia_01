@@ -246,18 +246,15 @@ Return only a numbered checklist, one step per line.
                 "developer" -> """
 You are JARVIS Technical Manager. Analyze this task using only the request and the specialist handoff.
 Task: $goal
-$handoff
 Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
 """
                 "research" -> JarvisSettingsStore.generateResearchReply(context, """
 You are JARVIS Research Manager. Answer this request using live Google Search.
 Task: $goal
-$handoff
 Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
 """.trimIndent(), config)
                 "writing" -> """
 You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
-$handoff
 Use the user's language and requested tone. Use relevant handoff details, but do not invent facts. Return the finished usable text only. Do not claim it was sent, posted or delivered.
 """
                 else -> ""
