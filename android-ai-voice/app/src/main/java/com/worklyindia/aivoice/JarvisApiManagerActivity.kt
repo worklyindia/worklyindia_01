@@ -53,7 +53,7 @@ class JarvisApiManagerActivity:Activity(){
   rows.forEachIndexed{position,row->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
    if(row=="local"){
-    card.addView(TextView(this).apply{text="\${position+1}. LOCAL · "+(localModel?.title ?: localId.orEmpty());textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+    card.addView(TextView(this).apply{text="${position+1}. LOCAL · "+(localModel?.title ?: localId.orEmpty());textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
     card.addView(TextView(this).apply{text=if(localUsable)"Downloaded · Offline inference · No API key" else "Model file missing or incomplete · Re-download required";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
@@ -66,7 +66,7 @@ class JarvisApiManagerActivity:Activity(){
     card.addView(actions)
    }else{
     val item=items.firstOrNull{"api:"+it.id==row} ?: return@forEachIndexed
-    card.addView(TextView(this).apply{text="\${position+1}. "+item.provider.label;textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+    card.addView(TextView(this).apply{text="${position+1}. "+item.provider.label;textSize=16f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
     card.addView(TextView(this).apply{text="Model: "+item.model+"\\nAPI key: ••••••••••••";textSize=12f;setTextColor(muted);setPadding(0,dp(5),0,dp(8))})
     val actions=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER}
     fun icon(label:String,description:String,enabled:Boolean=true,run:()->Unit){
