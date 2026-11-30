@@ -67,13 +67,16 @@ class JarvisApiManagerActivity:Activity(){
  }
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null){
   val providers=JarvisApiStore.catalog
-  val localLabel="On-device Qwen · No API / No Cloudflare"
-  val labels=providers.map{it.label}+localLabel
+  val qwenManager=QwenModelManager(this)
+  val downloaded=qwenManager.models.filter{m->val state=qwenManager.snapshot(m).state;state==QwenModelManager.State.READY||state==QwenModelManager.State.NEEDS_TEST}
+  // Downloaded local models appear directly beside cloud providers in the same platform list.
+  val labels=providers.map{it.label}+downloaded.map{it.title}
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val provider=Spinner(this).apply{
    adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,labels)
-   val localSelected=existingId==null && JarvisSettingsStore.selectedLocalQwenModel(this@JarvisApiManagerActivity)!=null
-   setSelection(if(localSelected)providers.size else providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))
+   val savedLocal=JarvisSettingsStore.selectedLocalQwenModel(this@JarvisApiManagerActivity)
+   val localIndex=downloaded.indexOfFirst{it.id==savedLocal}
+   setSelection(if(existingId==null && localIndex>=0)providers.size+localIndex else providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))
    isEnabled=existingId==null
   }
   val model=EditText(this).apply{hint="Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
@@ -81,24 +84,17 @@ class JarvisApiManagerActivity:Activity(){
   val key=EditText(this).apply{hint=if(existingId==null)"API key" else "New API key (leave blank to keep saved key)";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
   val eye=Button(this).apply{text="Show API key";isAllCaps=false;setOnClickListener{val visible=key.inputType==(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);key.inputType=if(visible)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;text=if(visible)"Hide API key" else "Show API key";key.setSelection(key.text.length)}}
   val localHint=TextView(this).apply{textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(6))}
-  val localModel=Spinner(this)
-  val localDownload=Button(this).apply{text="Open Download Models";isAllCaps=false;setOnClickListener{startActivity(Intent(this@JarvisApiManagerActivity,SpeechDownloadsActivity::class.java))}}
+  val localDownload=Button(this).apply{text="＋ Download Models";isAllCaps=false;setOnClickListener{startActivity(Intent(this@JarvisApiManagerActivity,SpeechDownloadsActivity::class.java))}}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider)
   box.addView(model);box.addView(endpoint);box.addView(key);box.addView(eye)
-  box.addView(localHint);box.addView(localModel);box.addView(localDownload)
-  val qwenManager=QwenModelManager(this)
-  val downloaded=qwenManager.models.filter{m->val state=qwenManager.snapshot(m).state;state==QwenModelManager.State.READY||state==QwenModelManager.State.NEEDS_TEST}
-  localModel.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,downloaded.map{m->m.title+" · "+(if(qwenManager.snapshot(m).state==QwenModelManager.State.NEEDS_TEST)"Downloaded · Test optional" else "Downloaded · Ready")})
-  val savedLocal=JarvisSettingsStore.selectedLocalQwenModel(this)
-  val savedIndex=downloaded.indexOfFirst{it.id==savedLocal}
-  if(savedIndex>=0)localModel.setSelection(savedIndex)
+  box.addView(localHint);box.addView(localDownload)
   fun showMode(){
-   val isLocal=provider.selectedItemPosition==providers.size
+   val isLocal=provider.selectedItemPosition>=providers.size
    listOf(model,endpoint,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
-   localModel.visibility=if(isLocal)View.VISIBLE else View.GONE
    localDownload.visibility=if(isLocal)View.VISIBLE else View.GONE
-   localHint.text=if(downloaded.isEmpty())"No downloaded Qwen model found. Download one first. Test Model is optional; downloaded model files can be selected directly." else "Choose a Qwen model already downloaded on this phone. Test Model is optional and no API key or Cloudflare service is used."
+   val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
+   localHint.text=if(chosen==null)"Select a downloaded Qwen model from Platform. Test Model is optional; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Test optional · Runs locally/offline."
   }
   fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
@@ -110,9 +106,9 @@ class JarvisApiManagerActivity:Activity(){
   showMode()
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-   if(provider.selectedItemPosition==providers.size){
-    val chosen=downloaded.getOrNull(localModel.selectedItemPosition)
-    if(chosen==null){Toast.makeText(this,"Download a Qwen model first. Test Model is not required.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+   if(provider.selectedItemPosition>=providers.size){
+    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
+    if(chosen==null){Toast.makeText(this,"Choose a downloaded Qwen model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
     JarvisSettingsStore.setSelectedLocalQwenModel(this,chosen.id)
     dialog.dismiss();refreshList()
     Toast.makeText(this,chosen.title+" selected for local JARVIS. No API key needed.",Toast.LENGTH_LONG).show()
