@@ -110,6 +110,7 @@ object JarvisSettingsStore {
   } finally { connection.disconnect() }
  }
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
+  if(JarvisApiStore.entries(c).isNotEmpty()) return JarvisApiStore.generateReply(c,prompt)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   val h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
