@@ -202,7 +202,7 @@ class QwenModelManager(context: Context) {
                         }
                         DownloadManager.STATUS_PAUSED -> return "AI update paused · waiting for Wi-Fi."
                         DownloadManager.STATUS_SUCCESSFUL -> {
-                            if (verifiedUpdateFile(model)) return if (prefs.getBoolean("update_tested_" + model.id, false)) "Update tested · ready for your approval." else "Update downloaded and checksum verified · test required."
+                            if (updateFile(model).isFile) return if (prefs.getBoolean("update_tested_" + model.id, false)) "Update tested · ready for your approval." else "Update downloaded · checksum and inference test required."
                             return "Update download failed verification. Your installed model is unchanged."
                         }
                         else -> return "AI update download failed. Your installed model is unchanged."
@@ -220,6 +220,17 @@ class QwenModelManager(context: Context) {
         return staged.isFile && expectedSize > 0 && staged.length() == expectedSize &&
             isGguf(staged) && runCatching { sha256(staged) == expectedSha }.getOrDefault(false)
     }
+
+    fun updateDownloadComplete(model: Model): Boolean {
+        val id = prefs.getLong("update_download_" + model.id, -1L)
+        if (id <= 0) return false
+        val cursor = dm.query(DownloadManager.Query().setFilterById(id)) ?: return false
+        return cursor.use {
+            it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) == DownloadManager.STATUS_SUCCESSFUL && updateFile(model).isFile
+        }
+    }
+
+    fun updateTested(model: Model): Boolean = prefs.getBoolean("update_tested_" + model.id, false)
 
     fun markUpdateTested(model: Model, passed: Boolean) {
         prefs.edit().putBoolean("update_tested_" + model.id, passed).apply()
