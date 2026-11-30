@@ -117,6 +117,67 @@ class ChatWorkMobileControlService : AccessibilityService() {
         return try { clickMatchingNode(root, normalize(target)) } finally { root.recycle() }
     }
 
+    /**
+     * Sends only the exact WhatsApp draft requested by the user.
+     * This dedicated path is stricter than generic taps: foreground package,
+     * selected recipient header, and exact composer text must all match first.
+     */
+    fun sendVerifiedWhatsAppDraft(recipientName: String, expectedText: String): Boolean {
+        if (recipientName.isBlank() || expectedText.isBlank()) return false
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val packageName = root.packageName?.toString().orEmpty()
+            if (packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
+            val visible = mutableListOf<String>()
+            collectVisibleNodes(root, visible, 0, 150)
+            val recipientVisible = visible.any { line ->
+                line.contains(recipientName, ignoreCase = true)
+            }
+            if (!recipientVisible) return false
+            val composerMatches = findNode(root) { node ->
+                node.isEditable && !node.isPassword && node.text?.toString()?.trim() == expectedText.trim()
+            } != null
+            if (!composerMatches) return false
+            val sendNode = findNode(root) { node ->
+                val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                    .joinToString(" ").trim().lowercase(Locale.ROOT)
+                node.isClickable && (label == "send" || label == "send message" || label == "send voice message")
+            } ?: return false
+            val clicked = try { sendNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                finally { sendNode.recycle() }
+            if (!clicked) return false
+            // Verify that the exact text moved out of the editable composer and is visible in the chat.
+            val deadline = android.os.SystemClock.elapsedRealtime() + 5000L
+            var sent = false
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                Thread.sleep(250L)
+                val latest = rootInActiveWindow ?: continue
+                try {
+                    if (latest.packageName?.toString() !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
+                    val messageVisible = findNode(latest) { node ->
+                        !node.isEditable && node.text?.toString()?.trim() == expectedText.trim()
+                    } != null
+                    val composerEmpty = findNode(latest) { node -> node.isEditable && !node.isPassword }
+                        ?.let { field -> try { field.text.isNullOrBlank() } finally { field.recycle() } } ?: false
+                    if (messageVisible && composerEmpty) { sent = true; break }
+                } finally { latest.recycle() }
+            }
+            sent
+        } catch (_: Exception) { false }
+        finally { root.recycle() }
+    }
+
+    private fun findNode(root: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (!root.isVisibleToUser) return null
+        if (runCatching { predicate(root) }.getOrDefault(false)) return AccessibilityNodeInfo.obtain(root)
+        for (index in 0 until root.childCount) {
+            val child = root.getChild(index) ?: continue
+            val match = try { findNode(child, predicate) } finally { child.recycle() }
+            if (match != null) return match
+        }
+        return null
+    }
+
     fun setTextInFocusedField(value: String): Boolean {
         val root = rootInActiveWindow ?: return false
         return try { setTextInNode(root, value) } finally { root.recycle() }
