@@ -611,13 +611,15 @@ ${afterScreen.take(4500)}
 
         val before = request.substring(0, searchMatch.range.first)
         val after = request.substring(searchMatch.range.last + 1)
-        val candidate = if (after.isNotBlank()) after else before
-        val query = candidate
+        fun cleanSearchText(value: String): String = value
             .replace(Regex("(?i)^.*?\\b(?:google|chrome)\\b"), "")
-            .replace(Regex("(?i)\\b(?:please|open|launch|start|khol|kholo|khol do|app|aur|and|par|pe|mein|me|mai|main|search|find|dhundo|dhoondo|khojo|karo|kar do|karna|please)\\b"), " ")
+            .replace(Regex("(?i)\\b(?:please|open|launch|start|khol|kholo|khol do|app|aur|and|par|pe|mein|me|mai|main|search|find|dhundo|dhoondo|khojo|karo|kar do|karna)\\b"), " ")
             .replace(Regex("[,.:;!?]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+        val afterQuery = cleanSearchText(after)
+        val beforeQuery = cleanSearchText(before)
+        val query = if (afterQuery.isNotBlank()) afterQuery else beforeQuery
         if (query.isBlank()) {
             return if (app == "chrome") openApp(context, "Chrome") else openApp(context, "Google")
         }
