@@ -46,7 +46,10 @@ class MobileControlActivity : Activity() {
         button(root, "Notification settings") { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
         button(root, "Launch an installed app") { showInstalledApps() }
         button(root, "Back to Assistant Tools") { finish() }
-        setContentView(android.widget.ScrollView(this).apply {\n            isFillViewport = true\n            addView(root)\n        })
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
         refreshStatus()
     }
 
