@@ -13,6 +13,12 @@ object MobileActionEngine {
     private data class Action(val type: String, val target: String = "", val value: String = "")
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
+        val result = executeInternal(context, spokenRequest, config)
+        JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
+        return result
+    }
+
+    private fun executeInternal(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
