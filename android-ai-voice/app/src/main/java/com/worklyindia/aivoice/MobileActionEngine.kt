@@ -15,6 +15,7 @@ object MobileActionEngine {
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
+        executeQuickAppCommand(context, spokenRequest)?.let { return it }
         executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { result ->
             JarvisAgentTaskManager.start(context, spokenRequest, listOf("Open requested media or contact picker"))
             JarvisAgentTaskManager.markStepRunning(context, 0)
@@ -569,6 +570,31 @@ ${afterScreen.take(4500)}
         val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
         if (!json.has("verified") || json.isNull("verified")) return null
         return json.optBoolean("verified", false)
+    }
+
+    /** True only for clearly spoken phone-navigation/action requests. */
+    fun isPhoneActionRequest(request: String): Boolean {
+        val value = request.trim().lowercase(Locale.ROOT)
+        if (value.isBlank()) return false
+        return value.contains("youtube") ||
+            Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
+            Regex("(?i)^.+\\s+(kholo|khol do|open karo|launch karo|chalao)$").containsMatchIn(value) ||
+            listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
+    }
+
+    /** Fast local app launch; simple navigation never waits for an AI planner. */
+    private fun executeQuickAppCommand(context: Context, request: String): String? {
+        val value = request.trim()
+        val lower = value.lowercase(Locale.ROOT)
+        val target = when {
+            lower.contains("youtube") && value.length <= 80 -> "YouTube"
+            else -> {
+                val prefix = Regex("(?i)^(?:please\\s+)?(?:open|launch|start)\\s+(.+?)(?:\\s+app)?$").find(value)
+                val suffix = Regex("(?i)^(.+?)\\s+(?:kholo|khol do|open karo|launch karo|chalao)$").find(value)
+                (prefix?.groupValues?.getOrNull(1) ?: suffix?.groupValues?.getOrNull(1))?.trim()?.takeIf { it.isNotBlank() }
+            }
+        } ?: return null
+        return openApp(context, target)
     }
 
     /**
