@@ -37,7 +37,7 @@ class JarvisSetupActivity:Activity(){
   head.addView(TextView(this).apply{text="JARVIS Active · Setup";textSize=19f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD});root.addView(head)
   val scroll=ScrollView(this);val c=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(12),dp(16),dp(28))};scroll.addView(c);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   c.addView(section("1. AI APIs"))
-  c.addView(hint("Add multiple AI platforms and arrange their fallback priority. JARVIS tries them in order."))
+  c.addView(hint("Add multiple cloud AI platforms and arrange their fallback priority. Or choose On-device Qwen in AI API Manager: select a model already downloaded on this phone and use it without an API key or Cloudflare. Test Model is optional."))
   c.addView(button("AI API Save · Manage APIs"){startActivity(Intent(this,JarvisApiManagerActivity::class.java))},match())
   c.addView(hint("API keys are encrypted on this device. Existing Groq or Gemini credentials are migrated into the new API list automatically."))
   c.addView(section("2. Primary Conversation Language"))
