@@ -157,7 +157,7 @@ YouTube / media screen-reading rules:
 Current visible screen (local accessibility text; may be incomplete):
 ${screen.take(6500)}
 """.trimIndent()
-            val raw = runCatching { generatePlannerReplyWithRetry(context, prompt, config) }
+            val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }
                 .getOrElse {
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
@@ -345,7 +345,7 @@ Give 2 to 8 additional atomic actions ONLY if still needed to achieve the origin
 If the goal is already achieved or there is no safe next action, return {"steps":[]}.
 Do not add generic filler steps. Never repeat completed work. Do not perform sensitive actions without user confirmation.
 """.trimIndent()
-        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull() ?: return emptyList()
+        val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull() ?: return emptyList()
         val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
         val array = runCatching { JSONObject(jsonText).optJSONArray("steps") }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { i ->
@@ -377,7 +377,7 @@ IMPORTANT:
 - Do not include sending messages, purchases, payments, deletion, publishing, installing apps, credentials, or permission/security changes as automatic actions. Mark a necessary sensitive step clearly as requiring the user's confirmation.
 - Do not claim any action has already been performed.
 """.trimIndent()
-        val raw = runCatching { generatePlannerReplyWithRetry(context, prompt, config) }.getOrNull()
+        val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
         val jsonText = raw?.substringAfter('{', "")?.let { "{" + it.substringBeforeLast('}', "") + "}" }
         val array = runCatching {
             org.json.JSONObject(jsonText ?: "").optJSONArray("steps")
@@ -397,10 +397,11 @@ IMPORTANT:
     }
 
     /**
-     * Retry transient provider/network failures instead of immediately abandoning a
-     * multi-step phone task after one planner request. Preserve interruption semantics.
+     * Retry transient provider/network failures for planning and verification calls.
+     * This prevents a single dropped response from silently disabling task progress.
+     * Preserve interruption semantics.
      */
-    private fun generatePlannerReplyWithRetry(
+    private fun generateAiReplyWithRetry(
         context: Context,
         prompt: String,
         config: JarvisSettingsStore.Config
@@ -458,7 +459,7 @@ Goal: ${goal.take(900)}
 Final visible screen:
 ${finalScreen.take(6500)}
 """.trimIndent()
-        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+        val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
             ?: return null
         val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
         val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
@@ -497,7 +498,7 @@ ${beforeScreen.take(4500)}
 AFTER SCREEN:
 ${afterScreen.take(4500)}
 """.trimIndent()
-        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull()
+        val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
             ?: return null
         val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
         val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
