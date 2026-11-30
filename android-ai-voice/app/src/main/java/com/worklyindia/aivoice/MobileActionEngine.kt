@@ -277,8 +277,8 @@ ${screen.take(6500)}
     /** Conservative match: only a repeated version of the interrupted goal resumes it. */
     private fun isSameTaskRequest(previous: String, current: String): Boolean {
         fun tokens(value: String): Set<String> = value.lowercase(Locale.ROOT)
-            .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
-            .split(Regex("\\\\s+"))
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .split(Regex("\\s+"))
             .filter { it.length > 1 && it !in setOf("please", "karo", "kare", "karna", "do", "jarvis") }
             .toSet()
         val a = tokens(previous)
