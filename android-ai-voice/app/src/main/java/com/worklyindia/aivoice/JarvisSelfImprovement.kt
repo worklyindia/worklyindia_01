@@ -17,9 +17,9 @@ object JarvisSelfImprovement {
     private fun category(request: String): String {
         val s = request.lowercase(Locale.ROOT)
         return when {
-            listOf("open", "launch", "app", "kholo", "khol", "ऐप", "खोल", "શરૂ", "ખોલ").any(s::contains) -> "app_navigation"
-            listOf("wifi", "wi-fi", "bluetooth", "settings", "setting", "सेटिंग", "વાઇફાઇ").any(s::contains) -> "settings"
-            listOf("search", "find", "google", "khojo", "dhundo", "खोज", "ढूंढ", "શોધ").any(s::contains) -> "search"
+            listOf("open", "launch", "app", "kholo", "khol", "ऐप", "खोल", "શરૂ", "ખોલ").any { s.contains(it) } -> "app_navigation"
+            listOf("wifi", "wi-fi", "bluetooth", "settings", "setting", "सेटिंग", "વાઇફાઇ").any { s.contains(it) } -> "settings"
+            listOf("search", "find", "google", "khojo", "dhundo", "खोज", "ढूंढ", "શોધ").any { s.contains(it) } -> "search"
             else -> "general_action"
         }
     }
@@ -31,8 +31,8 @@ object JarvisSelfImprovement {
         val p = prefs(context)
         val key = category(request)
         val s = result.lowercase(Locale.ROOT)
-        val failed = listOf("failed", "could not", "couldn't", "cannot", "not connected", "not available", "error:", "unable to", "permission is missing").any(s::contains)
-        val succeeded = listOf("verified", "done:", "successfully opened", "opened ", "started ", "task completed", "is now on", "is now off").any(s::contains)
+        val failed = listOf("failed", "could not", "couldn't", "cannot", "not connected", "not available", "error:", "unable to", "permission is missing").any { s.contains(it) }
+        val succeeded = listOf("verified", "done:", "successfully opened", "opened ", "started ", "task completed", "is now on", "is now off").any { s.contains(it) }
         val field = when {
             failed -> "failures"
             succeeded -> "successes"
@@ -49,7 +49,7 @@ object JarvisSelfImprovement {
     @Synchronized
     fun recordCorrection(context: Context, feedback: String) {
         val s = feedback.lowercase(Locale.ROOT)
-        val explicit = listOf("that was wrong", "wrong answer", "you made a mistake", "not correct", "galat hai", "galat jawab", "ye galat", "sahi nahi", "गलत है", "गलत जवाब", "यह गलत", "सही नहीं", "ખોટું છે", "સાચો નથી").any(s::contains)
+        val explicit = listOf("that was wrong", "wrong answer", "you made a mistake", "not correct", "galat hai", "galat jawab", "ye galat", "sahi nahi", "गलत है", "गलत जवाब", "यह गलत", "सही नहीं", "ખોટું છે", "સાચો નથી").any { s.contains(it) }
         if (!explicit) return
         val p = prefs(context)
         val key = p.getString("last_category", null) ?: return
