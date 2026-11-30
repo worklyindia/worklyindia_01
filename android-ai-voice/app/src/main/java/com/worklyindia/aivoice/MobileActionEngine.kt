@@ -598,7 +598,7 @@ ${afterScreen.take(4500)}
 
         val recipientMatch = Regex("(?i)([\\p{L}\\p{N}][\\p{L}\\p{N} .'-]{0,55}?)\\s+ko\\s+(?:message|msg|text)").find(request)
         val recipient = recipientMatch?.groupValues?.getOrNull(1)?.trim()
-            ?.replace(Regex("(?i)^.*?\\b(?:whatsapp|wa)\\b\\s*(?:open\\s*)?(?:karo\\s*)?"), "")
+            ?.replace(Regex("(?i)^.*?\\b(?:whatsapp|wa)\\b\\s*(?:(?:open|kholo|khol\\s+do)\\s*)?(?:karo\\s*)?"), "")
             ?.trim()?.trim(' ', ',', ':')
         val message = Regex("(?i)\\b(?:message|msg|text)\\s*(?:karo|kare|bhejo|send|kar\\s*do)?\\s*[:,-]?\\s*(.+)$")
             .find(request)?.groupValues?.getOrNull(1)?.trim()?.trim('"', '\'', ' ')
