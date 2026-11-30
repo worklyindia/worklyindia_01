@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.content.Intent
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,6 +111,24 @@ object JarvisRoleRules {
         }
         if (removed) writeRules(context, updated)
         return removed
+    }
+
+    /** Opens the role/rule editor only for an explicit voice request. */
+    fun handleVoiceCommand(context: Context, request: String): String? {
+        val text = request.lowercase(java.util.Locale.ROOT)
+        val roleIntent = listOf("role settings", "edit role", "update role", "change role", "manage role",
+            "role badlo", "role update", "apna role", "भूमिका बदल", "રોલ બદલો")
+            .any { text.contains(it) }
+        val ruleIntent = listOf("manage rules", "edit rules", "add rule", "delete rule", "update rule",
+            "rule settings", "niyam badlo", "niyam jodo", "niyam hatao", "नियम बदल", "नियम जोड़", "नियम हट", "નિયમ બદલો")
+            .any { text.contains(it) }
+        if (!roleIntent && !ruleIntent) return null
+        return runCatching {
+            context.startActivity(Intent(context, AssistantToolsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("open_role_rules", true))
+            "JARVIS Roles & Rules settings khol raha hoon. Yahan aap AI role, apna role aur rules add, edit, enable ya delete kar sakte hain."
+        }.getOrElse { "Roles & Rules screen open nahi ho saka: ${it.message ?: "unknown error"}" }
     }
 
     /** Injected into AI prompts. User rules outrank AI persona and AI-owned rules. */
