@@ -237,10 +237,12 @@ Return only a numbered checklist, one step per line.
 
         val specialistTeams = assigned.filter { it.id in setOf("research", "writing", "developer") }
         val workingTeams = if (specialistTeams.isEmpty()) assigned else specialistTeams
-        var teamOutput = ""
-        workingTeams.forEach { specialist ->
-            val handoff = if (teamOutput.isBlank()) "" else "\nPrevious specialist handoff:\n" + teamOutput.take(5000)
-            val specialistPrompt = when (specialist.id) {
+        // Independent specialist assignments run concurrently, capped at three to protect phone memory and API quotas.
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(3, workingTeams.size.coerceAtLeast(1)))
+        val specialistResults = try {
+            val futures = workingTeams.map { specialist ->
+                pool.submit(java.util.concurrent.Callable {
+                    val specialistPrompt = when (specialist.id) {
                 "developer" -> """
 You are JARVIS Technical Manager. Analyze this task using only the request and the specialist handoff.
 Task: $goal
@@ -260,8 +262,18 @@ Use the user's language and requested tone. Use relevant handoff details, but do
 """
                 else -> ""
             }.trimIndent()
-            teamOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+                    JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+                })
+            }
+            futures.mapIndexed { index, future ->
+                val specialist = workingTeams[index]
+                runCatching { "${specialist.title}: " + future.get(55, java.util.concurrent.TimeUnit.SECONDS) }
+                    .getOrElse { error -> "${specialist.title}: FAILED — ${error.message ?: error.javaClass.simpleName}" }
+            }
+        } finally {
+            pool.shutdownNow()
         }
+        var teamOutput = specialistResults.joinToString("\n\n")
         if (teamOutput.isBlank()) {
             val prompt = "You are JARVIS Operations Manager. Help with this task in the user's language: $goal. Give actionable help and state any missing capability or permission."
             teamOutput = JarvisSettingsStore.generateReply(context, prompt, config)
