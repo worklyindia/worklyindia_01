@@ -39,7 +39,17 @@ class ChatWorkMobileControlService : AccessibilityService() {
 
     fun scrollCurrentScreen(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
-        return try { scrollNode(root, forward) } finally { root.recycle() }
+        val scrolled = try { scrollNode(root, forward) } finally { root.recycle() }
+        if (scrolled) return true
+
+        // Many apps (including video feeds and custom Compose/WebView screens)
+        // expose no node marked scrollable. Fall back to a vertical swipe on the
+        // foreground window, while retaining the gesture safety checks.
+        return if (forward) {
+            swipeScreen(0.50f, 0.82f, 0.50f, 0.28f, 420L)
+        } else {
+            swipeScreen(0.50f, 0.28f, 0.50f, 0.82f, 420L)
+        }
     }
 
     fun clickVisibleText(target: String): Boolean {
