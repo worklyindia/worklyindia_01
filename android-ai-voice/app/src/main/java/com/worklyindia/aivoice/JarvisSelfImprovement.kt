@@ -1,6 +1,7 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.util.Base64
 import org.json.JSONObject
 import java.util.Locale
 
@@ -13,6 +14,18 @@ object JarvisSelfImprovement {
     private const val MAX_COUNT = 10000
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    // Match Personal Learning's local owner namespace; no token is sent or stored here.
+    private fun ownerKey(context: Context): String {
+        val token = SecureDeviceTokenStore.readAccessToken(context) ?: return "device_local"
+        return runCatching {
+            val payload = token.split(".").getOrNull(1) ?: return@runCatching "device_local"
+            val decoded = String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING), Charsets.UTF_8)
+            JSONObject(decoded).optString("sub").takeIf { it.isNotBlank() } ?: "device_local"
+        }.getOrDefault("device_local").replace(Regex("[^A-Za-z0-9_-]"), "_")
+    }
+
+    private fun key(context: Context, name: String) = ownerKey(context) + "_" + name
 
     private fun category(request: String): String {
         val s = request.lowercase(Locale.ROOT)
@@ -38,11 +51,11 @@ object JarvisSelfImprovement {
             succeeded -> "successes"
             else -> "uncertain"
         }
-        val counts = runCatching { JSONObject(p.getString("counts", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val counts = runCatching { JSONObject(p.getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
         val item = counts.optJSONObject(key) ?: JSONObject()
         item.put(field, (item.optInt(field, 0) + 1).coerceAtMost(MAX_COUNT))
         counts.put(key, item)
-        p.edit().putString("counts", counts.toString()).putString("last_category", key).apply()
+        p.edit().putString(key(context, "counts"), counts.toString()).putString(key(context, "last_category"), key).apply()
     }
 
     /** Explicit negative feedback applies only to the most recent action category. */
@@ -52,16 +65,16 @@ object JarvisSelfImprovement {
         val explicit = listOf("that was wrong", "wrong answer", "you made a mistake", "not correct", "galat hai", "galat jawab", "ye galat", "sahi nahi", "गलत है", "गलत जवाब", "यह गलत", "सही नहीं", "ખોટું છે", "સાચો નથી").any { s.contains(it) }
         if (!explicit) return
         val p = prefs(context)
-        val key = p.getString("last_category", null) ?: return
+        val key = p.getString(key(context, "last_category"), null) ?: return
         val counts = runCatching { JSONObject(p.getString("counts", "{}") ?: "{}") }.getOrDefault(JSONObject())
         val item = counts.optJSONObject(key) ?: JSONObject()
         item.put("corrections", (item.optInt("corrections", 0) + 1).coerceAtMost(MAX_COUNT))
         counts.put(key, item)
-        p.edit().putString("counts", counts.toString()).apply()
+        p.edit().putString(key(context, "counts"), counts.toString()).apply()
     }
 
     fun context(context: Context): String {
-        val counts = runCatching { JSONObject(prefs(context).getString("counts", "{}") ?: "{}") }.getOrDefault(JSONObject())
+        val counts = runCatching { JSONObject(prefs(context).getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
         val notes = mutableListOf<String>()
         for (key in listOf("app_navigation", "settings", "search", "general_action")) {
             val item = counts.optJSONObject(key) ?: continue
@@ -78,6 +91,6 @@ object JarvisSelfImprovement {
     }
 
     fun clear(context: Context) {
-        prefs(context).edit().clear().apply()
+        prefs(context).edit().remove(key(context, "counts")).remove(key(context, "last_category")).apply()
     }
 }
