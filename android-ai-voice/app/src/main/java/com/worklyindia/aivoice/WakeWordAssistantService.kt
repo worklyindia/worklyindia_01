@@ -182,6 +182,7 @@ class WakeWordAssistantService : Service() {
                     else session.accept(buffer, count).orEmpty()
                 if (detected.isNotBlank()) {
                         session.reset()
+                        wakeDisplayForWakeWord()
                         updateNotification("JARVIS detected · Speak now")
                         val recognized = if (jarvisConfig.sttEngine == "mobile") {
                             updateNotification("Mobile Google Mic · Speak now")
@@ -466,6 +467,23 @@ class WakeWordAssistantService : Service() {
         releaseCpuWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    /** Wake the display briefly after an explicit JARVIS wake-word detection. */
+    private fun wakeDisplayForWakeWord() {
+        if (Build.VERSION.SDK_INT < 34 ||
+            checkSelfPermission("android.permission.TURN_SCREEN_ON") != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        runCatching {
+            val power = getSystemService(POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val screenLock = power.newWakeLock(
+                PowerManager.SCREEN_DIM_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                "ChatWork:JARVISWakeWordDisplay"
+            )
+            screenLock.acquire(5_000L)
+        }.onFailure { error ->
+            JarvisCrashBreadcrumbs.recordStage(this, "wake_display_blocked", error.javaClass.simpleName)
+        }
     }
 
     private fun acquireCpuWakeLock() {
