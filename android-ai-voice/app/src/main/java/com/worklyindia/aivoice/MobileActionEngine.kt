@@ -71,7 +71,8 @@ object MobileActionEngine {
         // the live screen before choosing any action, so an in-flight tap is
         // never blindly replayed.
         val sameGoalAfterRestart = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
-            existing.lastError.startsWith("App restarted;") &&
+            (existing.lastError.startsWith("App restarted;") ||
+                existing.lastError.startsWith("RETRY_LIMIT:")) &&
             isSameTaskRequest(existing.request, spokenRequest)
         val resumeRequested = awaitingUserInput || sameGoalAfterRestart ||
             spokenRequest.contains("resume", true) ||
@@ -97,6 +98,7 @@ object MobileActionEngine {
             it.state == JarvisAgentTaskManager.StepState.PENDING ||
                 it.state == JarvisAgentTaskManager.StepState.RUNNING
         }.let { if (it < 0) 0 else it }
+        var checkpointRetries = 0
 
         while (index < maxActions) {
             if (Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()) {
@@ -167,9 +169,13 @@ ${screen.take(6500)}
             val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
             val root = runCatching { JSONObject(jsonText) }.getOrNull()
             if (root == null) {
-                JarvisAgentTaskManager.markStepResult(context, index, false, "Invalid planner response.")
-                JarvisAgentTaskManager.fail(context, "Planner returned invalid JSON.")
-                return "JARVIS stopped because the action plan was invalid."
+                checkpointRetries++
+                if (checkpointRetries <= 3) {
+                    Thread.sleep(500L * checkpointRetries)
+                    continue
+                }
+                JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: Planner response was invalid after 3 attempts. The original task is saved.")
+                return "I’m still working on your request, but the action plan could not be read. Your task is saved; repeat the same command to resume."
             }
             if (root.optBoolean("needs_user", false)) {
                 val reason = root.optString("message").ifBlank { "A user decision is required." }
@@ -203,9 +209,10 @@ ${screen.take(6500)}
             }
             val item = root.optJSONObject("action")
             if (item == null) {
-                JarvisAgentTaskManager.markStepResult(context, index, false, "No action returned.")
-                JarvisAgentTaskManager.fail(context, "Planner did not provide an action or completion state.")
-                return "JARVIS stopped because no valid next action was provided."
+                checkpointRetries++
+                if (checkpointRetries <= 3) continue
+                JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: Planner did not provide a next action. The original task is saved.")
+                return "I could not determine the next safe action yet. Your task and progress are saved; repeat the same command to resume."
             }
             val action = Action(
                 item.optString("type").lowercase(Locale.ROOT),
@@ -219,9 +226,14 @@ ${screen.take(6500)}
                 return "JARVIS paused for your new instruction. The last phone action needs verification."
             }
             if (!result.startsWith("Done:")) {
-                JarvisAgentTaskManager.markStepResult(context, index, false, result)
-                JarvisAgentTaskManager.fail(context, result)
-                return result
+                checkpointRetries++
+                JarvisAgentTaskManager.markStepRunning(context, index)
+                if (checkpointRetries <= 3) {
+                    results.add("Attempt ${checkpointRetries}: ${result}")
+                    continue
+                }
+                JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: ${result}. The task and completed checkpoints are saved.")
+                return "I’m continuing to focus on your task, but this step is blocked: ${result} Your progress is saved; I have not marked the task complete."
             }
             try {
                 Thread.sleep(850L)
@@ -237,37 +249,47 @@ ${screen.take(6500)}
                     context, index, true, "$result Verified from the updated screen."
                 )
                 false -> {
-                    val detail = "Action outcome could not be verified from the updated screen. $result"
-                    JarvisAgentTaskManager.markStepResult(context, index, false, detail)
-                    JarvisAgentTaskManager.fail(context, detail)
-                    return "JARVIS stopped: the last action's result was not visible on the updated screen."
+                    checkpointRetries++
+                    JarvisAgentTaskManager.markStepRunning(context, index)
+                    if (checkpointRetries > 3) {
+                        val detail = "The action result remained unclear after 3 checks. Last dispatch: $result"
+                        JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: $detail")
+                        return "I cannot verify this step yet, so I’m not claiming success. Your task is saved and ready to resume."
+                    }
+                    results.add("Re-checking this step from the latest screen.")
+                    continue
                 }
                 null -> {
-                    // Do not interrupt the user after every harmless tap or swipe.
-                    // Record uncertainty honestly, then let the planner inspect the
-                    // current screen and decide the next safe step automatically.
-                    JarvisAgentTaskManager.markStepResult(
-                        context, index, true,
-                        "$result Dispatched; the visual outcome was not independently verified, so the next step will be planned from the live screen."
-                    )
+                    // Keep uncertain actions pending until the live screen can be reconciled.
+                    JarvisAgentTaskManager.markStepRunning(context, index)
+                    checkpointRetries++
+                    if (checkpointRetries > 3) {
+                        JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: The screen did not expose enough evidence to verify this action. Task saved.")
+                        return "The phone did not expose enough screen information to verify this step. I saved your task and will not say it is complete."
+                    }
+                    results.add("Checking the current screen again before moving on.")
+                    continue
                 }
             }
             index++
+            checkpointRetries = 0
         }
-        val currentSize = JarvisAgentTaskManager.current(context)?.steps?.size ?: maxActions
+        val currentTask = JarvisAgentTaskManager.current(context)
+        val currentSize = currentTask?.steps?.size ?: maxActions
         if (currentSize < 30) {
-            val count = minOf(8, 30 - currentSize)
-            val extended = JarvisAgentTaskManager.appendSteps(
-                context,
-                (1..count).map { "Additional agent checkpoint ${currentSize + it}" }
-            )
-            maxActions = extended.steps.size
-            // Continue autonomously through the next bounded batch; do not stop
-            // after every eight actions and make the user repeat "continue".
-            return executeRemainingCheckpoints(context, spokenRequest, config, results, index, maxActions)
+            val nextSteps = createContinuationPlan(context, spokenRequest, config, currentTask)
+            if (nextSteps.isNotEmpty()) {
+                val extended = JarvisAgentTaskManager.appendSteps(
+                    context,
+                    nextSteps.take(30 - currentSize)
+                )
+                maxActions = extended.steps.size
+                // Internal checkpoint boundary; never interrupt the user's task here.
+                return executeRemainingCheckpoints(context, spokenRequest, config, results, index, maxActions)
+            }
         }
-        JarvisAgentTaskManager.pause(context, "The 30-action safety limit was reached. Review the current screen and give JARVIS a continuation instruction.")
-        return (results + "JARVIS paused at the 30-action safety limit. Say continue task to proceed from the current screen.").joinToString(" ")
+        JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: The task reached its 30-action limit. Completed progress is saved.")
+        return (results + "This task reached the 30-action safety limit. Progress is saved; repeat the same command to resume.").joinToString(" ")
     }
 
     private fun executeRemainingCheckpoints(
@@ -283,6 +305,37 @@ ${screen.take(6500)}
         JarvisAgentTaskManager.pause(context, "Continuing automatically at the next checkpoint batch.")
         return executeAdaptive(context, "continue task", config)
             ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
+    }
+
+    /** Ask the planner for only the remaining work, based on the live screen and saved checkpoints. */
+    private fun createContinuationPlan(
+        context: Context,
+        goal: String,
+        config: JarvisSettingsStore.Config,
+        task: JarvisAgentTaskManager.Task?
+    ): List<String> {
+        val screen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+        val completed = task?.steps.orEmpty()
+            .filter { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED || it.state == JarvisAgentTaskManager.StepState.SKIPPED }
+            .joinToString("\n") { it.title }
+        val prompt = """
+The user gave one phone task. Continue that SAME task; do not restart it.
+Original goal: ${goal}
+Already completed checkpoints (do not repeat):
+${completed}
+Current phone screen:
+${screen.take(5000)}
+Return JSON only: {"steps":["next atomic action","next atomic action"]}.
+Give 2 to 8 additional atomic actions ONLY if still needed to achieve the original goal.
+If the goal is already achieved or there is no safe next action, return {"steps":[]}.
+Do not add generic filler steps. Never repeat completed work. Do not perform sensitive actions without user confirmation.
+""".trimIndent()
+        val raw = runCatching { JarvisSettingsStore.generateReply(context, prompt, config) }.getOrNull() ?: return emptyList()
+        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
+        val array = runCatching { JSONObject(jsonText).optJSONArray("steps") }.getOrNull() ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            array.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
+        }.take(8)
     }
 
     /**
@@ -414,23 +467,8 @@ ${afterScreen.take(4500)}
     private fun executeDirectMediaOrMessageIntent(context: Context, request: String): String? {
         val normalized = request.lowercase(Locale.ROOT)
 
-        if (normalized.contains("youtube") &&
-            listOf("search", "find", "trending", "song", "video", "play", "gaana", "gana").any { normalized.contains(it) }
-        ) {
-            val query = request
-                .replace(Regex("(?i)\\byoutube\\b"), " ")
-                .replace(Regex("(?i)\\b(search|search karo|search kare|find|find karo|play|open|please|karo|kare|kar do)\\b"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-                .ifBlank { "Hindi songs trending" }
-            return runCatching {
-                val uri = Uri.parse("https://www.youtube.com/results").buildUpon()
-                    .appendQueryParameter("search_query", query).build()
-                val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(intent)
-                "YouTube search opened for $query. Choose a video to play; JARVIS has not started playback automatically."
-            }.getOrElse { "I couldn't open YouTube search: ${it.message ?: "Android blocked the link"}." }
-        }
+        // YouTube is handled by the full adaptive planner; the old URL shortcut
+        // stopped after search and never completed the requested playback.
 
         if (normalized.contains("whatsapp") &&
             listOf("message", "msg", "text", "bhej", "send").any { normalized.contains(it) }
