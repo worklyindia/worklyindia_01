@@ -56,6 +56,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Add memory") { addMemory() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
+        addButton("JARVIS Self-Improvement · Action feedback") { selfImprovementSettings() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
@@ -361,6 +362,31 @@ class AssistantToolsActivity : Activity() {
                     }.show()
             }
             .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun selfImprovementSettings() {
+        val learned = JarvisSelfImprovement.context(this).ifBlank {
+            "No action outcomes or explicit corrections recorded yet. JARVIS will learn only aggregate success/failure/correction counts locally."
+        }
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Self-Improvement")
+            .setMessage(
+                "Learning: ON · Local device only\n\n" +
+                "JARVIS records coarse action categories and outcome counts. If you explicitly say an answer/action was wrong, it records a correction against the last category. " +
+                "It does not save your command text, chat transcript, screen contents, audio or passwords.\n\n" +
+                learned
+            )
+            .setNeutralButton("Clear feedback data") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("Clear all local action-quality counters?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        JarvisSelfImprovement.clear(this)
+                        Toast.makeText(this, "Local self-improvement data cleared.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+            .setPositiveButton("Close", null)
             .show()
     }
 
