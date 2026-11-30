@@ -302,7 +302,7 @@ class SpeechDownloadsActivity : Activity() {
             val result = runCatching {
                 val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
-                check(engine.loadModel(candidateFile)) { "Native engine could not load this model." }
+                check(engine.loadModel(candidateFile, this)) { "Native engine could not load this model." }
                 engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
             runCatching { engine.unload() }
