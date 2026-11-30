@@ -78,7 +78,7 @@ object JarvisSettingsStore {
   val researchEndpoint=geminiEntry?.endpoint ?: "https://generativelanguage.googleapis.com/v1beta/models"
   check(geminiEntry!=null || cfg.provider=="gemini") { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
   check(researchKey.isNotBlank()) { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
-  val url=researchEndpoint.trimEnd("/")+"/"+researchModel+":generateContent?key="+java.net.URLEncoder.encode(researchKey,"UTF-8")
+  val url=researchEndpoint.trimEnd('/')+"/"+researchModel+":generateContent?key="+java.net.URLEncoder.encode(researchKey,"UTF-8")
   val connection=(URL(url).openConnection() as HttpURLConnection).apply {
    requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
    setRequestProperty("Content-Type","application/json")
