@@ -168,8 +168,18 @@ ${screen.take(6500)}
                 .getOrElse {
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
                     if (isRateLimitFailure(it)) {
+                        val localFailure = detail.lineSequence()
+                            .firstOrNull { line -> line.contains("Local Qwen:", ignoreCase = true) }
+                            ?.trim()
+                        val userMessage = if (localFailure != null) {
+                            "Cloud AI providers rate-limited hue aur local Qwen bhi reply generate nahi kar saka: " +
+                                localFailure.substringAfter("Local Qwen:").trim().take(180) +
+                                ". Aapka task aur completed progress safe hain; koi naya phone action execute nahi hua. Local model file, available RAM aur AI API priority check karein, phir wahi command dobara boliye."
+                        } else {
+                            "JARVIS ke AI API Manager mein configured providers ne rate limit ya service error diya. Fallback order ke sabhi available options try hue, lekin successful response nahi mila. Aapka task aur completed progress safe hain; koi naya phone action execute nahi hua. AI API Manager mein keys, quota aur priority order check karein. Quota reset hone par wahi command dobara boliye."
+                        }
                         JarvisAgentTaskManager.pause(context, "AI_RATE_LIMIT: $detail. Task and completed checkpoints are saved; no new phone action was executed.")
-                        return "JARVIS ke AI API Manager mein configured providers ne rate limit ya service error diya, isliye planner abhi ruk gaya hai. Maine fallback order mein agle APIs try kiye, lekin koi successful response nahi mila. Aapka task aur completed progress safe hain; is attempt mein koi naya phone action nahi hua. AI API Manager mein keys, quota aur priority order check karein. Quota reset hone par wahi command dobara boliye; main saved task ko current screen se resume karunga."
+                        return userMessage + " Main saved task ko current screen se resume karunga."
                     }
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
                     return "JARVIS planner tak nahi pahunch saka: $detail. Aapka YouTube task aur completed progress save hain; koi naya phone action execute nahi hua. AI connection check karke wahi command dobara boliye."
