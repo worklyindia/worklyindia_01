@@ -61,7 +61,7 @@ object JarvisConversationDiagnostics {
                 .put("android_version", Build.VERSION.RELEASE)
                 .put("device_model", Build.MODEL.take(80)))
         fun put(name: String, value: String?) {
-            if (!value.isNullOrBlank()) body.put(name, value.take(8000))
+            if (!value.isNullOrBlank()) body.put(name, sanitize(value).take(8000))
         }
         put("user_text", userText)
         put("ai_reply", aiReply)
@@ -77,6 +77,19 @@ object JarvisConversationDiagnostics {
             runCatching { upload(app, body, retry = true) }
                 .onFailure { Log.w(TAG, "Diagnostic upload failed: ${it.javaClass.simpleName}") }
         }
+    }
+
+    private fun sanitize(raw: String): String {
+        var value = raw
+        value = value.replace(
+            Regex("""(?i)\\b(?:password|passcode|otp|one[- ]time code|api[_ -]?key|access token|refresh token|secret)\\b\\s*(?:is|:|=)?\\s*[^\\s,;]{4,}"""),
+            "[credential redacted]"
+        )
+        value = value.replace(Regex("""(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+"""), "Bearer [redacted]")
+        value = value.replace(Regex("""\\b(?:sk-[A-Za-z0-9_-]{16,}|sb_secret_[A-Za-z0-9_-]{16,})\\b"""), "[key redacted]")
+        val messageCommand = Regex("""(?is)\\b(?:send|bhej|bhejo|likh|forward)\\b.{0,100}\\b(?:message|msg|sms|whatsapp)\\b|\\b(?:message|msg|sms)\\b.{0,100}\\b(?:send|bhej|bhejo|forward)\\b""")
+        if (messageCommand.containsMatchIn(value)) value = "[message-related command redacted]"
+        return value.take(8000)
     }
 
     private fun upload(context: Context, body: JSONObject, retry: Boolean) {
