@@ -45,11 +45,38 @@ class ChatWorkMobileControlService : AccessibilityService() {
         // Many apps (including video feeds and custom Compose/WebView screens)
         // expose no node marked scrollable. Fall back to a vertical swipe on the
         // foreground window, while retaining the gesture safety checks.
-        return if (forward) {
-            swipeScreen(0.50f, 0.82f, 0.50f, 0.28f, 420L)
-        } else {
-            swipeScreen(0.50f, 0.28f, 0.50f, 0.82f, 420L)
-        }
+        return dispatchScrollGesture(forward)
+    }
+
+    /** Scroll-only swipe: blocks explicitly sensitive targets but permits ordinary
+     * unlabeled feed/content regions that would otherwise disable scrolling. */
+    private fun dispatchScrollGesture(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val bounds = Rect()
+            root.getBoundsInScreen(bounds)
+            if (bounds.width() <= 0 || bounds.height() <= 0) return false
+            val startX = bounds.left + bounds.width() * 0.50f
+            val startY = bounds.top + bounds.height() * if (forward) 0.82f else 0.28f
+            val endX = startX
+            val endY = bounds.top + bounds.height() * if (forward) 0.28f else 0.82f
+            for (sample in 0..4) {
+                val fraction = sample / 4f
+                val x = (startX + (endX - startX) * fraction).toInt()
+                val y = (startY + (endY - startY) * fraction).toInt()
+                if (hasSensitiveControlAt(root, x, y)) return false
+            }
+            val path = android.graphics.Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 420L)
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(),
+                null,
+                null
+            )
+        } finally { root.recycle() }
     }
 
     fun clickVisibleText(target: String): Boolean {
