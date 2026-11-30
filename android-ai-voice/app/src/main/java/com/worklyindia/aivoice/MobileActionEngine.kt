@@ -130,6 +130,11 @@ Original goal: ${task.request.take(700)}
 New instruction: ${spokenRequest.take(700)}
 Completed action results:
 ${progress.take(2500)}
+YouTube / media screen-reading rules:
+- When YouTube is foreground, inspect the current app window (not ChatWork's own window).
+- Read only labels actually exposed by Accessibility, such as video title, channel, visible buttons, search field, captions/transcript text, and comments when present.
+- If the user asks what is visually happening inside the playing video and no captions/transcript or meaningful visual description is exposed, say the video pixels are not available through Accessibility. Never guess or claim to have watched the video.
+- Do not interact with ads, purchases, subscriptions, account/security controls, or other sensitive controls automatically.
 Current visible screen (local accessibility text; may be incomplete):
 ${screen.take(6500)}
 """.trimIndent()
