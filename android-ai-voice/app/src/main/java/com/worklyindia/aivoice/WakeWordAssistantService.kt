@@ -219,6 +219,8 @@ class WakeWordAssistantService : Service() {
                             history.append("User: ").append(userText).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification("JARVIS is processing your command…")
+                            // Explicit user corrections update only local aggregate feedback counters.
+                            JarvisSelfImprovement.recordCorrection(this, userText)
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
                             // Built-in intelligence must work even when Personal Memory is empty or disabled.
                             val awayModeResult = if (memoryResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
@@ -239,9 +241,10 @@ class WakeWordAssistantService : Service() {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this)
                                 val learnedContext = JarvisPersonalLearning.context(this)
-                                val allMemoryContext = listOf(memoryContext, learnedContext).filter { it.isNotBlank() }.joinToString("\n")
+                                val improvementContext = JarvisSelfImprovement.context(this)
+                                val allMemoryContext = listOf(memoryContext, learnedContext, improvementContext).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
-                                    else "User-approved memory and low-risk personalization (use only when relevant):\n$allMemoryContext\n\nConversation:\n$history"
+                                    else "User-approved memory, low-risk personalization and local aggregate action-quality feedback (use only when relevant):\n$allMemoryContext\n\nConversation:\n$history"
                                 JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                             }
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
