@@ -23,7 +23,7 @@ object JarvisApiStore {
   Provider("gemini","Google Gemini","https://generativelanguage.googleapis.com/v1beta/models","gemini-2.5-flash","gemini"),
   Provider("anthropic","Anthropic Claude","https://api.anthropic.com/v1/messages","claude-sonnet-4-5","anthropic"),
   Provider("groq","Groq","https://api.groq.com/openai/v1/chat/completions","openai/gpt-oss-20b"),
-  Provider("cloudflare","Cloudflare Workers AI","https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1/chat/completions","@cf/meta/llama-3.1-8b-instruct"),
+  Provider("cloudflare","Cloudflare Workers AI","https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1/chat/completions","@cf/zai-org/glm-4.7-flash"),
   Provider("openrouter","OpenRouter","https://openrouter.ai/api/v1/chat/completions","openai/gpt-4o-mini"),
   Provider("vercel","Vercel AI Gateway","https://ai-gateway.vercel.sh/v1/chat/completions","openai/gpt-4o-mini"),
   Provider("deepseek","DeepSeek","https://api.deepseek.com/chat/completions","deepseek-chat"),
@@ -225,7 +225,11 @@ object JarvisApiStore {
    val code=h.responseCode
    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-   check(code in 200..299){"API test failed · HTTP "+code+": "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","Provider rejected the request.")).take(300)}
+   val cloudflareError = json.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
+val cloudflareCode = json.optJSONArray("errors")?.optJSONObject(0)?.optString("code").orEmpty()
+val providerError = json.optJSONObject("error")?.optString("message").orEmpty().ifBlank { json.optString("message").orEmpty() }
+val detail = if(providerId=="cloudflare") cloudflareError.ifBlank { providerError }.ifBlank { "Cloudflare rejected the request." } + if(cloudflareCode.isNotBlank()) " (Cloudflare code $cloudflareCode)" else "" else providerError.ifBlank { "Provider rejected the request." }
+check(code in 200..299){"API test failed · HTTP "+code+": "+detail.take(300)}
    val reply=when(p.format){
     "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
     "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
