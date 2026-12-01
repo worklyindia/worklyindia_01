@@ -1127,6 +1127,8 @@ ${afterScreen.take(4500)}
             Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\s+(.+)$") to "turn_on",
             Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\s+(.+)$") to "turn_off",
             Regex("^(?:toggle)\\s+(.+)$") to "toggle",
+            Regex("^(.+?)\\s+(?:chalu karo|चालू करो|ચાલુ કરો)$") to "turn_on",
+            Regex("^(.+?)\\s+(?:band karo|बंद करो|બંધ કરો)$") to "turn_off",
             Regex("^(.+?)\\s+(?:on|chalu|ચાલુ)$") to "turn_on",
             Regex("^(.+?)\\s+(?:off|band|બંધ)$") to "turn_off",
             Regex("^(?:lock|लॉक करो|લૉક કરો)\\s+(.+)$") to "lock",
