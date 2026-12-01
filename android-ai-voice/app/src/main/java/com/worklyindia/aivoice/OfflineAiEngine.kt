@@ -58,7 +58,18 @@ class OfflineAiEngine {
         require(prompt.isNotBlank()) { "Enter a message first." }
         runtimeContext?.let { context ->
             val failure = runtimeBudgetFailure(context)
-            check(failure == null) { failure ?: "Local model inference is temporarily unavailable." }
+            if (failure != null) {
+                // A loaded multi-GB model must not remain resident when Android
+                // reports low headroom or severe thermal pressure on a 6 GB phone.
+                runCatching { nativeUnloadModel() }
+                loadedModelPath = null
+                runtimeContext = null
+                partialResponseListener = null
+                runCatching { System.gc(); System.runFinalization() }
+                throw IllegalStateException(
+                    "$failure The local Qwen model was unloaded to protect ChatWork and Android."
+                )
+            }
         }
         partialResponseListener = onPartial
         try {
