@@ -25,7 +25,6 @@ object WakeWordEngineFactory {
 
     private const val ARCHIVE_NAME = "vosk-model-small-en-us-0.15.zip"
     private const val MODEL_FOLDER = "model"
-    private const val POCKETSPHINX_FOLDER = "models"
 
     internal interface WakeSession : AutoCloseable {
         fun accept(samples: ShortArray, count: Int): String?
@@ -164,7 +163,17 @@ object WakeWordEngineFactory {
             "The PocketSphinx English model is incomplete. Delete it and download it again."
         }
         val acoustic = File(root, "models/en-us-ptm")
-        val dictionary = File(root, "models/lm/words.dic")
+        val sourceDictionary = File(root, "models/lm/words.dic")
+        val runtimeDirectory = File(root, "runtime").apply { mkdirs() }
+        val dictionary = File(runtimeDirectory, "words.dic")
+        if (!dictionary.isFile || dictionary.length() < sourceDictionary.length()) {
+            sourceDictionary.copyTo(dictionary, overwrite = true)
+        }
+        // JARVIS is a product wake phrase and may not be present in every upstream CMU dictionary revision.
+        val dictionaryText = dictionary.readText(Charsets.UTF_8)
+        if (!Regex("(?im)^JARVIS\\\\s").containsMatchIn(dictionaryText)) {
+            dictionary.appendText("JARVIS JH AA R V IH S\\n", Charsets.UTF_8)
+        }
         val config = Decoder.defaultConfig()
         config.setString("-hmm", acoustic.absolutePath)
         config.setString("-dict", dictionary.absolutePath)
