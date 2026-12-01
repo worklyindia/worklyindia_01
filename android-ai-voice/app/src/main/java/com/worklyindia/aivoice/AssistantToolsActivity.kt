@@ -57,6 +57,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Search semantic memories") { searchSemanticMemories() }
+        addButton("Personal memories in AI prompts: ${if (prefs.getBoolean("allow_ai_context", false)) "ON" else "OFF"}") { configureMemoryAiSharing() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
         addButton("JARVIS Self-Improvement · Action feedback") { selfImprovementSettings() }
@@ -486,6 +487,24 @@ class AssistantToolsActivity : Activity() {
                 reviewMemory()
             }
         }, "JARVIS-memory-index").start()
+    }
+
+    private fun configureMemoryAiSharing() {
+        val enabled = prefs.getBoolean("allow_ai_context", false)
+        AlertDialog.Builder(this)
+            .setTitle("Personal memory privacy")
+            .setMessage(
+                if (enabled)
+                    "Saved memories may be included in prompts sent to your configured AI provider. Turn this OFF to stop sharing them in future prompts."
+                else
+                    "When enabled, JARVIS may retrieve user-approved saved memories and include relevant excerpts in prompts sent to your configured AI provider. This can send those excerpts outside this device. Semantic retrieval remains local; sharing occurs only because you enable this setting."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(if (enabled) "Turn OFF" else "I agree — turn ON") { _, _ ->
+                prefs.edit().putBoolean("allow_ai_context", !enabled).apply()
+                recreate()
+            }
+            .show()
     }
 
     private fun searchSemanticMemories() {
