@@ -20,9 +20,8 @@ class JarvisSemanticModelDownloadWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             setProgress(workDataOf("progress" to 0, "stage" to "Downloading multilingual semantic model"))
-            JarvisSemanticModelManager.downloadAssets(applicationContext) { percent ->
-                setProgressAsync(workDataOf("progress" to percent))
-            }.get()
+            JarvisSemanticModelManager.downloadAssets(applicationContext)
+            setProgress(workDataOf("progress" to 100, "stage" to "Model verified"))
             Result.success(workDataOf("installed" to JarvisSemanticModelManager.isInstalled(applicationContext)))
         } catch (error: SecurityException) {
             Result.failure(workDataOf("error" to "Storage permission or app storage unavailable."))
