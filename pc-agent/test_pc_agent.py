@@ -33,5 +33,5 @@ class AgentPolicyTests(unittest.TestCase):
         self.assertFalse(tools["pc.lock_screen"]["annotations"]["readOnlyHint"])
 
 
-if __unit_test__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
