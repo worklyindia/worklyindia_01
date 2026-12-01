@@ -105,11 +105,18 @@ internal object JarvisGujaratiOcr {
         }
     }
 
+    internal fun gitBlobSha1(content: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${content.size}\u0000".toByteArray(Charsets.UTF_8))
+        digest.update(content)
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
     private fun isVerified(file: File): Boolean {
         if (!file.isFile || file.length() !in 500_000L..MAX_MODEL_BYTES) return false
         return runCatching {
             val digest = MessageDigest.getInstance("SHA-1")
-            digest.update(("blob ${file.length()}\\u0000").toByteArray(Charsets.UTF_8))
+            digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
             file.inputStream().buffered(64 * 1024).use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
