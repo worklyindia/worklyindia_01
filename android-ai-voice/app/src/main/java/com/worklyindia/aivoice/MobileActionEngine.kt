@@ -309,7 +309,7 @@ object MobileActionEngine {
         }
         val existing = JarvisAgentTaskManager.current(context)
         val normalizedRequest = spokenRequest.trim().lowercase(Locale.ROOT)
-        if (existing?.state == JarvisAgentTaskManager.State.PAUSED &&
+        if (existing?.state in setOf(JarvisAgentTaskManager.State.PAUSED, JarvisAgentTaskManager.State.RUNNING) &&
             listOf("cancel task", "stop task", "cancel it", "kaam cancel", "band karo").any { normalizedRequest.contains(it) }
         ) {
             JarvisAgentTaskManager.cancel(context)
@@ -348,6 +348,8 @@ object MobileActionEngine {
         }
         val task = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested && hasPendingCheckpoint) {
             JarvisAgentTaskManager.prepareForResume(context)
+        } else if (existing?.state == JarvisAgentTaskManager.State.RUNNING && resumeRequested && hasPendingCheckpoint) {
+            existing
         } else {
             val goal = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested) {
                 existing.request + "\\nContinue from the current phone screen; prior checkpoints are complete."
