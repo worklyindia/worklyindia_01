@@ -550,6 +550,11 @@ ${screen.take(6500)}
             val stepResult = executeRegisteredSkill(context, config, action, screen)
             val result = stepResult.output
             results.add(result)
+            if (stepResult.sideEffectMayHaveOccurred && stepResult.verified != true) {
+                val warning = "The action may already have taken effect, but JARVIS could not verify it. I paused to prevent a duplicate action. Check the phone screen, then resume."
+                JarvisAgentTaskManager.pause(context, "WAITING_FOR_USER: $warning")
+                return warning
+            }
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "You spoke while JARVIS was acting. The last action may have taken effect; it will be re-checked before resuming.")
                 return "JARVIS paused for your new instruction. The last phone action needs verification."
@@ -1315,7 +1320,8 @@ ${afterScreen.take(4500)}
     private data class RegisteredStepResult(
         val output: String,
         val verified: Boolean?,
-        val evidence: String
+        val evidence: String,
+        val sideEffectMayHaveOccurred: Boolean = false
     )
 
     /**
@@ -1363,7 +1369,7 @@ ${afterScreen.take(4500)}
                 return JarvisSkillHandlerRegistry.Execution(
                     accepted = output.startsWith("Done:"),
                     detail = output.take(800),
-                    sideEffectMayHaveOccurred = false
+                    sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
                 )
             }
 
@@ -1416,7 +1422,10 @@ ${afterScreen.take(4500)}
         if (report.outcome != JarvisAgentOutcome.COMPLETED && output.isBlank()) {
             output = report.detail
         }
-        return RegisteredStepResult(output, verified, evidence)
+        return RegisteredStepResult(
+            output, verified, evidence,
+            sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
+        )
     }
 
     private fun perform(context: Context, action: Action): String {
