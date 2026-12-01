@@ -1245,13 +1245,14 @@ class AssistantToolsActivity : Activity() {
                 val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
                 alarm.cancel(pending)
                 pending.cancel()
-                val replacement = PendingIntent.getBroadcast(
-                    this, id, alarmIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.timeInMillis, replacement)
+                val scheduled = ChatWorkReminderScheduler.scheduleExisting(this, id, reminderTitle, next.timeInMillis)
+                if (!scheduled) {
+                    Toast.makeText(this, "Android could not schedule this reminder.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
                 toolsPrefs.edit().putString("reminder_title_" + id, reminderTitle)
                     .putLong("reminder_at_" + id, next.timeInMillis)
-                    .putString("reminder_repeat_" + id, repeatMode).apply()
+                    .putString("reminder_repeat_" + id, repeatMode).commit()
                 Toast.makeText(this, "Reminder updated.", Toast.LENGTH_SHORT).show()
                 manageReminders()
             }.show()
