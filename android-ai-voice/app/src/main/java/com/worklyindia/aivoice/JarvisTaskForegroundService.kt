@@ -90,7 +90,7 @@ class JarvisTaskForegroundService : Service() {
             .setContentText(message)
             .setContentIntent(openPending)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop task", stopPending).build())
+            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, android.R.drawable.ic_media_pause), "Stop task", stopPending).build())
             .build()
     }
 
