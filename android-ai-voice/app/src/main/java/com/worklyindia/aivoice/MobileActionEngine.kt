@@ -1531,6 +1531,7 @@ ${afterScreen.take(4500)}
         var output = ""
         var verified: Boolean? = null
         var evidence = "No verification evidence was produced."
+        var actionMayHaveOccurred = false
         val confirmation = object : JarvisConfirmationGate {
             override fun isConfirmed(action: JarvisPlannedAction) = false
         }
@@ -1549,6 +1550,7 @@ ${afterScreen.take(4500)}
                     executor = object : JarvisMultiAppOrchestrator.StepExecutor {
                         override fun execute(step: JarvisMultiAppOrchestrator.Step): Boolean {
                             output = perform(context, action)
+                            actionMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
                             return output.startsWith("Done:")
                         }
                     },
