@@ -32,7 +32,6 @@ class AssistantToolsActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var assistantToggleButton: Button
     private lateinit var aiConnectionStatus: TextView
-    private lateinit var semanticModelButton: Button
     private var runtimeProfiler: JarvisRuntimeProfiler? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,7 +68,7 @@ class AssistantToolsActivity : Activity() {
         addButton("JARVIS AI Roles & User Rules · Add / Edit / Delete") { manageRoleRules() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
-        semanticModelButton = addButton(semanticModelLabel()) { downloadSemanticModel() }
+        addButton("Download Model · Semantic Memory") { startActivity(Intent(this, JarvisDownloadModelActivity::class.java)) }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
         addButton("JARVIS Call Manager · Open dialer") { openCallManager() }
         addButton("Choose contact to call") { chooseContactToCall() }
@@ -112,7 +111,6 @@ class AssistantToolsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::assistantToggleButton.isInitialized) refreshAssistantToggle()
-        if (::semanticModelButton.isInitialized) semanticModelButton.text = semanticModelLabel()
     }
 
 
@@ -262,24 +260,6 @@ class AssistantToolsActivity : Activity() {
         AlertDialog.Builder(this).setTitle("JARVIS Runtime Profile").setMessage(message)
             .setPositiveButton("Refresh") { _, _ -> showRuntimeProfile() }
             .setNegativeButton("Close", null).show()
-    }
-
-    private fun semanticModelLabel(): String = if (JarvisSemanticModelManager.isInstalled(this))
-        "Semantic Memory Model · Ready (Multilingual E5)" else "Download Semantic Memory Model · ~475 MB (Wi-Fi)"
-
-    private fun downloadSemanticModel() {
-        if (JarvisSemanticModelManager.isInstalled(this)) {
-            Toast.makeText(this, "On-device semantic memory model is ready.", Toast.LENGTH_LONG).show()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Download multilingual semantic memory?")
-            .setMessage("Downloads about 475 MB for on-device Hindi, Gujarati and English semantic search. The model runs locally; your documents and questions are not uploaded. Download starts only on unmetered Wi-Fi. It uses extra storage and RAM while searching.")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Download on Wi-Fi") { _, _ ->
-                JarvisSemanticModelManager.enqueueDownload(this)
-                Toast.makeText(this, "Semantic model download queued. It will run on Wi-Fi.", Toast.LENGTH_LONG).show()
-            }.show()
     }
 
     private fun aiConnectionLabel(): String {
