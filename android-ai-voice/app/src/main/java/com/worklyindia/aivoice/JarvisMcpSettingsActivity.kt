@@ -3,6 +3,8 @@ package com.worklyindia.aivoice
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -18,6 +20,10 @@ class JarvisMcpSettingsActivity : Activity() {
     private lateinit var endpointInput: EditText
     private lateinit var toolsInput: EditText
     private lateinit var tokenInput: EditText
+    private lateinit var oauthAuthorizationInput: EditText
+    private lateinit var oauthTokenEndpointInput: EditText
+    private lateinit var oauthClientIdInput: EditText
+    private lateinit var oauthScopeInput: EditText
     private lateinit var status: TextView
     private lateinit var serverList: LinearLayout
 
@@ -41,6 +47,19 @@ class JarvisMcpSettingsActivity : Activity() {
         root.addView(endpointInput)
         root.addView(toolsInput)
         root.addView(tokenInput)
+        root.addView(TextView(this).apply {
+            text = "Optional OAuth 2.0 PKCE (public client). Register this redirect URI with your identity provider: ${JarvisMcpOAuthPkce.REDIRECT_URI}"
+            textSize = 13f
+        })
+        oauthAuthorizationInput = field("OAuth authorization endpoint (HTTPS)")
+        oauthTokenEndpointInput = field("OAuth token endpoint (HTTPS)")
+        oauthClientIdInput = field("OAuth public client ID")
+        oauthScopeInput = field("OAuth scopes (space separated)")
+        root.addView(oauthAuthorizationInput)
+        root.addView(oauthTokenEndpointInput)
+        root.addView(oauthClientIdInput)
+        root.addView(oauthScopeInput)
+        root.addView(button("Connect with OAuth (PKCE)") { startOAuth() })
         root.addView(button("Save server and test connection") { saveAndTest() })
         root.addView(button("Refresh saved servers") { refreshServers() })
         status = TextView(this).apply { textSize = 14f }
@@ -97,6 +116,28 @@ class JarvisMcpSettingsActivity : Activity() {
         }
     }
 
+    private fun startOAuth() {
+        val endpoint = endpointInput.text.toString().trim()
+        if (endpoint !in JarvisMcpServerStore.trustedEndpoints(this)) {
+            status.text = "Save the trusted MCP server first, then connect OAuth."
+            return
+        }
+        try {
+            val url = JarvisMcpOAuthPkce.begin(
+                this,
+                endpoint,
+                oauthAuthorizationInput.text.toString().trim(),
+                oauthTokenEndpointInput.text.toString().trim(),
+                oauthClientIdInput.text.toString().trim(),
+                oauthScopeInput.text.toString().trim()
+            )
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            status.text = "OAuth browser opened. Complete sign-in there; return to ChatWork after approval."
+        } catch (error: Exception) {
+            status.text = "Could not start OAuth: ${error.message ?: "Invalid OAuth settings."}"
+        }
+    }
+
     private fun client() = JarvisMcpClient(
         trustedServers = JarvisMcpServerStore.trustedEndpoints(this),
         authorizationHeader = { endpoint -> JarvisMcpServerStore.authorizationHeader(this, endpoint) }
@@ -113,7 +154,8 @@ class JarvisMcpSettingsActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             row.addView(TextView(this).apply {
                 text = entry.endpoint + "\nAllowed: " + entry.allowedTools.sorted().joinToString() +
-                    "\nBearer credential: " + if (entry.hasCredential) "stored encrypted" else "not configured"
+                    "\nBearer credential: " + if (entry.hasCredential) "stored encrypted" else "not configured" +
+                    "\nOAuth token: " + if (JarvisMcpOAuthPkce.hasStoredAccessToken(this, entry.endpoint)) "stored encrypted" else "not connected"
                 textSize = 13f
             })
             row.addView(button("Test connection") {
@@ -143,6 +185,7 @@ class JarvisMcpSettingsActivity : Activity() {
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Remove") { _, _ ->
                         JarvisMcpServerStore.remove(this, entry.endpoint)
+                        JarvisMcpOAuthPkce.clear(this, entry.endpoint)
                         refreshServers()
                         status.text = "MCP server removed."
                     }.show()
