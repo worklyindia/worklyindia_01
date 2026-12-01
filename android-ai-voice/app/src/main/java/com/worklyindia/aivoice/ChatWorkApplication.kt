@@ -25,6 +25,11 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
         runCatching { JarvisAgentTaskManager.recoverInterrupted(this) }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_RUNNING_LOW) JarvisSemanticRuntime.close()
+    }
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         ChatWorkTheme.applyWindow(activity)
     }
