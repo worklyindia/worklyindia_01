@@ -30,6 +30,7 @@ internal object JarvisUiStyle {
         button.minWidth = 0
         button.gravity = Gravity.CENTER
         button.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
+        button.layoutParams = buttonParams(context)
         return button
     }
 
