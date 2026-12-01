@@ -32,57 +32,52 @@ class ChatWorkAgentActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
+            setPadding(
+                JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20),
+                JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24)
+            )
         }
         root.addView(TextView(this).apply { text = "AI Agent"; textSize = 24f })
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "JARVIS Control Center · 12 Systems"
-            setOnClickListener { startActivity(Intent(this@ChatWorkAgentActivity, JarvisControlCenterActivity::class.java)) }
+            setOnClickListener {
+                startActivity(Intent(this@ChatWorkAgentActivity, JarvisControlCenterActivity::class.java))
+            }
         }), JarvisUiStyle.buttonParams(this))
-        root.addView(TextView(this).apply {
-            text = "Create an offline task plan, or choose a supported phone action. Every action is previewed and requires your confirmation."
-            setPadding(0, 12, 0, 16)
-        })
+        root.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
+            text = "Create an offline task plan or choose a supported phone action. Every action is previewed and requires your confirmation."
+            setPadding(0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 12), 0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16))
+        }))
         val goal = EditText(this).apply {
             hint = "What would you like the agent to plan?"
             minLines = 2
             maxLines = 4
+            textSize = 16f
         }
-        root.addView(goal)
+        root.addView(goal, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = JarvisUiStyle.dp(this@ChatWorkAgentActivity, 8) })
+
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        buttons.addView(JarvisUiStyle.styleButton(this@ChatWorkAgentActivity, Button(this@ChatWorkAgentActivity).apply {
-            text = "Create plan"
-            isAllCaps = false
-            setOnClickListener { createPlan(goal.text.toString()) }
-        }), JarvisUiStyle.buttonParams(this))
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Advanced Task Mode"
-            isAllCaps = false
-            setOnClickListener { runAdvancedTask(goal.text.toString()) }
-        }), JarvisUiStyle.buttonParams(this))
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Task progress"
-            isAllCaps = false
-            setOnClickListener {
-                content.removeAllViews()
-                content.addView(TextView(this@ChatWorkAgentActivity).apply {
-                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
-                    textSize = 15f
-                    setPadding(0, 16, 0, 16)
-                })
-            }
-        }), JarvisUiStyle.buttonParams(this))
-        buttons.addView(JarvisUiStyle.styleButton(this@ChatWorkAgentActivity, Button(this@ChatWorkAgentActivity).apply {
-            text = "Safe phone actions"
-            isAllCaps = false
-            setOnClickListener { showSafeActions() }
-        }), JarvisUiStyle.buttonParams(this))
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Audit history"
-            isAllCaps = false
-            setOnClickListener { showHistory() }
-        }), JarvisUiStyle.buttonParams(this))
+        fun addAction(label: String, action: () -> Unit) {
+            buttons.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+                text = label
+                setOnClickListener { action() }
+            }), JarvisUiStyle.buttonParams(this))
+        }
+        addAction("Create plan") { createPlan(goal.text.toString()) }
+        addAction("Advanced Task Mode") { runAdvancedTask(goal.text.toString()) }
+        addAction("Task progress") {
+            content.removeAllViews()
+            content.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
+                text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                setPadding(0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16), 0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16))
+            }))
+        }
+        addAction("Safe phone actions") { showSafeActions() }
+        addAction("Audit history") { showHistory() }
         root.addView(buttons)
+
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(content)
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
