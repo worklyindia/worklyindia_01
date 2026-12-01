@@ -8,7 +8,7 @@ package com.worklyindia.aivoice
  * executor's "started" response as proof of completion.
  */
 enum class JarvisActionRisk { READ_ONLY, REVERSIBLE, SENSITIVE, IRREVERSIBLE }
-enum class JarvisAgentOutcome { COMPLETED, NEEDS_CONFIRMATION, BLOCKED, FAILED, MAX_STEPS_REACHED }
+enum class JarvisAgentOutcome { COMPLETED, NEEDS_CONFIRMATION, BLOCKED, FAILED, CANCELLED, TIMED_OUT, MAX_STEPS_REACHED }
 
 data class JarvisPlannedAction(
     val skillId: String,
@@ -61,13 +61,36 @@ class JarvisAgentLoop(
         require(maxActions in 1..20) { "Agent loop must be bounded to 1..20 actions." }
     }
 
-    fun run(userRequest: String): JarvisAgentReport {
+    /**
+     * Runs a bounded plan/execute/verify cycle. Cancellation is checked before
+     * dispatch and after blocking adapter calls. Network adapters should also
+     * observe the signal internally; this loop cannot forcibly stop arbitrary I/O.
+     */
+    fun run(
+        userRequest: String,
+        cancellation: JarvisAgentCancellation = JarvisAgentCancellation.NEVER,
+        maxDurationMs: Long = 10 * 60 * 1000L,
+        monotonicNowNanos: () -> Long = System::nanoTime
+    ): JarvisAgentReport {
+        require(maxDurationMs in 1L..3_600_000L) { "AgentLoop deadline must be between 1 ms and 60 minutes." }
         if (userRequest.isBlank()) return JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Empty request.")
+        val startedAtNanos = monotonicNowNanos()
+        val maxDurationNanos = maxDurationMs * 1_000_000L
+        fun stoppedReport(): JarvisAgentReport? {
+            if (cancellation.isCancellationRequested()) {
+                return JarvisAgentReport(JarvisAgentOutcome.CANCELLED, completed, "Task cancelled; no further actions will be dispatched.")
+            }
+            if (monotonicNowNanos() - startedAtNanos >= maxDurationNanos) {
+                return JarvisAgentReport(JarvisAgentOutcome.TIMED_OUT, completed, "Task deadline reached; no further actions will be dispatched.")
+            }
+            return null
+        }
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
         var completed = 0
 
         repeat(maxActions) {
+            stoppedReport()?.let { return it }
             val action = try {
                 planner.nextAction(userRequest, evidence.toList())
             } catch (error: Exception) {
@@ -78,6 +101,7 @@ class JarvisAgentLoop(
                 JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
             }
 
+            stoppedReport()?.let { return it }
             if (action.skillId.isBlank() || action.input.length > 4_000 ||
                 action.idempotencyKey.isBlank() || action.idempotencyKey.length > 160 ||
                 action.idempotencyKey.any { it.isISOControl() }) {
@@ -97,6 +121,7 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.NEEDS_CONFIRMATION, completed, "User confirmation is required before this action.")
             }
 
+            stoppedReport()?.let { return it }
             val safeReadOnly = action.risk == JarvisActionRisk.READ_ONLY &&
                 skill.risk == JarvisSkillRisk.READ_ONLY && !skill.requiresConfirmation
             val maxAttempts = if (safeReadOnly && action.retryable) 2 else 1
@@ -104,6 +129,7 @@ class JarvisAgentLoop(
             var lastError: Exception? = null
             for (attempt in 1..maxAttempts) {
                 try {
+                    stoppedReport()?.let { return it }
                     val candidate = executor.execute(skill, action.input, action.idempotencyKey)
                     result = candidate
                     lastError = null
@@ -135,6 +161,7 @@ class JarvisAgentLoop(
             }
             completed++
             evidence += verified.evidence.take(500)
+            stoppedReport()?.let { return it }
         }
         return JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
     }
