@@ -239,9 +239,8 @@ object MobileActionEngine {
         if (MobileControlServiceRegistry.service == null) {
             return "JARVIS Mobile Control is not connected. Open Assistant Tools → JARVIS Mobile Control and enable its Accessibility permission first."
         }
-        val registry = JarvisSkillRegistry()
-        registry.register(
-            JarvisSkillDescriptor(
+        val registry = JarvisPersistentSkillRegistry(context.applicationContext)
+        val adaptiveSkill = JarvisSkillDescriptor(
                 id = "mobile.adaptive_task",
                 version = 1,
                 description = "Run the existing screen-aware Android task planner and verify its final goal",
@@ -249,7 +248,8 @@ object MobileActionEngine {
                 risk = JarvisSkillRisk.REVERSIBLE,
                 requiresConfirmation = false
             )
-        )
+        if (registry.find(adaptiveSkill.id) == null) registry.register(adaptiveSkill)
+        else registry.replace(adaptiveSkill)
         var actionResponse: String? = null
         var previousTaskId: String? = null
         var previousTaskUpdatedAt = 0L
