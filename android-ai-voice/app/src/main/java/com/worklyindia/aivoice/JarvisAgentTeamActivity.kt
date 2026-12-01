@@ -21,7 +21,7 @@ class JarvisAgentTeamActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 22, 22, 22) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24)) }
         root.addView(TextView(this).apply { text = "JARVIS Agent Team Manager"; textSize = 24f })
         root.addView(TextView(this).apply {
             text = "One manager assigns each task to a specialist team, tracks checklist progress and asks for final verification. A plan is not proof that the task was completed."
@@ -31,12 +31,12 @@ class JarvisAgentTeamActivity : Activity() {
             text = "Available teams:\n" + JarvisAgentTeamManager.teams.joinToString("\n") { "• " + it.title + " — " + it.manager }
             textSize = 13f; setPadding(0, 0, 0, 12)
         })
-        root.addView(Button(this).apply { text = "Create new Agent task"; isAllCaps = false; setOnClickListener { createTask() } })
-        root.addView(Button(this).apply { text = "Refresh task status"; isAllCaps = false; setOnClickListener { renderTasks() } })
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Create new Agent task"; setOnClickListener { createTask() } }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Refresh task status"; setOnClickListener { renderTasks() } }), JarvisUiStyle.buttonParams(this))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) },
+        root.addView(ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(list) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(Button(this).apply { text = "Back"; isAllCaps = false; setOnClickListener { finish() } })
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Back"; setOnClickListener { finish() } }), JarvisUiStyle.buttonParams(this))
         setContentView(root)
         renderTasks()
     }
@@ -74,7 +74,7 @@ class JarvisAgentTeamActivity : Activity() {
             val journalCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 16, 16, 16)
-                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+                JarvisUiStyle.applyCardBackground(this@JarvisAgentTeamActivity, this)
             }
             journalCard.addView(TextView(this).apply {
                 text = "Phone Task Journal · ${journal.state.name.replace('_', ' ')}"
@@ -147,7 +147,7 @@ class JarvisAgentTeamActivity : Activity() {
                 text = "Updated: " + DateFormat.getDateTimeInstance().format(Date(task.updatedAt))
                 textSize = 11f
             })
-            card.addView(Button(this).apply {
+            card.addView(JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, Button(this).apply {
                 text = "Delete task"
                 isAllCaps = false
                 setOnClickListener {
@@ -160,7 +160,7 @@ class JarvisAgentTeamActivity : Activity() {
                             renderTasks()
                         }.show()
                 }
-            })
+            }), JarvisUiStyle.buttonParams(this@JarvisAgentTeamActivity))
             when (task.status) {
                 "AWAITING_APPROVAL", "NEEDS_REVIEW" -> card.addView(Button(this).apply {
                     text = "Approve plan"; isAllCaps = false
