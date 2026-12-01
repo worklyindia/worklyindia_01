@@ -32,10 +32,7 @@ class ChatWorkAgentActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(
-                JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20),
-                JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24)
-            )
+            setPadding(JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 24))
         }
         root.addView(TextView(this).apply { text = "AI Agent"; textSize = 24f })
         root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
