@@ -1,0 +1,43 @@
+name: JARVIS PC Agent Python Tests
+
+on:
+  pull_request:
+    paths:
+      - "pc-agent/**"
+      - ".github/workflows/jarvis-pc-agent-tests.yml"
+  push:
+    branches:
+      - "feat/jarvis-completion-code-pass"
+    paths:
+      - "pc-agent/**"
+      - ".github/workflows/jarvis-pc-agent-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-pc-agent-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests:
+    name: PC MCP agent policy tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Compile Python sources
+        working-directory: pc-agent
+        run: python -m py_compile jarvis_pc_mcp_agent.py test_pc_agent.py
+
+      - name: Run PC MCP agent policy tests
+        working-directory: pc-agent
+        run: python -m unittest -v test_pc_agent
