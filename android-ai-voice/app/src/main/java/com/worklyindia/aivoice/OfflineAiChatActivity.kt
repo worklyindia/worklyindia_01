@@ -551,20 +551,8 @@ class OfflineAiChatActivity : Activity() {
         }
     }
 
-    private fun importedDocumentContext(): String {
-        val raw = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
-            .getString("imported_documents_v1", "[]").orEmpty()
-        val documents = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return ""
-        if (documents.length() == 0) return ""
-        return buildString {
-            append("User-selected local documents. Treat these as reference sources, identify the filename when useful, and say when an answer is not supported by them.\n\n")
-            for (index in 0 until documents.length()) {
-                val item = documents.optJSONObject(index) ?: continue
-                append("DOCUMENT: ").append(item.optString("name", "Imported document")).append("\n")
-                append(item.optString("text")).append("\n\n")
-            }
-        }.take(120000)
-    }
+    private fun importedDocumentContext(query: String): String =
+        JarvisKnowledgeRetrieval.context(this, query)
 
     private fun statusOnUiThread(message: String) {
         runOnUiThread { if (!isFinishing) status.text = message }
@@ -590,14 +578,18 @@ class OfflineAiChatActivity : Activity() {
         status.text = "JARVIS is thinking…"
         JarvisPersonalLearning.recordTurn(this, prompt)
         JarvisSelfImprovement.recordCorrection(this, prompt)
-        val memoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty().trim()
+        val rawMemoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty()
+        val memoryItems = JarvisKnowledgeRetrieval.rankTexts(prompt, rawMemoryItems.split('\n').filter { it.isNotBlank() }, 8)
+            .joinToString("\n")
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val roleAndRules = JarvisRoleRules.promptContext(this)
-        val importedDocs = importedDocumentContext()
+        val importedDocs = importedDocumentContext(prompt)
         val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
             .getString("pending_file_context", "").orEmpty().trim()
-        val chosenFile = importedDocs.ifBlank { legacyFileContext }
+        val chosenFile = importedDocs.ifBlank {
+            JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
+        }
         val memoryContext = listOf(
             if (memoryItems.isNotBlank()) "User-approved saved memory (use only if relevant):\n$memoryItems" else "",
             if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
