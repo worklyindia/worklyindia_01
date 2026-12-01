@@ -4,26 +4,17 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 
-/** Shared cooperative cancellation signal for a spoken interruption. */
-internal object JarvisInterruptionSignal {
-    private val requested = AtomicBoolean(false)
-    fun request() { requested.set(true) }
-    fun consume(): Boolean = requested.getAndSet(false)
-    fun isRequested(): Boolean = requested.get()
-    fun clear() { requested.set(false) }
-}
-
 /**
- * Lightweight foreground-only voice activity detector used while JARVIS is
- * thinking/speaking. It does not retain or upload microphone samples. Android
- * may deny concurrent capture on some devices; in that case it quietly stops.
+ * Captures a short user utterance while JARVIS is busy. Samples stay in memory
+ * and are passed directly to the configured on-device speech recognizer.
  */
 internal class JarvisBargeInMonitor(
-    private val onVoiceDetected: () -> Unit
+    private val onCommandCaptured: (FloatArray) -> Unit
 ) {
     private val running = AtomicBoolean(false)
     private val recorderRef = AtomicReference<AudioRecord?>(null)
@@ -43,7 +34,7 @@ internal class JarvisBargeInMonitor(
     }
 
     private fun monitorLoop() {
-        var voiceDetected = false
+        var commandSamples: FloatArray? = null
         var echoCanceler: AcousticEchoCanceler? = null
         var recorder: AudioRecord? = null
         try {
@@ -68,28 +59,37 @@ internal class JarvisBargeInMonitor(
             }
             recorder.startRecording()
             val buffer = ShortArray(320)
-            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val startedAt = SystemClock.elapsedRealtime()
             var loudFrames = 0
-            var fired = false
-            while (running.get()) {
+            var voiceStarted = false
+            var lastVoiceAt = 0L
+            val samples = ArrayList<Float>(rate * 6)
+            while (running.get() && SystemClock.elapsedRealtime() - startedAt < 15_000L) {
                 val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 if (count <= 0) break
-                // Ignore the initial speaker/route transient and require sustained speech energy.
-                if (android.os.SystemClock.elapsedRealtime() - startedAt < 500L) continue
+                val now = SystemClock.elapsedRealtime()
+                // Ignore the initial speaker/route transient and require sustained speech.
+                if (now - startedAt < 450L) continue
                 var energy = 0.0
                 for (i in 0 until count) {
                     val sample = buffer[i].toDouble()
                     energy += sample * sample
                 }
                 val rms = sqrt(energy / count)
-                loudFrames = if (rms >= 1250.0) loudFrames + 1 else 0
-                if (loudFrames >= 5 && !fired) {
-                    fired = true
-                    voiceDetected = true
-                    running.set(false)
-                    break
+                if (rms >= 1250.0) {
+                    loudFrames++
+                    lastVoiceAt = now
+                    if (loudFrames >= 3) voiceStarted = true
+                } else if (!voiceStarted) {
+                    loudFrames = 0
+                }
+                if (voiceStarted) {
+                    for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                    if (samples.size >= rate * 12) break
+                    if (now - lastVoiceAt >= 1_200L) break
                 }
             }
+            if (voiceStarted && samples.size >= rate / 5) commandSamples = samples.toFloatArray()
         } catch (_: SecurityException) {
             // Microphone permission may have been revoked while the session is open.
         } catch (_: IllegalStateException) {
@@ -101,7 +101,9 @@ internal class JarvisBargeInMonitor(
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
         }
-        // Release the capture device before the activity starts speech recognition again.
-        if (voiceDetected) runCatching { onVoiceDetected() }
+        commandSamples?.let { samples ->
+            // No raw audio is persisted or uploaded by this monitor.
+            runCatching { onCommandCaptured(samples) }
+        }
     }
 }
