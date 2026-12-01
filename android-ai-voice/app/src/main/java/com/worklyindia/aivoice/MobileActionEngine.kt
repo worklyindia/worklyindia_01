@@ -220,6 +220,8 @@ object MobileActionEngine {
             )
         )
         var actionResponse: String? = null
+        var previousTaskId: String? = null
+        var previousTaskUpdatedAt = 0L
         val planner = object : JarvisActionPlanner {
             private var emitted = false
             override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
@@ -242,6 +244,9 @@ object MobileActionEngine {
                 input: String,
                 idempotencyKey: String
             ): JarvisActionResult {
+                val previous = JarvisAgentTaskManager.current(context)
+                previousTaskId = previous?.id
+                previousTaskUpdatedAt = previous?.updatedAt ?: 0L
                 actionResponse = executeAdaptiveLegacy(context, input, config)
                 return JarvisActionResult(
                     accepted = !actionResponse.isNullOrBlank(),
@@ -255,7 +260,8 @@ object MobileActionEngine {
                 result: JarvisActionResult
             ): JarvisVerification {
                 val task = JarvisAgentTaskManager.current(context)
-                val completed = task?.state == JarvisAgentTaskManager.State.COMPLETED
+                val completed = task?.state == JarvisAgentTaskManager.State.COMPLETED &&
+                    (task.id != previousTaskId || task.updatedAt > previousTaskUpdatedAt)
                 return JarvisVerification(
                     verified = completed,
                     evidence = if (completed) {
