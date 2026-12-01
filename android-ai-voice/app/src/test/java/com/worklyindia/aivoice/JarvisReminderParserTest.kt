@@ -29,6 +29,14 @@ class JarvisReminderParserTest {
         assertEquals("doctor appointment", (result as JarvisReminderParser.Result.Ready).reminder.title)
     }
 
+    @Test fun parsesHindiReminderAndCleansDateWordsFromTitle() {
+        val now = localTime(2026, 12, 1, 8)
+        val result = JarvisReminderParser.parse("कल सुबह 9 बजे दवाई लेने की याद दिला देना", now)
+        assertTrue(result is JarvisReminderParser.Result.Ready)
+        val reminder = (result as JarvisReminderParser.Result.Ready).reminder
+        assertEquals("दवाई लेने की", reminder.title)
+    }
+
     @Test fun asksAmPmWhenTimeIsAmbiguous() {
         val now = localTime(2026, 12, 1, 8)
         val result = JarvisReminderParser.parse("kal 9 baje yaad dila dena", now)
