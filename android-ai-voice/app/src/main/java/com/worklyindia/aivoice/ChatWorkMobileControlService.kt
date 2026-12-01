@@ -280,22 +280,26 @@ class ChatWorkMobileControlService : AccessibilityService() {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
                         try {
                             val hardware = screenshot.hardwareBuffer
-                            val bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
-                            hardware.close()
-                            if (bitmap != null) {
-                                val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
-                                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
-                                )
-                                try {
-                                    val result = com.google.android.gms.tasks.Tasks.await(
-                                        recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
-                                        2500, TimeUnit.MILLISECONDS
+                            var bitmap: Bitmap? = null
+                            try {
+                                bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                                if (bitmap != null) {
+                                    val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                                        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
                                     )
-                                    output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
-                                } finally {
-                                    recognizer.close()
-                                    if (!bitmap.isRecycled) bitmap.recycle()
+                                    try {
+                                        val result = com.google.android.gms.tasks.Tasks.await(
+                                            recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
+                                            2500, TimeUnit.MILLISECONDS
+                                        )
+                                        output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
+                                    } finally {
+                                        recognizer.close()
+                                        if (!bitmap.isRecycled) bitmap.recycle()
+                                    }
                                 }
+                            } finally {
+                                hardware.close()
                             }
                         } catch (_: Exception) {
                             output.set(null)
