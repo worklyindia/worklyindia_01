@@ -49,6 +49,7 @@ class AssistantToolsActivity : Activity() {
             text = "AI-connected mobile assistant. Voice commands can control supported phone actions after you enable Mobile Control."
             setPadding(0, 12, 0, 12)
         })
+        addButton("JARVIS Control Center · All 12 Systems") { startActivity(Intent(this, JarvisControlCenterActivity::class.java)) }
         assistantToggleButton = addButton(assistantToggleLabel()) { toggleAssistant() }
         aiConnectionStatus = TextView(this).apply {
             text = aiConnectionLabel()
