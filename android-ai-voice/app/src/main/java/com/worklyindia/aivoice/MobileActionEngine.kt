@@ -315,6 +315,9 @@ object MobileActionEngine {
             JarvisAgentTaskManager.cancel(context)
             return "JARVIS task cancelled. No further actions will be performed."
         }
+        // A user-requested task runs under a visible foreground notification while active.
+        // Android may still stop services; the durable task journal and recovery supervisor handle that safely.
+        JarvisTaskForegroundService.start(context)
         val awaitingUserInput = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
             existing.lastError.startsWith("WAITING_FOR_USER:") &&
             !isPhoneActionRequest(spokenRequest)
