@@ -87,7 +87,8 @@ class JarvisMcpClient(
         val text = (0 until content.length()).mapNotNull { i ->
             content.optJSONObject(i)?.takeIf { it.optString("type") == "text" }
                 ?.optString("text")?.take(8_000)
-        }.take(32)
+        }.take(32).toMutableList()
+        result.optJSONObject("structuredContent")?.let { text.add("Structured result: " + it.toString().take(8_000)) }
         return CallResult(text, result.optBoolean("isError", false))
     }
 
