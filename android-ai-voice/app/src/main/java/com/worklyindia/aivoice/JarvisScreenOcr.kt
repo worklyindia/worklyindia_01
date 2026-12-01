@@ -25,10 +25,10 @@ object JarvisScreenOcr {
         if (!JarvisRuntimeArbiter.acquireOcr(context)) return null
         return try {
             when (language) {
-                Language.GUJARATI -> JarvisGujaratiOcr.recognize(context, bitmap)
-                Language.HINDI -> recognizeWithMlKit(bitmap, devanagari = true)
-                Language.LATIN -> recognizeWithMlKit(bitmap, devanagari = false)
-                Language.AUTO_MIXED -> recognizeMixed(context, bitmap)
+                Language.GUJARATI -> runPipeline(context, bitmap, listOf(JarvisAdvancedCorePolicy.OcrEngine.GUJARATI, JarvisAdvancedCorePolicy.OcrEngine.LATIN))
+                Language.HINDI -> runPipeline(context, bitmap, listOf(JarvisAdvancedCorePolicy.OcrEngine.DEVANAGARI, JarvisAdvancedCorePolicy.OcrEngine.LATIN))
+                Language.LATIN -> runPipeline(context, bitmap, listOf(JarvisAdvancedCorePolicy.OcrEngine.LATIN))
+                Language.AUTO_MIXED -> runPipeline(context, bitmap, JarvisAdvancedCorePolicy.visualPipeline(null))
             }?.take(MAX_OUTPUT_CHARS)
         } finally {
             JarvisRuntimeArbiter.releaseOcr()
@@ -40,17 +40,27 @@ object JarvisScreenOcr {
      * to avoid holding multiple recognizer pipelines and large intermediate
      * buffers simultaneously on memory-constrained Android devices.
      */
-    private fun recognizeMixed(context: Context, bitmap: Bitmap): String? {
-        val parts = ArrayList<String>(3)
-        JarvisGujaratiOcr.recognize(context, bitmap)?.let(parts::add)
-        recognizeWithMlKit(bitmap, devanagari = true)?.let(parts::add)
-        recognizeWithMlKit(bitmap, devanagari = false)?.let(parts::add)
+    private fun runPipeline(
+        context: Context,
+        bitmap: Bitmap,
+        engines: List<JarvisAdvancedCorePolicy.OcrEngine>
+    ): String? {
+        val parts = ArrayList<String>(engines.size)
+        // Keep one OCR model active at a time on memory-constrained phones.
+        for (engine in engines) {
+            val text = when (engine) {
+                JarvisAdvancedCorePolicy.OcrEngine.GUJARATI -> JarvisGujaratiOcr.recognize(context, bitmap)
+                JarvisAdvancedCorePolicy.OcrEngine.DEVANAGARI -> recognizeWithMlKit(bitmap, devanagari = true)
+                JarvisAdvancedCorePolicy.OcrEngine.LATIN -> recognizeWithMlKit(bitmap, devanagari = false)
+            } ?: continue
+            parts += text
+        }
         val seen = HashSet<String>()
         val merged = parts.mapNotNull { raw ->
             val text = raw.replace(Regex("\\s+"), " ").trim()
             val key = text.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
             text.takeIf { it.isNotBlank() && key.isNotBlank() && seen.add(key) }
-        }.joinToString("\n")
+        }.joinToString("\\n")
         return merged.takeIf { it.isNotBlank() }
     }
 
