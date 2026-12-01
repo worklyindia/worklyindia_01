@@ -18,7 +18,8 @@ object JarvisSemanticRuntime {
         context: Context,
         query: String,
         chunks: List<JarvisKnowledgeChunk>,
-        limit: Int
+        limit: Int,
+        namespace: String = "documents"
     ): List<JarvisRankedChunk>? {
         if (!JarvisSemanticModelManager.isInstalled(context) || query.isBlank() || chunks.isEmpty()) return null
         val model = try {
@@ -30,7 +31,7 @@ object JarvisSemanticRuntime {
             return null
         }
         return try {
-            val store = JarvisSemanticMemory(context, model)
+            val store = JarvisSemanticMemory(context, model, namespace)
             val eligible = chunks.take(MAX_INDEXED_CHUNKS)
             val validIds = eligible.map(::chunkId).toSet()
             store.retainIds(validIds)
@@ -53,6 +54,12 @@ object JarvisSemanticRuntime {
             close()
             null
         }
+    }
+
+    fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
+        if (items.isEmpty()) return emptyList()
+        val chunks = items.mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
+        return rank(context, query, chunks, limit, namespace = "saved_memories")?.map { it.chunk.text }
     }
 
     @Synchronized
