@@ -282,7 +282,40 @@ class AssistantToolsActivity : Activity() {
             setOnClickListener { action() }
         }
         root.addView(button)
+        val help = assistantToolHelp(label)
+        if (help.isNotBlank()) root.addView(TextView(this).apply {
+            text = help
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(12, 0, 12, 12)
+        })
         return button
+    }
+
+    /** Short, practical instructions shown directly below every Assistant Tools option. */
+    private fun assistantToolHelp(label: String): String = when {
+        label.startsWith("AI Active") -> "JARVIS voice listening ko ON/OFF karein. Enable karte waqt language chunein aur required voice models, microphone aur notification permission complete karein."
+        label == "AI Settings / Model Downloads" -> "Voice-to-text, text-to-voice, wake-word aur offline Qwen models download, test aur manage karein. Model status READY hone ke baad hi assistant activate karein."
+        label == "Test AI Connection" -> "Configured AI providers ki API connectivity test karein. 401 aaye to API key galat/expired hai; quota ya tool error aaye to provider/model settings check karein."
+        label == "Add memory" -> "JARVIS ko yaad rakhne ke liye non-sensitive preference ya short fact save karein. Password, OTP ya private details save na karein."
+        label == "Review / edit / delete / clear memory" -> "Saved local memories kholein. Kisi item ko select karke edit/delete karein, ya Clear all se sab local memories hata dein."
+        label.startsWith("JARVIS Personal Learning") -> "Low-risk usage preferences aur coarse activity pattern learning ON/OFF karein; learned data dekhein ya clear karein."
+        label.startsWith("JARVIS Self-Improvement") -> "Action feedback dekhein aur apni correction add karein. Galat action par sahi behavior likhein; JARVIS us correction ko future actions ke liye use karega."
+        label.startsWith("JARVIS AI Roles") -> "JARVIS ke role, tone aur user-defined rules add/edit/delete karein. Rules ko clear aur specific rakhein."
+        label.startsWith("Import multiple") -> "Text files ya PDFs (maximum 5) select karein. JARVIS unke imported text ko relevant questions aur tasks ke context mein use kar sakta hai."
+        label == "Manage imported documents" -> "Imported files ki list dekhein; available options se document review ya remove karein."
+        label == "JARVIS Notification Intelligence" -> "Notifications ko inspect/manage karne wale JARVIS workflow ko kholein. Android notification access ki permission zarurat par enable karein."
+        label.startsWith("JARVIS Call Manager") -> "Phone dialer kholein. Number check karne ke baad call aap dialer se start karein."
+        label == "Choose contact to call" -> "Contacts picker se ek contact select karein; JARVIS us contact ke number ke saath dialer kholega."
+        label == "JARVIS Agent Team Manager" -> "Available agents aur unke roles/configuration manage karein; task ke liye suitable agent choose karein."
+        label == "AI Agent - Plan & Approval History" -> "AI agent ke task plans, progress aur approval history dekhein; pending ya paused task ka status samjhein."
+        label == "Schedule phone reminder" -> "Reminder ka title, date aur time set karke phone par schedule karein. Android alarm/reminder permission ki zarurat ho sakti hai."
+        label == "Manage / cancel reminders" -> "Scheduled reminders dekhein aur jis reminder ki zarurat nahi usse cancel karein."
+        label == "Add event to phone calendar" -> "Calendar event ka title, date/time aur details bhar kar phone calendar mein add karein."
+        label == "JARVIS Mobile Control" -> "Phone ke visible controls tap/scroll karne ke liye Accessibility setup aur manual controls. Pehle permission enable karein; details agle page par hain."
+        label == "Open an installed app" -> "Phone mein installed launchable apps ki list se app select karke open karein."
+        label == "Back" -> "Assistant Tools page se pichhle screen par laut jaayein."
+        else -> ""
     }
 
     private fun addMemory() {
