@@ -42,9 +42,10 @@ This document distinguishes code found in the repository from behaviour proven b
 
 ### P1 — Memory and knowledge parity (Ultron concepts)
 - Keep explicit user memories separate from transient conversation history and task logs.
-- Add document ingestion with local extraction, chunking, provenance and deletion controls before adding semantic retrieval.
-- If vector search is added, keep embeddings and documents owner-scoped; verify RLS and deletion semantics. Do not upload documents or transcripts without clear user consent.
-- Do not describe current SharedPreferences memory as RAG or vector memory.
+- Local document retrieval is now implemented in `JarvisKnowledgeRetrieval.kt`: imported PDF/text content is chunked on-device, ranked with bounded BM25/phrase and Hindi/Gujarati alias expansion, and only the top relevant excerpts are injected into voice replies, offline chat and the mobile-action planner. Source filenames and chunk numbers are retained; document text stays in app-private SharedPreferences and is not uploaded by this path.
+- Saved explicit memories are now query-ranked rather than blindly appending every memory to the prompt.
+- This is local hybrid lexical retrieval/RAG, **not learned embedding-based semantic search**. A multilingual embedding model and vector similarity layer remain a separate P1 task. Do not claim vector RAG or embedding-based semantics yet.
+- Supabase currently reports the `vector` extension as available by default but not installed in the Workly India project. Any future cloud vector sync must be opt-in, owner-scoped with RLS, and must include deletion semantics; do not upload documents or transcripts without clear user consent.
 
 ### P1 — MCP / connectors parity (Ultron concepts)
 - No native Android MCP client/server integration is established by this audit. The website's MCP code is not proof of an Android JARVIS connector.
