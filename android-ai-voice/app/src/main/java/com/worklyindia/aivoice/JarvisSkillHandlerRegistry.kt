@@ -5,7 +5,7 @@ package com.worklyindia.aivoice
  * bind its own implementation; unbound skills are unavailable rather than guessed.
  */
 class JarvisSkillHandlerRegistry(
-    private val registry: JarvisSkillRegistry,
+    private val registry: JarvisSkillCatalog,
     private val grantedCapabilities: () -> Set<String>,
     private val confirmationGate: JarvisConfirmationGate
 ) : JarvisSkillExecutor {
