@@ -143,13 +143,29 @@ object JarvisKnowledgeRetrieval {
                 addAll(chunkDocument(name, body))
             }
         }
-        val ranked = rank(query, chunks, limit)
+        val lexical = rank(query, chunks, limit * 2)
+        val semantic = JarvisSemanticRuntime.rank(context, query, chunks, limit)
+        val ranked = if (semantic.isNullOrEmpty()) lexical.take(limit) else {
+            val lexicalScores = lexical.associate { chunkKey(it.chunk) to it.score }
+            val maxLexical = lexical.maxOfOrNull { it.score }?.takeIf { it > 0.0 } ?: 1.0
+            val semanticScores = semantic.associate { chunkKey(it.chunk) to it.score }
+            val byKey = (lexical + semantic).associateBy { chunkKey(it.chunk) }
+            byKey.values.map { item ->
+                val key = chunkKey(item.chunk)
+                val lexicalScore = (lexicalScores[key] ?: 0.0) / maxLexical
+                val semanticScore = (semanticScores[key] ?: 0.0).coerceIn(0.0, 1.0)
+                JarvisRankedChunk(item.chunk, lexicalScore * 0.35 + semanticScore * 0.65)
+            }.sortedByDescending { it.score }.take(limit)
+        }
         if (ranked.isNotEmpty()) return render(ranked)
 
         // Backward compatibility for a document attached directly in Offline AI Chat
         // or for imported documents created by older app builds.
         return retrieveFromText(query, prefs.getString(LEGACY_CONTEXT_KEY, "").orEmpty(), limit)
     }
+
+    private fun chunkKey(chunk: JarvisKnowledgeChunk): String =
+        chunk.source + "#" + chunk.index + "#" + chunk.text.hashCode()
 
     private fun expand(tokens: List<String>): Set<String> = buildSet {
         addAll(tokens)
