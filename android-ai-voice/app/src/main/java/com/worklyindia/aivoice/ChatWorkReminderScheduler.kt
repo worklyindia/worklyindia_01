@@ -73,7 +73,12 @@ object ChatWorkReminderScheduler {
         }
         val whenText = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(reminder.triggerAtMillis))
         val accuracy = if (exact) "" else " Android exact-alarm access off hai, isliye notification thodi late aa sakti hai."
-        return ScheduleResult(true, "Done Boss! ${reminder.title} ka reminder $whenText ke liye set kar diya hai.$accuracy", id, exact)
+        val confirmation = if (reminder.title == "Reminder") {
+            "Done Boss! Reminder $whenText ke liye set kar diya hai."
+        } else {
+            "Done Boss! ${reminder.title} ka reminder $whenText ke liye set kar diya hai."
+        }
+        return ScheduleResult(true, confirmation + accuracy, id, exact)
     }
 
     fun scheduleExisting(context: Context, id: Int, title: String, atMillis: Long): Boolean {
