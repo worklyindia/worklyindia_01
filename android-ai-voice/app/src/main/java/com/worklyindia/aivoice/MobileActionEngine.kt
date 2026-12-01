@@ -1620,6 +1620,16 @@ ${afterScreen.take(4500)}
         if (report.outcome != JarvisAgentOutcome.COMPLETED && output.isBlank()) {
             output = report.detail
         }
+        if ((report.outcome == JarvisAgentOutcome.FAILED || report.outcome == JarvisAgentOutcome.TIMED_OUT) &&
+            !output.contains("user confirmation", ignoreCase = true)
+        ) {
+            val recovery = JarvisSelfHealing.recover(
+                context,
+                IllegalStateException(report.detail.ifBlank { output }),
+                "mobile_action_${action.type}"
+            )
+            if (recovery.kind != JarvisSelfHealing.Kind.UNKNOWN) output = recovery.userMessage
+        }
         return RegisteredStepResult(
             output, verified, evidence,
             sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
