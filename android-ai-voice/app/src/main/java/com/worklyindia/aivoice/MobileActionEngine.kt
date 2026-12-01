@@ -12,6 +12,90 @@ import java.util.Locale
 object MobileActionEngine {
     private data class Action(val type: String, val target: String = "", val value: String = "")
 
+    /**
+     * Extract the first complete JSON object without truncating at braces that appear
+     * inside quoted strings. Models may wrap structured output in prose or Markdown fences.
+     */
+    private fun extractJsonObject(raw: String): JSONObject? {
+        val source = raw.trim()
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val start = source.indexOf('{')
+        if (start < 0) return null
+
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (index in start until source.length) {
+            val char = source[index]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    char == '\\\\' -> escaped = true
+                    char == '"' -> inString = false
+                }
+                continue
+            }
+            when (char) {
+                '"' -> inString = true
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return runCatching {
+                            JSONObject(source.substring(start, index + 1))
+                        }.getOrNull()
+                    }
+                    if (depth < 0) return null
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Strictly validate model-generated checkpoint lists. Never silently truncate,
+     * coerce non-string items, or execute vague/duplicate steps.
+     */
+    private fun parseStepList(raw: String, minItems: Int, maxItems: Int): List<String>? {
+        val array = extractJsonObject(raw)?.optJSONArray("steps") ?: return null
+        if (array.length() !in minItems..maxItems) return null
+
+        val steps = ArrayList<String>(array.length())
+        val seen = HashSet<String>()
+        val vagueSteps = setOf(
+            "do the next action",
+            "perform the next",
+            "verify the requested",
+            "inspect the current screen",
+            "continue",
+            "continue task",
+            "complete the task"
+        )
+        for (index in 0 until array.length()) {
+            val value = array.opt(index) as? String ?: return null
+            val step = value.trim()
+            if (step.length !in 4..180) return null
+            val normalized = step.lowercase(Locale.ROOT)
+                .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
+                .trim()
+            if (normalized in vagueSteps || !seen.add(normalized)) return null
+            steps.add(step)
+        }
+        return steps
+    }
+
+    /** A verification response is tri-state; malformed or non-boolean values stay unknown. */
+    private fun parseVerified(raw: String): Boolean? {
+        val json = extractJsonObject(raw) ?: return null
+        return when (val value = json.opt("verified")) {
+            is Boolean -> value
+            else -> null
+        }
+    }
+
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         val result = executeInternal(context, spokenRequest, config)
         JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
@@ -220,8 +304,7 @@ ${screen.take(6500)}
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
                 return "JARVIS paused for your new instruction."
             }
-            val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-            val root = runCatching { JSONObject(jsonText) }.getOrNull()
+            val root = extractJsonObject(raw)
             if (root == null) {
                 checkpointRetries++
                 if (checkpointRetries <= 3) {
@@ -399,11 +482,7 @@ If the goal is already achieved or there is no safe next action, return {"steps"
 Do not add generic filler steps. Never repeat completed work. Do not perform sensitive actions without user confirmation.
 """.trimIndent()
         val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull() ?: return emptyList()
-        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-        val array = runCatching { JSONObject(jsonText).optJSONArray("steps") }.getOrNull() ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            array.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
-        }.take(8)
+        return parseStepList(raw, minItems = 0, maxItems = 8).orEmpty()
     }
 
     /**
@@ -452,24 +531,8 @@ IMPORTANT:
 - Do not claim any action has already been performed.
 """.trimIndent()
         val raw = generateAiReplyWithRetry(context, prompt, config)
-        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-        val array = runCatching {
-            org.json.JSONObject(jsonText).optJSONArray("steps")
-        }.getOrNull() ?: throw IllegalStateException("AI returned no valid JSON execution plan.")
-        val planned = (0 until array.length()).mapNotNull { i ->
-            array.optString(i).trim().takeIf { it.isNotBlank() }?.take(180)
-        }
-        if (planned.isEmpty() || planned.size > 10) {
-            throw IllegalStateException("The execution plan must contain between 1 and 10 valid checkpoints.")
-        }
-        if (planned.any { step ->
-                val normalized = step.lowercase(Locale.ROOT)
-                normalized.length < 4 ||
-                    listOf("do the next action", "perform the next", "verify the requested", "inspect the current screen").any { normalized == it }
-            }) {
-            throw IllegalStateException("The AI plan contains a vague checkpoint; no phone action was started.")
-        }
-        return planned
+        return parseStepList(raw, minItems = 1, maxItems = 10)
+            ?: throw IllegalStateException("AI returned an invalid execution plan. Expected 1 to 10 distinct, specific checkpoints.")
     }
 
     /**
@@ -565,10 +628,7 @@ ${finalScreen.take(6500)}
 """.trimIndent()
         val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
             ?: return null
-        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        if (!json.has("verified") || json.isNull("verified")) return null
-        return json.optBoolean("verified", false)
+        return parseVerified(raw)
     }
 
     /**
@@ -604,10 +664,7 @@ ${afterScreen.take(4500)}
 """.trimIndent()
         val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }.getOrNull()
             ?: return null
-        val jsonText = raw.substringAfter('{', "").let { "{" + it.substringBeforeLast('}', "") + "}" }
-        val json = runCatching { JSONObject(jsonText) }.getOrNull() ?: return null
-        if (!json.has("verified") || json.isNull("verified")) return null
-        return json.optBoolean("verified", false)
+        return parseVerified(raw)
     }
 
     /** Normalize common Hindi/Hinglish speech-to-text variants before intent routing. */
