@@ -430,9 +430,13 @@ class WakeWordAssistantService : Service() {
             // not silently deactivate JARVIS or remove its foreground notification.
             running.set(false)
         } finally {
+            // Native audio effects are bound to the AudioRecord session. Release them
+            // on every exit path (normal stop, failed startup, retry and service teardown)
+            // rather than waiting for the next recorder to be created.
             recorder = null
             runCatching { if (audio?.recordingState == AudioRecord.RECORDSTATE_RECORDING) audio.stop() }
             runCatching { audio?.release() }
+            releaseAudioEffects()
             runCatching { wakeSession?.close() }
             val shouldRetry = JarvisSettingsStore.read(this).active && !stopRequested && !serviceDestroyed
             if (serviceDestroyed) {
@@ -602,6 +606,7 @@ class WakeWordAssistantService : Service() {
         }
     }
 
+    @Synchronized
     private fun releaseAudioEffects() {
         runCatching { noiseSuppressor?.enabled = false }
         runCatching { noiseSuppressor?.release() }
@@ -891,6 +896,9 @@ class WakeWordAssistantService : Service() {
             recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() }
         }
         recorder = null
+        // onDestroy can race the worker's finally block; release is serialized and
+        // best-effort so a dead service instance never retains platform DSP handles.
+        releaseAudioEffects()
         releaseCpuWakeLock()
         // Stop this instance's worker. If Android recreates the sticky service,
         // onCreate() supplies a fresh executor; never queue retries from this instance.
