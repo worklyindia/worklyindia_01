@@ -919,7 +919,12 @@ ${screen.take(6000)}
         afterScreen: String,
         dispatchResult: String
     ): Boolean? {
-        if (afterScreen.isBlank() || afterScreen == beforeScreen) return null
+        if (afterScreen.isBlank()) return null
+        when (action.type) {
+            "open_app" -> JarvisAppStateVerifier.verifyOpenApp(action.target, afterScreen)?.let { return it }
+            "open_settings" -> JarvisAppStateVerifier.verifySettings(action.target, afterScreen)?.let { return it }
+        }
+        if (afterScreen == beforeScreen) return null
         val prompt = """
 You are verifying one Android UI action. Compare the before and after screen snapshots.
 Return JSON only: {"verified":true,"reason":"short evidence"} or
