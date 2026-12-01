@@ -88,11 +88,10 @@ class JarvisDownloadModelActivity : Activity() {
             }
         }
         root.addView(JarvisUiStyle.styleButton(this, cancel), JarvisUiStyle.buttonParams(this))
-        root.addView(Button(this).apply {
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Back"
-            isAllCaps = false
             setOnClickListener { finish() }
-        }, JarvisUiStyle.buttonParams(this))
+        }), JarvisUiStyle.buttonParams(this))
         setContentView(JarvisUiStyle.scrollView(this, root))
         observeDownload()
         refreshInstalledState()
