@@ -2,16 +2,24 @@ package com.worklyindia.aivoice
 
 import android.content.Context
 import android.provider.Settings
+import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Properties
 import java.util.UUID
 
 /**
- * Process-independent execution lease for the single foreground phone agent.
- * A lease expires after the bounded task window and is invalidated across reboot.
- * It prevents a second voice/resume worker from replaying the same journal.
+ * Cross-process execution lease for the single foreground phone agent.
+ *
+ * The lock file serializes every read/modify/write, while lease state itself is
+ * stored in a private file. SharedPreferences is deliberately not used here:
+ * its per-process cache can be stale even when callers coordinate with a file
+ * lock, which can otherwise permit two Android processes to acquire a lease.
  */
 object JarvisAgentExecutionLease {
-    private const val PREFS = "jarvis_agent_execution_lease"
+    private const val STATE_FILE = "jarvis-agent-execution.properties"
+    private const val LOCK_FILE = "jarvis-agent-execution.lock"
     private const val KEY_TOKEN = "token"
     private const val KEY_OWNER = "owner"
     private const val KEY_EXPIRES_AT = "expires_at"
@@ -26,22 +34,22 @@ object JarvisAgentExecutionLease {
         /** Extend only the lease owned by this token and only within the same boot. */
         fun renew(): Boolean = synchronized(lock) {
             withCrossProcessLock(context) {
-                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                if (prefs.getString(KEY_TOKEN, null) != token ||
-                    prefs.getInt(KEY_BOOT_COUNT, -1) != currentBootCount(context)
+                val state = readState(context)
+                if (state.getProperty(KEY_TOKEN) != token ||
+                    state.getProperty(KEY_BOOT_COUNT)?.toIntOrNull() != currentBootCount(context)
                 ) return@withCrossProcessLock false
-                prefs.edit()
-                    .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + leaseDurationMs)
-                    .commit()
+                state.setProperty(KEY_EXPIRES_AT, (System.currentTimeMillis() + leaseDurationMs).toString())
+                writeState(context, state)
             }
         }
 
         fun release() {
             synchronized(lock) {
                 withCrossProcessLock(context) {
-                    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    if (prefs.getString(KEY_TOKEN, null) == token) {
-                        prefs.edit().clear().commit()
+                    val state = readState(context)
+                    if (state.getProperty(KEY_TOKEN) == token) {
+                        state.clear()
+                        writeState(context, state)
                     }
                 }
             }
@@ -68,38 +76,72 @@ object JarvisAgentExecutionLease {
         synchronized(lock) {
             val app = context.applicationContext
             return withCrossProcessLock(app) {
-                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val state = readState(app)
                 val now = System.currentTimeMillis()
                 val bootCount = currentBootCount(app)
                 if (!isLeaseAvailable(
-                        prefs.getString(KEY_TOKEN, null),
-                        prefs.getLong(KEY_EXPIRES_AT, 0L),
-                        prefs.getInt(KEY_BOOT_COUNT, -1),
+                        state.getProperty(KEY_TOKEN),
+                        state.getProperty(KEY_EXPIRES_AT)?.toLongOrNull() ?: 0L,
+                        state.getProperty(KEY_BOOT_COUNT)?.toIntOrNull() ?: -1,
                         now,
                         bootCount
                     )
                 ) return@withCrossProcessLock null
 
                 val token = UUID.randomUUID().toString()
-                val expiresAt = now + leaseDurationMs
-                val saved = prefs.edit()
-                    .putString(KEY_TOKEN, token)
-                    .putString(KEY_OWNER, owner.take(160))
-                    .putLong(KEY_EXPIRES_AT, expiresAt)
-                    .putInt(KEY_BOOT_COUNT, bootCount)
-                    .commit()
-                if (saved) Lease(app, token, leaseDurationMs) else null
+                state.setProperty(KEY_TOKEN, token)
+                state.setProperty(KEY_OWNER, owner.take(160))
+                state.setProperty(KEY_EXPIRES_AT, (now + leaseDurationMs).toString())
+                state.setProperty(KEY_BOOT_COUNT, bootCount.toString())
+                if (writeState(app, state)) Lease(app, token, leaseDurationMs) else null
             }
         }
     }
 
-    /** File lock serializes lease read/modify/write across Android app processes. */
+    /** All state reads and writes occur while holding the same OS-level file lock. */
     private fun <T> withCrossProcessLock(context: Context, block: () -> T): T {
-        val lockFile = java.io.File(context.filesDir, "jarvis-agent-execution.lock")
+        val lockFile = File(context.filesDir, LOCK_FILE)
         RandomAccessFile(lockFile, "rw").use { file ->
             file.channel.lock().use { return block() }
         }
     }
+
+    private fun readState(context: Context): Properties {
+        val properties = Properties()
+        val stateFile = File(context.filesDir, STATE_FILE)
+        if (stateFile.isFile) {
+            stateFile.inputStream().buffered().use(properties::load)
+        }
+        return properties
+    }
+
+    /** Write to a sibling temp file, then atomically replace the visible lease state. */
+    private fun writeState(context: Context, properties: Properties): Boolean = runCatching {
+        val stateFile = File(context.filesDir, STATE_FILE)
+        val temporary = File(context.filesDir, "$STATE_FILE.${UUID.randomUUID()}.tmp")
+        try {
+            temporary.outputStream().buffered().use { output ->
+                properties.store(output, "JARVIS execution lease")
+            }
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    stateFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: Exception) {
+                Files.move(
+                    temporary.toPath(),
+                    stateFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            true
+        } finally {
+            if (temporary.exists()) temporary.delete()
+        }
+    }.getOrDefault(false)
 
     private fun currentBootCount(context: Context): Int = runCatching {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
