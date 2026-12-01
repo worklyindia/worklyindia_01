@@ -58,15 +58,15 @@ object JarvisSemanticRuntime {
 
 
     @Synchronized
-    fun indexAll(context: Context, chunks: List<JarvisKnowledgeChunk>, namespace: String): Int {
-        if (!JarvisSemanticModelManager.isInstalled(context)) return 0
+    fun indexAll(context: Context, chunks: List<JarvisKnowledgeChunk>, namespace: String): Int? {
+        if (!JarvisSemanticModelManager.isInstalled(context) || OfflineAiEngine().isLoaded) return null
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
         } catch (_: Exception) {
-            return 0
+            return null
         } catch (_: OutOfMemoryError) {
             close()
-            return 0
+            return null
         }
         return try {
             val eligible = chunks.take(MAX_INDEXED_CHUNKS)
@@ -82,10 +82,10 @@ object JarvisSemanticRuntime {
             }
             indexed
         } catch (_: Exception) {
-            0
+            null
         } catch (_: OutOfMemoryError) {
             close()
-            0
+            null
         }
     }
 
