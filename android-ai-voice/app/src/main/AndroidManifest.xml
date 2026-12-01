@@ -107,6 +107,7 @@
 
         <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
         <activity android:name=".JarvisHomeAssistantSettingsActivity" android:exported="false" />
+        <activity android:name=".JarvisHomeAssistantVoiceActivity" android:exported="false" />
         <activity
             android:name=".JarvisMcpOAuthCallbackActivity"
             android:exported="true"
