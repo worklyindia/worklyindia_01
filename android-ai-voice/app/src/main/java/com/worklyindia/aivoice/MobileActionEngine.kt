@@ -1826,7 +1826,20 @@ ${afterScreen.take(4500)}
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launch)
             JarvisPersonalLearning.recordAppLaunch(context, chosen.activityInfo.packageName, appLabel(chosen))
-            "Done: opening ${appLabel(chosen)}."
+            val control = MobileControlServiceRegistry.service
+            if (control == null) {
+                "Opened ${appLabel(chosen)}, but independent foreground verification is unavailable. Enable JARVIS Mobile Control to verify app launches."
+            } else {
+                val deadline = android.os.SystemClock.elapsedRealtime() + 3_000L
+                var verified = false
+                while (android.os.SystemClock.elapsedRealtime() < deadline && !verified) {
+                    val screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
+                    verified = JarvisAppStateVerifier.verifyOpenApp(appLabel(chosen), screen) == true
+                    if (!verified) Thread.sleep(200L)
+                }
+                if (verified) "Done: ${appLabel(chosen)} opened and foreground app independently verified."
+                else "${appLabel(chosen)} launch was requested, but the foreground app could not be verified. Please check the screen."
+            }
         }.getOrElse { "I couldn't open '$name': ${it.message ?: "Android blocked the launch"}." }
     }
 
