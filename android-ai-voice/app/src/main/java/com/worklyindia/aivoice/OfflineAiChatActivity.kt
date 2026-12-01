@@ -59,6 +59,7 @@ class OfflineAiChatActivity : Activity() {
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
+    private var continuousVoiceMode = false
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -73,6 +74,7 @@ class OfflineAiChatActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
+        continuousVoiceMode = getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).getBoolean("enabled", false)
         conversationHistory.append(JarvisConversationMemory.context(this))
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
@@ -286,6 +288,15 @@ class OfflineAiChatActivity : Activity() {
                 thinkMode = !thinkMode
                 composerHint.text = if (thinkMode) "✦ Think harder enabled  ·  On-device AI" else "●  On-device AI  ·  Fast & private"
                 status.text = if (thinkMode) "Think mode enabled · more deliberate responses" else "Think mode disabled"
+                true
+            }
+            menu.add("Hands-free voice continuity · ${if (continuousVoiceMode) "On" else "Off"}").setOnMenuItemClickListener {
+                continuousVoiceMode = !continuousVoiceMode
+                getSharedPreferences("jarvis_voice_continuity", MODE_PRIVATE).edit()
+                    .putBoolean("enabled", continuousVoiceMode).apply()
+                status.text = if (continuousVoiceMode)
+                    "Voice continuity on. After each spoken reply, JARVIS will listen for your next turn. Tap the microphone to finish speaking."
+                else "Voice continuity off. Use the microphone whenever you want."
                 true
             }
             menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
@@ -800,7 +811,14 @@ class OfflineAiChatActivity : Activity() {
                 runCatching { prepared.release() }
                 if (vitsPlayer === prepared) vitsPlayer = null
                 ModelUsageTracker.record(this, pack.id, pack.title, "tts", "AI Chat", startedAt, value.length, output.length())
-                runOnUiThread { if (!isFinishing) status.text = "Spoken using iTantra VITS · ${code.uppercase()}." }
+                runOnUiThread {
+                    if (!isFinishing) {
+                        status.text = if (continuousVoiceMode)
+                            "JARVIS is listening for your next turn. Tap the microphone to finish speaking."
+                        else "Spoken using iTantra VITS · ${code.uppercase()}."
+                        if (continuousVoiceMode && !offlineRecording) startDownloadedVoiceInput()
+                    }
+                }
             } catch (error: Exception) {
                 player?.let { runCatching { it.release() } }
                 if (vitsPlayer === player) vitsPlayer = null
