@@ -32,7 +32,9 @@ object JarvisMcpServerStore {
         require(allowedTools.all { it.matches(Regex("[A-Za-z0-9_.-]{1,128}")) })
         require(bearerToken == null || bearerToken.length <= 7_000 && !bearerToken.contains('\n'))
         val all = readRaw(context)
-        val existingCredential = all.optJSONObject(normalized)?.optString("credential")?.takeIf { it.isNotBlank() }
+        val existingRecord = all.optJSONObject(normalized)
+        val existingCredential = existingRecord?.takeUnless { it.isNull("credential") }
+            ?.optString("credential")?.takeIf { it.isNotBlank() }
         val credential = bearerToken?.takeIf { it.isNotBlank() }?.let(::encrypt) ?: existingCredential
         val record = JSONObject()
             .put("endpoint", normalized)
