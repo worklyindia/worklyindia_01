@@ -55,6 +55,11 @@ class WakeWordAssistantService : Service() {
         // Android may recreate a sticky foreground service with a null Intent.
         // Resume only when the user has not explicitly deactivated JARVIS.
         if (intent == null && !JarvisSettingsStore.read(this).active) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_ACTIVE, false)
+                .putString(KEY_STATUS, STATUS_STOPPED)
+                .putString(KEY_STATUS_MESSAGE, "JARVIS is stopped.")
+                .apply()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -62,6 +67,10 @@ class WakeWordAssistantService : Service() {
             stopAssistant()
             return START_NOT_STICKY
         }
+        // A non-null start Intent is an explicit start request from the visible
+        // JARVIS UI or its notification action. Persist consent in the same store
+        // used by the sticky-service recreation path before launching the worker.
+        if (intent != null) JarvisSettingsStore.setActive(this, true)
         stopRequested = false
         if (!running.compareAndSet(false, true)) return START_STICKY
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
@@ -710,6 +719,11 @@ class WakeWordAssistantService : Service() {
         runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
         releaseAudioEffects()
         releaseCpuWakeLock()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACTIVE, false)
+            .putString(KEY_STATUS, STATUS_STOPPED)
+            .putString(KEY_STATUS_MESSAGE, "JARVIS is stopped. The microphone is released.")
+            .apply()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -773,6 +787,8 @@ class WakeWordAssistantService : Service() {
             .setContentIntent(openIntent)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop listening", stopIntent).build())
             .build()
     }
