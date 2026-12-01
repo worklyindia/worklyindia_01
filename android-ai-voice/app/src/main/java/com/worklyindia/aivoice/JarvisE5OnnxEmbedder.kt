@@ -105,7 +105,7 @@ object JarvisSemanticModelManager {
     private const val MODEL_SHA256 = "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
     private const val TOKENIZER_SHA256 = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
     private const val MODEL_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/model.onnx"
-    private const val TOKENIZER_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/5697a65b0a002a92fe8c4fc9d495303ffff9c7d2/onnx/tokenizer.json"
+    private const val TOKENIZER_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/tokenizer.json"
 
     fun modelFile(context: Context) = File(File(context.filesDir, DIRECTORY), MODEL_NAME)
     fun tokenizerFile(context: Context) = File(File(context.filesDir, DIRECTORY), TOKENIZER_NAME)
