@@ -1160,6 +1160,16 @@ ${afterScreen.take(4500)}
         } ?: return null
 
         val (target, operation) = parsed
+        val explicitSmartHome = request.contains("home assistant", ignoreCase = true) ||
+            request.contains("smart home", ignoreCase = true)
+        val deviceTerms = listOf(
+            "light", "lamp", "switch", "fan", "pankha", "पंखा", "પંખો", "લાઇટ",
+            "lock", "door", "दरवाजा", "दरवाज़ा", "દરવાજો", "cover", "blind", "curtain",
+            "garage", "speaker", "tv", "television", "vacuum", "cleaner", "thermostat",
+            "climate", "humidifier", "siren", "outlet", "plug", "ac", "air conditioner",
+            "દિવો", "બત્તી", "ટીવી", "પડદો"
+        )
+        if (!explicitSmartHome && deviceTerms.none { target.contains(it, ignoreCase = true) }) return null
         if (!JarvisHomeAssistantStore.isConfigured(context)) {
             return "Home Assistant is not paired. Open Assistant Tools → Home Assistant and connect your own instance first."
         }
