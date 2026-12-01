@@ -341,8 +341,8 @@ class WakeWordAssistantService : Service() {
                                         .getOrElse { "Live research is unavailable. Please check the Gemini connection and try again." }
                                 }
                             } else null
-                            if (pendingBargeInSamples != null) {
-                                JarvisInterruptionSignal.clear()
+                            if (bargeInWakeDetected || pendingBargeInSamples != null) {
+                                if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
                             val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: actionResult ?: researchResult ?: teamResult ?: run {
@@ -358,8 +358,8 @@ class WakeWordAssistantService : Service() {
                                     JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                                 }
                             }
-                            if (pendingBargeInSamples != null) {
-                                JarvisInterruptionSignal.clear()
+                            if (bargeInWakeDetected || pendingBargeInSamples != null) {
+                                if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
@@ -384,8 +384,8 @@ class WakeWordAssistantService : Service() {
                             withBargeInMonitor(activeAudio, session) {
                                 speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
                             }
-                            if (pendingBargeInSamples != null) {
-                                JarvisInterruptionSignal.clear()
+                            if (bargeInWakeDetected || pendingBargeInSamples != null) {
+                                if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
