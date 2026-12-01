@@ -56,6 +56,7 @@ internal class JarvisBargeInMonitor(
             )
             if (recorder.state != AudioRecord.STATE_INITIALIZED) return
             recorderRef.set(recorder)
+            if (!running.get()) return
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = runCatching {
                     AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
