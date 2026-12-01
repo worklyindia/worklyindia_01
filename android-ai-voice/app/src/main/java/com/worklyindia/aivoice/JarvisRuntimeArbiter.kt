@@ -17,6 +17,7 @@ object JarvisRuntimeArbiter {
         val lowMemory: Boolean,
         val thermalStatus: Int,
         val embeddingSessionActive: Boolean,
+        val speechModelActive: Boolean,
         val localLlmActive: Boolean
     ) {
         val totalRamMb: Long get() = totalRamBytes / MB
@@ -26,6 +27,7 @@ object JarvisRuntimeArbiter {
     private const val MB = 1024L * 1024L
     private val lock = Any()
     private var embeddingActive = false
+    private var speechActive = false
     private var llmLoading = false
     private var llmActive = false
 
@@ -40,12 +42,12 @@ object JarvisRuntimeArbiter {
         } else 0
         return synchronized(lock) {
             DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-                embeddingActive, llmActive || llmLoading)
+                embeddingActive, speechActive, llmActive || llmLoading)
         }
     }
 
     fun acquireEmbedding(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || llmLoading || llmActive) return false
+        if (embeddingActive || speechActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
         if (!profileAllowsEmbedding(profile)) return false
         embeddingActive = true
@@ -54,9 +56,22 @@ object JarvisRuntimeArbiter {
 
     fun releaseEmbedding() = synchronized(lock) { embeddingActive = false }
 
+    /** Reserve the shared speech-model slot for one ASR or Indic-TTS session. */
+    fun acquireSpeech(context: Context): Boolean = synchronized(lock) {
+        if (embeddingActive || speechActive || llmLoading || llmActive) return false
+        val profile = profileOutsideLock(context)
+        if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+            profile.availableRamBytes < 1_024L * MB
+        ) return false
+        speechActive = true
+        true
+    }
+
+    fun releaseSpeech() = synchronized(lock) { speechActive = false }
+
     /** Reserve exclusive access before loading a multi-GB local LLM. */
     fun acquireLocalLlm(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || llmLoading || llmActive) return false
+        if (embeddingActive || speechActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
         if (!profileAllowsLocalLlm(profile)) return false
         llmLoading = true
@@ -80,6 +95,7 @@ object JarvisRuntimeArbiter {
             p.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "Device thermal pressure is severe; semantic inference is paused."
             p.availableRamBytes < 1_500L * MB -> "Semantic inference needs at least 1536 MB available RAM."
             p.localLlmActive -> "Semantic inference is paused while the local LLM is loaded."
+            p.speechModelActive -> "Semantic inference is paused while a speech model is loaded."
             else -> null
         }
     }
@@ -92,23 +108,24 @@ object JarvisRuntimeArbiter {
             p.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "Device thermal pressure is severe; local LLM loading is blocked."
             p.availableRamBytes < minimum -> "Local LLM needs at least ${minimum / MB} MB available RAM."
             p.embeddingSessionActive -> "Close the semantic embedding session before loading the local LLM."
+            p.speechModelActive -> "Close the active speech model before loading the local LLM."
             else -> null
         }
     }
 
     private fun profileAllowsEmbedding(p: DeviceProfile): Boolean =
         !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
-            p.availableRamBytes >= 1_500L * MB && !p.localLlmActive
+            p.availableRamBytes >= 1_500L * MB && !p.localLlmActive && !p.speechModelActive
 
     private fun profileAllowsLocalLlm(p: DeviceProfile): Boolean =
         !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
             p.availableRamBytes >= (if (p.totalRamBytes in 5L * 1024L * MB..7L * 1024L * MB) 1_280L * MB else 768L * MB) &&
-            !p.embeddingSessionActive
+            !p.embeddingSessionActive && !p.speechModelActive
 
     // Caller already owns lock; avoid reacquiring it through profile().
     private fun profileOutsideLock(context: Context): DeviceProfile {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, llmActive || llmLoading)
+            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, speechActive, llmActive || llmLoading)
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -116,6 +133,6 @@ object JarvisRuntimeArbiter {
             runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
         } else 0
         return DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-            embeddingActive, llmActive || llmLoading)
+            embeddingActive, speechActive, llmActive || llmLoading)
     }
 }
