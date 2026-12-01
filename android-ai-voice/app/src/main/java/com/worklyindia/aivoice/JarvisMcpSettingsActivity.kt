@@ -143,6 +143,24 @@ class JarvisMcpSettingsActivity : Activity() {
         authorizationHeader = { endpoint -> JarvisMcpServerStore.authorizationHeader(this, endpoint) }
     )
 
+    private fun runMcpToolOnce(entry: JarvisMcpServerStore.Entry, toolName: String, arguments: JSONObject) {
+        status.text = "Running MCP tool $toolName…"
+        Thread {
+            val result = runCatching {
+                val server = JarvisMcpClient.Server(entry.endpoint, entry.allowedTools)
+                val mcp = client()
+                mcp.initialize(server)
+                val response = mcp.callTool(server, toolName, arguments)
+                require(!response.isError) { "MCP server reported a tool error." }
+                response.text.joinToString("\n").ifBlank { "MCP tool returned no text content." }.take(5000)
+            }
+            runOnUiThread {
+                status.text = result.getOrElse { "MCP tool failed: ${it.message ?: it.javaClass.simpleName}" } +
+                    "\n\nServer response only; verify remote state before assuming a write completed."
+            }
+        }.start()
+    }
+
     private fun refreshServers() {
         serverList.removeAllViews()
         val entries = JarvisMcpServerStore.list(this)
@@ -158,6 +176,57 @@ class JarvisMcpSettingsActivity : Activity() {
                     "\nOAuth token: " + if (JarvisMcpOAuthPkce.hasStoredAccessToken(this, entry.endpoint)) "stored encrypted" else "not connected"
                 textSize = 13f
             })
+            val cached = JarvisMcpServerStore.cachedTools(this, entry.endpoint)
+                .filter { it.name in entry.allowedTools }
+            if (cached.isNotEmpty()) {
+                row.addView(TextView(this).apply {
+                    text = "Available allow-listed tools:"
+                    textSize = 14f
+                })
+                cached.forEach { tool ->
+                    row.addView(TextView(this).apply {
+                        text = tool.name + if (tool.readOnlyHint && !tool.destructiveHint) {
+                            " · server advertises read-only"
+                        } else {
+                            " · may modify remote data"
+                        } + "\n" + tool.description
+                        textSize = 12f
+                    })
+                    row.addView(button("Run ${tool.name} once…") {
+                        val arguments = EditText(this).apply {
+                            hint = "JSON arguments, e.g. {}"
+                            setSingleLine(false)
+                            minLines = 3
+                            setText("{}")
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Arguments for ${tool.name}")
+                            .setView(arguments)
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Review action") { _, _ ->
+                                val raw = arguments.text.toString().trim()
+                                val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                                if (parsed == null) {
+                                    status.text = "Tool arguments must be a valid JSON object."
+                                } else {
+                                    val write = !tool.readOnlyHint || tool.destructiveHint
+                                    AlertDialog.Builder(this)
+                                        .setTitle(if (write) "Approve MCP write tool?" else "Run MCP tool?")
+                                        .setMessage(
+                                            "Server: ${entry.endpoint}\nTool: ${tool.name}\n" +
+                                                (if (write) "This tool may change or delete remote data. " else "This tool is marked read-only by the server. ") +
+                                                "Review the arguments carefully. JARVIS will run it only once after your approval.\n\n" +
+                                                parsed.toString().take(1800)
+                                        )
+                                        .setNegativeButton("Cancel", null)
+                                        .setPositiveButton("Approve once") { _, _ ->
+                                            runMcpToolOnce(entry, tool.name, parsed)
+                                        }.show()
+                                }
+                            }.show()
+                    })
+                }
+            }
             row.addView(button("Test connection") {
                 status.text = "Testing ${entry.endpoint}…"
                 Thread {
