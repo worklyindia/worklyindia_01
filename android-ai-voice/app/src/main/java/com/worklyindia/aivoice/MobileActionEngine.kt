@@ -33,7 +33,7 @@ object MobileActionEngine {
             if (inString) {
                 when {
                     escaped -> escaped = false
-                    char == '\\\\' -> escaped = true
+                    char == '\\' -> escaped = true
                     char == '"' -> inString = false
                 }
                 continue
@@ -79,7 +79,7 @@ object MobileActionEngine {
             val step = value.trim()
             if (step.length !in 4..180) return null
             val normalized = step.lowercase(Locale.ROOT)
-                .replace(Regex("[^\\\\p{L}\\\\p{N}]+"), " ")
+                .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
                 .trim()
             if (normalized in vagueSteps || !seen.add(normalized)) return null
             steps.add(step)
