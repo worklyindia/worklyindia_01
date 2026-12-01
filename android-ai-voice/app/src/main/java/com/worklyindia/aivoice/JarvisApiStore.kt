@@ -180,7 +180,7 @@ object JarvisApiStore {
     val lower=detail.lowercase(java.util.Locale.ROOT)
     val cooldownMs=when {
      "http 429" in lower || "resource_exhausted" in lower || "rate_limit" in lower ||
-      "quota exceeded" in lower || "too many requests" in lower ->
+      "quota exceeded" in lower || "too many requests" in lower || "quota" in lower || "resource exhausted" in lower ->
       when {
        "per day" in lower || "daily" in lower || "requests per day" in lower ||
         "quota exceeded" in lower -> 6L*60L*60L*1000L
@@ -191,8 +191,10 @@ object JarvisApiStore {
      "timeout" in lower || "timed out" in lower -> 20_000L
      else -> 0L
     }
-    if(cooldownMs>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
-     System.currentTimeMillis()+cooldownMs).apply()
+    val retryAfterSeconds=connection?.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+    val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
+    if(effectiveCooldown>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
+     System.currentTimeMillis()+effectiveCooldown).apply()
     failures.add(entry.provider.label+": "+detail.take(180))
    }
    finally{connection?.disconnect()}
