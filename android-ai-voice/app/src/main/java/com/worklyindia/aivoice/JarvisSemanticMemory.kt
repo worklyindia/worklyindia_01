@@ -44,6 +44,35 @@ class JarvisSemanticMemory(
                 updated_at INTEGER NOT NULL
             )""".trimIndent())
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_vectors_source ON vectors(source)")
+            migrateLegacyPreferences(context.applicationContext, db, namespace)
+        }
+    }
+
+    private fun migrateLegacyPreferences(context: Context, db: SQLiteDatabase, namespace: String) {
+        val prefs = context.getSharedPreferences("jarvis_semantic_memory:$namespace", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("sqlite_migrated_v1", false)) return
+        val legacy = runCatching { JSONArray(prefs.getString("vectors_v1", "[]")) }.getOrElse { JSONArray() }
+        db.beginTransaction()
+        try {
+            for (index in 0 until legacy.length()) {
+                val item = legacy.optJSONObject(index) ?: continue
+                val values = item.optJSONArray("vector") ?: continue
+                if (values.length() !in 1..2_048) continue
+                val vector = FloatArray(values.length()) { values.optDouble(it).toFloat() }
+                if (vector.any { !it.isFinite() }) continue
+                val id = item.optString("id")
+                val source = item.optString("source")
+                val body = item.optString("text")
+                if (id.isBlank() || source.isBlank() || body.isBlank()) continue
+                db.execSQL(
+                    "INSERT OR IGNORE INTO vectors(id,source,body,vector,dimensions,updated_at) VALUES(?,?,?,?,?,?)",
+                    arrayOf(id, source, body.take(4_000), encode(vector), vector.size, System.currentTimeMillis())
+                )
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        check(prefs.edit().putBoolean("sqlite_migrated_v1", true).remove("vectors_v1").commit()) {
+            "Could not complete semantic vector migration."
         }
     }
 
