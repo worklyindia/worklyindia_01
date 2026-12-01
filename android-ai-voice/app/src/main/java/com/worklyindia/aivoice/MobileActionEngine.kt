@@ -909,7 +909,10 @@ ${afterScreen.take(4500)}
         recipient = recipient?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ')
         message = message?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ', '"')
         if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
-            return "Contact aur message samajh nahi aaya. WhatsApp par Ashvin bhai ko Hello message bhejne ke liye dobara boliye."
+            // Do not hard-code a recipient or message when speech parsing is uncertain.
+            // Let the adaptive planner interpret the full utterance and ask one focused
+            // clarification only if the recipient or exact message remains ambiguous.
+            return null
         }
 
         return runCatching {
