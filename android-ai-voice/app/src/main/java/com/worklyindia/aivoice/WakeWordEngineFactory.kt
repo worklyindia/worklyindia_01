@@ -27,7 +27,7 @@ object WakeWordEngineFactory {
     private const val MODEL_FOLDER = "model"
     private const val POCKETSPHINX_FOLDER = "models"
 
-    private interface WakeSession : AutoCloseable {
+    internal interface WakeSession : AutoCloseable {
         fun accept(samples: ShortArray, count: Int): String?
         fun reset()
     }
