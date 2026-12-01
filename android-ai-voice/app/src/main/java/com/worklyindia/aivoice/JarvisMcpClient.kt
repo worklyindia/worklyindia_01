@@ -93,45 +93,76 @@ class JarvisMcpClient(
 
 
     private fun validateArguments(schema: JSONObject, arguments: JSONObject) {
-        val required = schema.optJSONArray("required") ?: JSONArray()
-        for (index in 0 until required.length()) {
-            val key = required.optString(index)
-            require(arguments.has(key) && !arguments.isNull(key)) { "Missing required MCP argument: $key" }
+        require(schema.toString().length <= 64_000) { "MCP input schema is too large." }
+        validateSchemaValue(schema, arguments, "arguments", 0)
+    }
+
+    private fun validateSchemaValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
+        require(depth <= 8) { "MCP schema nesting is too deep at $path." }
+        require(!schema.has("$ref")) { "MCP schema references are not supported at $path." }
+        val type = schema.opt("type")
+        val valid = when (type) {
+            null -> true
+            "object" -> value is JSONObject
+            "array" -> value is JSONArray
+            "string" -> value is String
+            "boolean" -> value is Boolean
+            "integer" -> value is Int || value is Long
+            "number" -> value is Number
+            "null" -> value == null || value === JSONObject.NULL
+            else -> false
         }
-        val properties = schema.optJSONObject("properties") ?: JSONObject()
-        if (!schema.optBoolean("additionalProperties", true)) {
-            val keys = arguments.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                require(properties.has(key)) { "Unexpected MCP argument: $key" }
+        require(valid) { "MCP value at $path does not match schema type '$type'." }
+        val enumValues = schema.optJSONArray("enum")
+        if (enumValues != null) {
+            require((0 until enumValues.length()).any { enumValues.opt(it).toString() == value.toString() }) {
+                "MCP value at $path is not in its allowed enum."
             }
         }
-        val keys = arguments.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val rule = properties.optJSONObject(key) ?: continue
-            val value = arguments.opt(key)
-            val type = rule.optString("type")
-            val valid = when (type) {
-                "string" -> value is String
-                "boolean" -> value is Boolean
-                "integer" -> value is Int || value is Long
-                "number" -> value is Number
-                "object" -> value is JSONObject
-                "array" -> value is JSONArray
-                "", "null" -> true
-                else -> false
-            }
-            require(valid) { "MCP argument '$key' does not match schema type '$type'." }
-            val enumValues = rule.optJSONArray("enum")
-            if (enumValues != null) {
-                require((0 until enumValues.length()).any { enumValues.opt(it).toString() == value.toString() }) {
-                    "MCP argument '$key' is not an allowed enum value."
+        when (value) {
+            is JSONObject -> {
+                require(value.length() <= 100) { "Too many MCP object properties at $path." }
+                val required = schema.optJSONArray("required") ?: JSONArray()
+                for (i in 0 until required.length()) {
+                    val key = required.optString(i)
+                    require(value.has(key) && !value.isNull(key)) { "Missing required MCP argument: $path.$key" }
+                }
+                val properties = schema.optJSONObject("properties") ?: JSONObject()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val childSchema = properties.optJSONObject(key)
+                    if (childSchema == null) {
+                        require(schema.optBoolean("additionalProperties", true)) {
+                            "Unexpected MCP argument: $path.$key"
+                        }
+                    } else {
+                        validateSchemaValue(childSchema, value.opt(key), "$path.$key", depth + 1)
+                    }
                 }
             }
-            if (value is String) {
-                val maxLength = rule.optInt("maxLength", Int.MAX_VALUE)
-                require(value.length <= maxLength) { "MCP argument '$key' is too long." }
+            is JSONArray -> {
+                require(value.length() <= schema.optInt("maxItems", 1_000)) { "Too many array items at $path." }
+                require(value.length() >= schema.optInt("minItems", 0)) { "Too few array items at $path." }
+                val itemSchema = schema.optJSONObject("items")
+                if (itemSchema != null) for (i in 0 until value.length()) {
+                    validateSchemaValue(itemSchema, value.opt(i), "$path[$i]", depth + 1)
+                }
+            }
+            is String -> {
+                require(value.length <= schema.optInt("maxLength", 32_000)) { "String is too long at $path." }
+                require(value.length >= schema.optInt("minLength", 0)) { "String is too short at $path." }
+                val pattern = schema.optString("pattern")
+                if (pattern.isNotBlank()) {
+                    require(pattern.length <= 256 && runCatching { Regex(pattern).containsMatchIn(value) }.getOrDefault(false)) {
+                        "String does not match the required pattern at $path."
+                    }
+                }
+            }
+            is Number -> {
+                val number = value.toDouble()
+                if (schema.has("minimum")) require(number >= schema.optDouble("minimum")) { "Number is below minimum at $path." }
+                if (schema.has("maximum")) require(number <= schema.optDouble("maximum")) { "Number is above maximum at $path." }
             }
         }
     }
