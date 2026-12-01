@@ -142,7 +142,7 @@ object JarvisApiStore {
    }
    val cloudIndex=if(localModelId!=null && slot>localAt)slot-1 else slot
    val entry=providers.getOrNull(cloudIndex) ?: continue
-   val now=android.os.SystemClock.elapsedRealtime()
+   val now=System.currentTimeMillis()
    val cooldownUntil=prefs(c).getLong("cooldown_"+entry.provider.id,0L)
    if(cooldownUntil>now) {
     failures.add(entry.provider.label+": temporarily paused after a provider limit/error")
@@ -181,14 +181,18 @@ object JarvisApiStore {
     val cooldownMs=when {
      "http 429" in lower || "resource_exhausted" in lower || "rate_limit" in lower ||
       "quota exceeded" in lower || "too many requests" in lower ->
-      if("per day" in lower || "daily" in lower || "requests per day" in lower ||
-         "quota exceeded" in lower || "resource_exhausted" in lower) 6L*60L*60L*1000L else 60_000L
+      when {
+       "per day" in lower || "daily" in lower || "requests per day" in lower ||
+        "quota exceeded" in lower -> 6L*60L*60L*1000L
+       "resource_exhausted" in lower -> 2L*60L*1000L
+       else -> 60_000L
+      }
      "http 503" in lower || "service unavailable" in lower || "http 502" in lower -> 30_000L
      "timeout" in lower || "timed out" in lower -> 20_000L
      else -> 0L
     }
     if(cooldownMs>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
-     android.os.SystemClock.elapsedRealtime()+cooldownMs).apply()
+     System.currentTimeMillis()+cooldownMs).apply()
     failures.add(entry.provider.label+": "+detail.take(180))
    }
    finally{connection?.disconnect()}
