@@ -50,6 +50,15 @@ class JarvisReminderParserTest {
         assertEquals(now + 10 * 60_000L, (result as JarvisReminderParser.Result.Ready).reminder.triggerAtMillis)
     }
 
+    @Test fun parsesHindiRelativeMinutes() {
+        val now = localTime(2026, 12, 1, 8)
+        val result = JarvisReminderParser.parse("10 मिनट बाद दवाई याद दिला देना", now)
+        assertTrue(result is JarvisReminderParser.Result.Ready)
+        val reminder = (result as JarvisReminderParser.Result.Ready).reminder
+        assertEquals(now + 10 * 60_000L, reminder.triggerAtMillis)
+        assertEquals("दवाई", reminder.title)
+    }
+
     @Test fun asksForTimeWhenOnlyReminderIntentWasGiven() {
         assertTrue(JarvisReminderParser.parse("mujhe kal yaad dila dena").let {
             it is JarvisReminderParser.Result.NeedsClarification
