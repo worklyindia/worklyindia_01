@@ -33,6 +33,7 @@ class AssistantToolsActivity : Activity() {
     private lateinit var assistantToggleButton: Button
     private lateinit var aiConnectionStatus: TextView
     private lateinit var semanticModelButton: Button
+    private var runtimeProfiler: JarvisRuntimeProfiler? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,7 @@ class AssistantToolsActivity : Activity() {
         root.addView(aiConnectionStatus)
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
         addButton("JARVIS Runtime RAM / Thermal Profile") { showRuntimeProfile() }
+        addButton("Run 5-minute RAM / thermal / battery soak profile") { startRuntimeSoakProfile() }
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Search semantic memories") { searchSemanticMemories() }
@@ -176,6 +178,56 @@ class AssistantToolsActivity : Activity() {
                 Toast.makeText(this, message.take(220), Toast.LENGTH_LONG).show()
             }
         }, "JARVIS-background-resume").start()
+    }
+
+    private fun startRuntimeSoakProfile() {
+        val active = runtimeProfiler
+        if (active?.isRunning() == true) {
+            AlertDialog.Builder(this)
+                .setTitle("Stop JARVIS runtime profile?")
+                .setMessage("The current measurements will be saved as a CSV file.")
+                .setNegativeButton("Continue", null)
+                .setPositiveButton("Stop and save") { _, _ -> active.stop() }
+                .show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("5-minute device soak profile")
+            .setMessage(
+                "This records real available RAM, app PSS, Java heap, thermal status and battery level/temperature every 5 seconds. Start the JARVIS features you want to measure while it runs. It does not generate synthetic load or claim a benchmark score."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Start") { _, _ ->
+                val profiler = JarvisRuntimeProfiler(applicationContext)
+                runtimeProfiler = profiler
+                val started = profiler.start(durationMs = 300_000L, intervalMs = 5_000L) { report ->
+                    val thermal = when {
+                        report.maxThermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+                        report.maxThermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+                        else -> "Normal / light"
+                    }
+                    AlertDialog.Builder(this)
+                        .setTitle("JARVIS profile saved")
+                        .setMessage(
+                            "Samples: ${report.samples}\nDuration: ${report.durationMs / 1000}s\n" +
+                                "Minimum available RAM: ${report.minAvailableRamMb} MB\n" +
+                                "Maximum app PSS: ${report.maxPssMb} MB\n" +
+                                "Maximum Java heap: ${report.maxHeapMb} MB\n" +
+                                "Highest thermal status: $thermal\n" +
+                                "Minimum battery: ${report.minBatteryPercent}%\n\nCSV: ${report.file.absolutePath}"
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
+                    runtimeProfiler = null
+                }
+                if (!started) {
+                    runtimeProfiler = null
+                    Toast.makeText(this, "Could not start runtime profiler.", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this, "Profiling for 5 minutes. Exercise JARVIS during the capture.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun showRuntimeProfile() {
