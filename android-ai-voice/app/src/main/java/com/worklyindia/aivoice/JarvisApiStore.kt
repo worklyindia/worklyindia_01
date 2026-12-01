@@ -14,6 +14,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Pure, bounded insertion point for the selected local model in the provider fallback chain. */
+internal fun resolveLocalFallbackPosition(providerCount: Int, localSelected: Boolean, requestedPosition: Int): Int? {
+ require(providerCount >= 0) { "Provider count cannot be negative." }
+ return if (localSelected) requestedPosition.coerceIn(0, providerCount) else null
+}
+
 /** Ordered, encrypted JARVIS AI provider credentials. */
 object JarvisApiStore {
  data class Provider(val id:String,val label:String,val endpoint:String,val model:String,val format:String="openai")
@@ -126,7 +132,7 @@ object JarvisApiStore {
   // Online: preserve the user's configured cloud order and insert local Qwen
   // at the exact position selected in AI API Manager (0 = first, size = last).
   // A removed/reordered cloud entry cannot make the insertion index out of range.
-  val localAt=if(localModelId==null)-1 else localPriority(c,providers.size)
+  val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,localPriority(c,providers.size)) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
