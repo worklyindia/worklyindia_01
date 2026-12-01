@@ -786,8 +786,50 @@ class WakeWordAssistantService : Service() {
         manager.notify(NOTIFICATION_ID, buildNotification(message))
     }
 
+    /**
+     * Removing ChatWork from Android Recents removes its task, not the explicitly
+     * enabled microphone foreground service. Keep the service foreground and leave
+     * its persisted user opt-in untouched. This callback is diagnostic only; it
+     * must never interpret a task swipe as the user's Stop command.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val active = JarvisSettingsStore.read(this).active
+        JarvisCrashBreadcrumbs.recordStage(
+            this,
+            "recent_task_removed",
+            "service_running=${running.get()}; user_active=$active; sdk=${Build.VERSION.SDK_INT}"
+        )
+        if (active && running.get()) {
+            runCatching {
+                val notification = buildNotification(
+                    getSharedPreferences(PREFS, MODE_PRIVATE)
+                        .getString(KEY_STATUS_MESSAGE, "Listening for JARVIS wake word").orEmpty()
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notification)
+                }
+            }.onFailure { error ->
+                JarvisCrashBreadcrumbs.recordStage(
+                    this,
+                    "recent_task_foreground_refresh_failed",
+                    "${error.javaClass.simpleName}: ${error.message.orEmpty()}"
+                )
+            }
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         val userRequestedStop = stopRequested
+        if (!userRequestedStop) {
+            JarvisCrashBreadcrumbs.recordStage(
+                this,
+                "service_destroyed_without_user_stop",
+                "active=${JarvisSettingsStore.read(this).active}; running=${running.get()}; sdk=${Build.VERSION.SDK_INT}"
+            )
+        }
         if (userRequestedStop) JarvisCrashBreadcrumbs.markCleanStop(this)
         // Android can destroy a service while reclaiming process resources. Do not
         // interpret that lifecycle callback as the user's Deactivate action:
