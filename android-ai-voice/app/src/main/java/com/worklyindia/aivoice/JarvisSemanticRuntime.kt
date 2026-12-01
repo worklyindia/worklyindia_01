@@ -59,6 +59,10 @@ object JarvisSemanticRuntime {
 
     @Synchronized
     fun indexAll(context: Context, chunks: List<JarvisKnowledgeChunk>, namespace: String): Int? {
+        if (chunks.isEmpty()) {
+            JarvisSemanticMemory(context, namespace = namespace).retainIds(emptySet())
+            return 0
+        }
         if (!JarvisSemanticModelManager.isInstalled(context) || OfflineAiEngine().isLoaded) return null
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
