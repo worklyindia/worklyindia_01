@@ -53,6 +53,7 @@ class AssistantToolsActivity : Activity() {
         }
         root.addView(aiConnectionStatus)
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
+        addButton("JARVIS Runtime RAM / Thermal Profile") { showRuntimeProfile() }
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Search semantic memories") { searchSemanticMemories() }
@@ -172,6 +173,37 @@ class AssistantToolsActivity : Activity() {
                 Toast.makeText(this, message.take(220), Toast.LENGTH_LONG).show()
             }
         }, "JARVIS-background-resume").start()
+    }
+
+    private fun showRuntimeProfile() {
+        val result = runCatching { JarvisRuntimeArbiter.profile(this) }
+        val profile = result.getOrNull()
+        if (profile == null) {
+            AlertDialog.Builder(this)
+                .setTitle("JARVIS Runtime Profile")
+                .setMessage(result.exceptionOrNull()?.message ?: "Android memory information is unavailable.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val thermal = when {
+            profile.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_SEVERE -> "Severe"
+            profile.thermalStatus >= android.os.PowerManager.THERMAL_STATUS_MODERATE -> "Moderate"
+            else -> "Normal / light"
+        }
+        val embeddingFailure = JarvisRuntimeArbiter.embeddingBudgetFailure(this)
+        val llmFailure = JarvisRuntimeArbiter.localLlmBudgetFailure(this)
+        val message = "Physical RAM: ${profile.totalRamMb} MB\n" +
+            "Available RAM: ${profile.availableRamMb} MB\n" +
+            "Android low-memory flag: ${profile.lowMemory}\n" +
+            "Thermal status: $thermal\n" +
+            "E5 session active: ${profile.embeddingSessionActive}\n" +
+            "Local Qwen active/reserved: ${profile.localLlmActive}\n\n" +
+            "E5 admission: ${embeddingFailure ?: "Allowed by current RAM/thermal snapshot"}\n" +
+            "Qwen admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
+            "This is a live resource snapshot, not a sustained device benchmark."
+        AlertDialog.Builder(this).setTitle("JARVIS Runtime Profile").setMessage(message)
+            .setPositiveButton("Refresh") { _, _ -> showRuntimeProfile() }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun semanticModelLabel(): String = if (JarvisSemanticModelManager.isInstalled(this))
