@@ -316,6 +316,8 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Hindi screen OCR uses ML Kit Devanagari script recognition when Hindi is selected.
     implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
+    // Gujarati script OCR uses local Tesseract with a verified on-demand model.
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.7.0")
     // Vosk Android offline speech recognition; used only by the wake-word engine.
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
