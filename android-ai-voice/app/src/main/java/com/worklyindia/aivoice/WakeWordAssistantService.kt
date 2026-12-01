@@ -390,7 +390,7 @@ class WakeWordAssistantService : Service() {
                             }
                             discardPlaybackAudio(activeAudio, buffer)
                         } else {
-                            updateNotification("No speech recognized · Listening for JARVIS")
+                            updateNotification("No command recognized · Listening for Hey ChatWork")
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
@@ -648,8 +648,8 @@ class WakeWordAssistantService : Service() {
     }
 
     /**
-     * Temporarily hands the microphone to a lightweight VAD while JARVIS is busy.
-     * A captured utterance interrupts the current operation and is queued for STT.
+     * Temporarily hands the microphone to the on-device English wake-word detector
+     * while JARVIS is busy. Only speech after the exact wake phrase is queued for STT.
      */
     private fun <T> withBargeInMonitor(
         audio: AudioRecord,
