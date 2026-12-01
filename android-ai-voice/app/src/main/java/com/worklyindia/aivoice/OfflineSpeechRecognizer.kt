@@ -15,8 +15,10 @@ import java.io.File
  * model loading and decoding are CPU-intensive.
  */
 class OfflineSpeechRecognizer private constructor(
-    private val recognizer: OfflineRecognizer
+    private val recognizer: OfflineRecognizer,
+    private val onClose: () -> Unit = {}
 ) : AutoCloseable {
+    @Volatile private var closed = false
 
     fun transcribe(samples16kMono: FloatArray): String {
         require(samples16kMono.isNotEmpty()) { "No audio samples were supplied." }
@@ -68,8 +70,11 @@ class OfflineSpeechRecognizer private constructor(
         return next
     }
 
+    @Synchronized
     override fun close() {
-        recognizer.release()
+        if (closed) return
+        closed = true
+        try { recognizer.release() } finally { onClose() }
     }
 
     companion object {
@@ -81,7 +86,11 @@ class OfflineSpeechRecognizer private constructor(
          * AI4Bharat IndicConformer CTC INT8 export. Use the matching per-language
          * model (hi or gu) and the repository's shared tokens.txt.
          */
-        fun indicConformer(modelFile: File, tokensFile: File): OfflineSpeechRecognizer {
+        fun indicConformer(
+            modelFile: File,
+            tokensFile: File,
+            onClose: () -> Unit = {}
+        ): OfflineSpeechRecognizer {
             requireModel(modelFile)
             requireModel(tokensFile)
             val config = OfflineRecognizerConfig(
@@ -93,7 +102,7 @@ class OfflineSpeechRecognizer private constructor(
                     provider = "cpu"
                 )
             )
-            return OfflineSpeechRecognizer(OfflineRecognizer(config = config))
+            return OfflineSpeechRecognizer(OfflineRecognizer(config = config), onClose)
         }
 
         /**
