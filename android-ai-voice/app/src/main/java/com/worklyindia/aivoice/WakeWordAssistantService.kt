@@ -89,7 +89,12 @@ class WakeWordAssistantService : Service() {
             running.set(false)
             isRunning = false
             publishStatus(STATUS_ERROR, "Could not start microphone service.", error.message)
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, false).apply()
+            JarvisSettingsStore.setActive(this, false)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putBoolean(KEY_ACTIVE, false)
+                .putString(KEY_STATUS, STATUS_ERROR)
+                .putString(KEY_STATUS_MESSAGE, "Could not start microphone service. Open JARVIS and enable it again.")
+                .apply()
             stopSelf()
             return START_NOT_STICKY
         }
