@@ -42,13 +42,13 @@ class JarvisMcpSkillBridge(
             )
         )
         handlers.bind(skillId, object : JarvisSkillHandlerRegistry.Handler {
-            @Volatile private var lastResult: JarvisMcpClient.CallResult? = null
+            private val results = java.util.concurrent.ConcurrentHashMap<String, JarvisMcpClient.CallResult>()
 
             override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
                 val args = runCatching { JSONObject(input) }
                     .getOrElse { return JarvisSkillHandlerRegistry.Execution(false, "MCP skill input must be a JSON object.") }
-                val result = client.callTool(server, tool.name, args)
-                lastResult = result
+                val result = client.callTool(server, tool.name, args, cancellationId = idempotencyKey)
+                results[idempotencyKey] = result
                 return JarvisSkillHandlerRegistry.Execution(
                     accepted = !result.isError,
                     detail = result.text.joinToString("\n").take(700),
@@ -58,7 +58,8 @@ class JarvisMcpSkillBridge(
             }
 
             override fun verify(input: String, execution: JarvisSkillHandlerRegistry.Execution): JarvisSkillHandlerRegistry.Evidence {
-                val result = lastResult ?: return JarvisSkillHandlerRegistry.Evidence(false, "MCP tool returned no result to verify.")
+                val result = results.remove(execution.detail.substringAfter("[request:").substringBefore("]"))
+                    ?: return JarvisSkillHandlerRegistry.Evidence(false, "MCP tool returned no result to verify.")
                 if (result.isError) return JarvisSkillHandlerRegistry.Evidence(false, "MCP server reported a tool error.")
                 return verifier.verify(input, result)
             }
