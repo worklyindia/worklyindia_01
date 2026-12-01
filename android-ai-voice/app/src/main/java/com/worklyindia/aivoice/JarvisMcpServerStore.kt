@@ -61,6 +61,7 @@ object JarvisMcpServerStore {
     @Synchronized
     fun authorizationHeader(context: Context, endpoint: String): String? {
         val normalized = normalizeEndpoint(endpoint)
+        JarvisMcpOAuthPkce.accessToken(context, normalized)?.let { return "Bearer $it" }
         val record = readRaw(context).optJSONObject(normalized) ?: return null
         if (record.isNull("credential")) return null
         val encrypted = record.optString("credential", "")
