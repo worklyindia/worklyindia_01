@@ -77,6 +77,19 @@ class JarvisSemanticMemory(
         return (0 until items.length()).any { items.optJSONObject(it)?.optString("id") == id }
     }
 
+    fun retainIds(validIds: Set<String>): Int {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrElse { JSONArray() }
+        val next = JSONArray()
+        var removed = 0
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("id") in validIds) next.put(item) else removed++
+        }
+        if (removed > 0) check(prefs.edit().putString(KEY, next.toString()).commit())
+        return removed
+    }
+
     fun delete(id: String): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrElse { JSONArray() }
