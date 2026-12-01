@@ -339,6 +339,8 @@ dependencies {
 
     // Pure JVM tests for routing and task-safety decisions.
     testImplementation("junit:junit:4.13.2")
+    // Use a functional org.json implementation in local JVM protocol tests (Android stubs throw by default).
+    testImplementation("org.json:json:20240303")
 }
 
 
