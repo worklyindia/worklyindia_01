@@ -61,10 +61,15 @@ class JarvisMcpClient(
             val name = item.optString("name")
             require(name.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) { "Invalid MCP tool name." }
             val annotations = item.optJSONObject("annotations") ?: JSONObject()
+            val schema = item.optJSONObject("inputSchema")
+                ?: error("MCP tool '$name' has no valid inputSchema.")
+            require(schema.optString("type") == "object" && schema.toString().length <= 64_000) {
+                "MCP tool '$name' has an unsupported or oversized input schema."
+            }
             Tool(
                 name,
                 item.optString("description").take(500),
-                item.optJSONObject("inputSchema") ?: JSONObject(),
+                schema,
                 readOnlyHint = annotations.optBoolean("readOnlyHint", false),
                 destructiveHint = annotations.optBoolean("destructiveHint", false),
                 idempotentHint = annotations.optBoolean("idempotentHint", false)
