@@ -339,11 +339,11 @@ class SpeechDownloadsActivity : Activity() {
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
             visibility = View.GONE
-        }
+        })
         val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Edit Voice Command"
             visibility = if (isWakeWord) View.VISIBLE else View.GONE
-        }
+        })
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
