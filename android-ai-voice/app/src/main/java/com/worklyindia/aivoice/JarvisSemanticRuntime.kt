@@ -56,6 +56,39 @@ object JarvisSemanticRuntime {
         }
     }
 
+
+    @Synchronized
+    fun indexAll(context: Context, chunks: List<JarvisKnowledgeChunk>, namespace: String): Int {
+        if (!JarvisSemanticModelManager.isInstalled(context)) return 0
+        val model = try {
+            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+        } catch (_: Exception) {
+            return 0
+        } catch (_: OutOfMemoryError) {
+            close()
+            return 0
+        }
+        return try {
+            val eligible = chunks.take(MAX_INDEXED_CHUNKS)
+            val store = JarvisSemanticMemory(context, model, namespace)
+            store.retainIds(eligible.map(::chunkId).toSet())
+            var indexed = 0
+            for (chunk in eligible) {
+                val id = chunkId(chunk)
+                if (!store.contains(id)) {
+                    store.upsert(id, chunk.source, chunk.text)
+                    indexed++
+                }
+            }
+            indexed
+        } catch (_: Exception) {
+            0
+        } catch (_: OutOfMemoryError) {
+            close()
+            0
+        }
+    }
+
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
         if (items.isEmpty()) {
             JarvisSemanticMemory(context, namespace = "saved_memories").retainIds(emptySet())
