@@ -1608,10 +1608,16 @@ ${afterScreen.take(4500)}
                     50 + query.split(" ").filter { it.length > 1 && key.contains(it) }.size
                 else -> 0
             }
-            info to score
-        }.filter { it.second > 0 }.sortedByDescending { it.second }
+            val learnedPreference = JarvisPersonalLearning.appPreferenceBoost(
+                context, info.activityInfo.packageName
+            )
+            Triple(info, score, learnedPreference)
+        }.filter { it.second > 0 }
+            .sortedWith(compareByDescending<Triple<android.content.pm.ResolveInfo, Int, Int>> { it.second }
+                .thenByDescending { it.third })
         val bestScore = ranked.firstOrNull()?.second ?: 0
-        val best = ranked.filter { it.second == bestScore }
+        val bestPreference = ranked.firstOrNull()?.third ?: 0
+        val best = ranked.filter { it.second == bestScore && it.third == bestPreference }
         val chosen = when {
             best.size == 1 -> best.first().first
             best.isEmpty() -> return "I couldn't find an installed app matching '$name'."
@@ -1622,6 +1628,7 @@ ${afterScreen.take(4500)}
         return runCatching {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launch)
+            JarvisPersonalLearning.recordAppLaunch(context, chosen.activityInfo.packageName, appLabel(chosen))
             "Done: opening ${appLabel(chosen)}."
         }.getOrElse { "I couldn't open '$name': ${it.message ?: "Android blocked the launch"}." }
     }
