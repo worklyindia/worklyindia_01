@@ -467,7 +467,7 @@ class AssistantToolsActivity : Activity() {
         val old = prefs.getString("items", "").orEmpty()
         val existing = old.split("\\n").filter { it.isNotBlank() }
         if (value !in existing) {
-            prefs.edit().putString("items", if (old.isBlank()) value else old + "\\n" + value).apply()
+            prefs.edit().putString("items", if (old.isBlank()) value else old + "\n" + value).apply()
         }
         if (!JarvisSemanticModelManager.isInstalled(this)) {
             Toast.makeText(this, "Saved locally. Install the E5 semantic model to enable vector search.", Toast.LENGTH_LONG).show()
@@ -562,7 +562,7 @@ class AssistantToolsActivity : Activity() {
                         val message = when {
                             hits == null -> "Semantic search is currently unavailable because of RAM, thermal pressure, or model state. Your local memories remain saved."
                             rows.isEmpty() -> "No semantically matching indexed memories were found."
-                            else -> rows.joinToString("\\n\\n") { "• ${it.text.take(500)} (similarity ${"%.2f".format(it.score)})" }
+                            else -> rows.joinToString("\n\n") { "• ${it.text.take(500)} (similarity ${"%.2f".format(it.score)})" }
                         }
                         AlertDialog.Builder(this).setTitle("Semantic search results")
                             .setMessage(message).setPositiveButton("Done", null).show()
