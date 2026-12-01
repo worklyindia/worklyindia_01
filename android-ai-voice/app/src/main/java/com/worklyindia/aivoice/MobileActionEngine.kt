@@ -1514,41 +1514,71 @@ ${afterScreen.take(4500)}
         )
         handlers.bind(skillId, object : JarvisSkillHandlerRegistry.Handler {
             override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
-                output = perform(context, action)
+                val orchestrator = JarvisMultiAppOrchestrator(
+                    executor = object : JarvisMultiAppOrchestrator.StepExecutor {
+                        override fun execute(step: JarvisMultiAppOrchestrator.Step): Boolean {
+                            output = perform(context, action)
+                            return output.startsWith("Done:")
+                        }
+                    },
+                    verifier = object : JarvisMultiAppOrchestrator.StepVerifier {
+                        override fun verify(step: JarvisMultiAppOrchestrator.Step): Boolean {
+                            if (action.type == "mcp_call") {
+                                verified = output.startsWith("Done: MCP read-only tool ")
+                                evidence = if (verified == true)
+                                    "MCP protocol returned a non-error read-only tool result."
+                                else "MCP write requires the separate approval Activity, or the read-only result was not accepted."
+                                return verified == true
+                            }
+                            try {
+                                Thread.sleep(850L)
+                            } catch (_: InterruptedException) {
+                                Thread.currentThread().interrupt()
+                                verified = null
+                                evidence = "Interrupted before a fresh screen could be inspected."
+                                return false
+                            }
+                            val afterScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+                            verified = verifyActionOutcome(context, config, action, beforeScreen, afterScreen, output)
+                            evidence = when (verified) {
+                                true -> "Action independently verified from the updated accessibility screen."
+                                false -> "The updated screen contradicts or does not yet show the expected action result."
+                                null -> "The current screen does not expose enough evidence to verify the action."
+                            }
+                            return verified == true
+                        }
+                    },
+                    confirmer = object : JarvisMultiAppOrchestrator.RiskConfirmer {
+                        override fun confirm(step: JarvisMultiAppOrchestrator.Step): Boolean = false
+                    }
+                )
+                val result = orchestrator.run(
+                    listOf(
+                        JarvisMultiAppOrchestrator.Step(
+                            id = skillId,
+                            action = (action.type + ":" + action.target).take(500),
+                            targetApp = context.packageName,
+                            requiresConfirmation = false
+                        )
+                    ),
+                    isCancelled = {
+                        Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()
+                    }
+                ).single()
                 return JarvisSkillHandlerRegistry.Execution(
-                    accepted = output.startsWith("Done:"),
-                    detail = output.take(800),
-                    sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
+                    accepted = result.status == JarvisMultiAppOrchestrator.Status.COMPLETED ||
+                        output.startsWith("Done:"),
+                    detail = (output.ifBlank { result.detail } + " Evidence: " + evidence).take(800),
+                    sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call" &&
+                        verified != true
                 )
             }
 
             override fun verify(
                 input: String,
                 execution: JarvisSkillHandlerRegistry.Execution
-            ): JarvisSkillHandlerRegistry.Evidence {
-                if (action.type == "mcp_call") {
-                    verified = output.startsWith("Done: MCP read-only tool ")
-                    evidence = if (verified == true) "MCP protocol returned a non-error read-only tool result."
-                        else "MCP tool result was not accepted."
-                } else {
-                    try {
-                        Thread.sleep(850L)
-                    } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        verified = null
-                        evidence = "Interrupted before a fresh screen could be inspected."
-                        return JarvisSkillHandlerRegistry.Evidence(false, evidence)
-                    }
-                    val afterScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
-                    verified = verifyActionOutcome(context, config, action, beforeScreen, afterScreen, output)
-                    evidence = when (verified) {
-                        true -> "Action independently verified from the updated accessibility screen."
-                        false -> "The updated screen contradicts or does not yet show the expected action result."
-                        null -> "The current screen does not expose enough evidence to verify the action."
-                    }
-                }
-                return JarvisSkillHandlerRegistry.Evidence(verified == true, evidence)
-            }
+            ): JarvisSkillHandlerRegistry.Evidence =
+                JarvisSkillHandlerRegistry.Evidence(verified == true, evidence)
         })
         val planner = object : JarvisActionPlanner {
             private var emitted = false
