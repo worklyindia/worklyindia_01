@@ -128,7 +128,7 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
     }
 
     private fun serviceFor(domain: String, operation: String): String? = when (operation) {
-        "turn_on" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren")) "turn_on" else null
+        "turn_on" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "climate")) "turn_on" else null
         "turn_off" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren")) "turn_off" else null
         "toggle" -> if (domain in setOf("light", "switch", "fan", "input_boolean")) "toggle" else null
         "lock" -> if (domain == "lock") "lock" else null
@@ -137,6 +137,9 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
         "close" -> if (domain == "cover") "close_cover" else null
         "pause" -> if (domain == "media_player") "media_pause" else null
         "play" -> if (domain == "media_player") "media_play" else null
+        "start" -> if (domain == "vacuum") "start" else null
+        "stop" -> if (domain == "vacuum") "stop" else null
+        "dock" -> if (domain == "vacuum") "return_to_base" else null
         else -> null
     }
 
