@@ -140,6 +140,11 @@ object JarvisDailyAwareness {
         }
     }
 
+    /** User-triggered diagnostic notification; does not enable background awareness. */
+    fun sendTestNotification(context: Context): Boolean =
+        postNotification(context, 9199, "JARVIS notification test", "ChatWork can post notifications on this device.", 
+            "This is a notification test. Tell me whether the alert appeared and whether tapping it opened ChatWork.")
+
     private fun postNotification(context: Context, id: Int, title: String, body: String, prompt: String): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
