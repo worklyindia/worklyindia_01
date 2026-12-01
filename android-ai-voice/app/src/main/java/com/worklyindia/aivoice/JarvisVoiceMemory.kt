@@ -25,6 +25,7 @@ object JarvisVoiceMemory {
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
                 prefs.edit().remove(ITEMS).remove(LAST_SAVED).putBoolean(PENDING_CLEAR, false).apply()
+                if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
                 return "All saved JARVIS memories have been cleared from this phone."
             }
             if (normalized in listOf("cancel", "no", "don't clear", "do not clear")) {
@@ -56,6 +57,7 @@ object JarvisVoiceMemory {
             if (existing >= 0) items[existing] = value else items.add(value)
             while (items.size > MAX_ITEMS) items.removeAt(0)
             prefs.edit().putString(ITEMS, items.joinToString("\n")).putString(LAST_SAVED, value).apply()
+            if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
             return "Saved to my memory: $value"
         }
 
@@ -74,6 +76,7 @@ object JarvisVoiceMemory {
                 if (index >= 0) items.removeAt(index)
             }
             prefs.edit().putString(ITEMS, items.joinToString("\n")).remove(LAST_SAVED).apply()
+            if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
             return if (items.size == oldCount) "I couldn't find that exact memory. You can say, show my memories."
                 else "I removed that memory from this phone."
         }
