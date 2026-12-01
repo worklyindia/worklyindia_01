@@ -73,6 +73,7 @@ class OfflineAiChatActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
+        conversationHistory.append(JarvisConversationMemory.context(this))
         intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
             promptInput.setText(initial)
             promptInput.setSelection(promptInput.text.length)
@@ -287,6 +288,38 @@ class OfflineAiChatActivity : Activity() {
                 status.text = if (thinkMode) "Think mode enabled · more deliberate responses" else "Think mode disabled"
                 true
             }
+            menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
+                val profiles = JarvisCompanionProfile.profiles
+                val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this).id }.coerceAtLeast(0)
+                AlertDialog.Builder(this@OfflineAiChatActivity)
+                    .setTitle("Choose JARVIS personality")
+                    .setSingleChoiceItems(profiles.map { it.label }.toTypedArray(), selected) { dialog, which ->
+                        JarvisCompanionProfile.select(this@OfflineAiChatActivity, profiles[which].id)
+                        status.text = "JARVIS personality changed to ${profiles[which].label}."
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                true
+            }
+            menu.add("Conversation memory · ${if (JarvisConversationMemory.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = JarvisConversationMemory.isEnabled(this)
+                if (enabled) {
+                    AlertDialog.Builder(this@OfflineAiChatActivity)
+                        .setTitle("Pause conversation memory?")
+                        .setMessage("This disables cross-session recall and clears the saved recent chat history. Your separately saved JARVIS memories are not affected.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Pause and clear") { _, _ ->
+                            JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity, false)
+                            conversationHistory.clear()
+                            status.text = "Conversation memory is off. Saved personal memories remain unchanged."
+                        }.show()
+                } else {
+                    JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity, true)
+                    status.text = "Conversation memory enabled on this device."
+                }
+                true
+            }
             menu.add("Attach a document").setOnMenuItemClickListener {
                 openDocumentPicker()
                 true
@@ -349,6 +382,7 @@ class OfflineAiChatActivity : Activity() {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Clear") { _, _ ->
                 conversationHistory.clear()
+                JarvisConversationMemory.clear(this@OfflineAiChatActivity)
                 chatMessages.removeAllViews()
                 thinkingBubble = null
                 status.text = "Conversation cleared. Local saved memories are unchanged."
@@ -638,6 +672,9 @@ class OfflineAiChatActivity : Activity() {
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
+            if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
+                JarvisConversationMemory.remember(this, prompt, answer)
+            }
             runOnUiThread {
                 if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
                     val filePrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
@@ -709,7 +746,8 @@ class OfflineAiChatActivity : Activity() {
                 runOnUiThread {
                     if (result.isNotBlank()) {
                         promptInput.setText(result); promptInput.setSelection(promptInput.text.length)
-                        status.text = "Offline speech recognized using downloaded model. Tap Send to ask Workly AI."
+                        status.text = "Voice recognized · JARVIS is preparing your reply…"
+                        sendPrompt()
                     } else status.text = "No speech recognized. Speak clearly and try again."
                     micButton.text = "🎙"; micButton.isEnabled = true
                 }
