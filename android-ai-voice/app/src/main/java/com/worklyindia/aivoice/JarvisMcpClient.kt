@@ -23,7 +23,7 @@ class JarvisMcpClient(
     data class Tool(val name: String, val description: String, val inputSchema: JSONObject)
     data class CallResult(val text: List<String>, val isError: Boolean)
 
-    private val trustedHosts = trustedServers.map { it.lowercase() }.toSet()
+    private val trustedEndpoints = trustedServers.map { canonicalEndpoint(it) }.toSet()
     private val ids = AtomicInteger(1)
     private val sessions = mutableMapOf<String, String>()
 
@@ -75,11 +75,13 @@ class JarvisMcpClient(
         return CallResult(text, result.optBoolean("isError", false))
     }
 
+    private fun canonicalEndpoint(value: String): String = URL(value).toExternalForm().trimEnd('/').lowercase()
+
     private fun validate(server: Server) {
         val uri = URL(server.endpoint)
         require(uri.protocol.equals("https", true)) { "MCP requires HTTPS." }
         require(uri.userInfo == null && uri.query == null && uri.ref == null) { "MCP endpoint must not contain credentials, query or fragment." }
-        require(uri.host.lowercase() in trustedHosts) { "MCP server host is not trusted." }
+        require(canonicalEndpoint(server.endpoint) in trustedEndpoints) { "MCP endpoint is not explicitly trusted." }
         require(server.allowedTools.size <= 100) { "Too many allow-listed MCP tools." }
     }
 
@@ -105,6 +107,7 @@ class JarvisMcpClient(
     private fun post(server: Server, payload: JSONObject): JSONObject {
         val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
+            instanceFollowRedirects = false
             connectTimeout = connectTimeoutMs
             readTimeout = readTimeoutMs
             doOutput = true
