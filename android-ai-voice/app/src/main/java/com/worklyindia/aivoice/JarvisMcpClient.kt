@@ -21,7 +21,8 @@ class JarvisMcpClient(
     private val connectTimeoutMs: Int = 8_000,
     private val readTimeoutMs: Int = 15_000,
     private val maxResponseBytes: Int = 1_000_000,
-    private val authorizationHeader: ((String) -> String?)? = null
+    private val authorizationHeader: ((String) -> String?)? = null,
+    private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 ) {
     data class Server(val endpoint: String, val allowedTools: Set<String>)
     data class Tool(val name: String, val description: String, val inputSchema: JSONObject, val readOnlyHint: Boolean = false, val destructiveHint: Boolean = false, val idempotentHint: Boolean = false)
@@ -238,7 +239,7 @@ class JarvisMcpClient(
     }
 
     private fun post(server: Server, payload: JSONObject, expectResponse: Boolean = true, cancellationId: String? = null): JSONObject {
-        val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = connectionFactory(URL(server.endpoint)).apply {
             requestMethod = "POST"
             instanceFollowRedirects = false
             connectTimeout = connectTimeoutMs
