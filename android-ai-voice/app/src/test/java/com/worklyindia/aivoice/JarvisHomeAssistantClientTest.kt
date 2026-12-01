@@ -124,6 +124,20 @@ class JarvisHomeAssistantClientTest {
         assertTrue(connection.disconnected)
     }
 
+    @Test
+    fun preservesConfiguredReverseProxyBasePath() {
+        lateinit var connection: RecordingConnection
+        val client = JarvisHomeAssistantClient(
+            baseEndpoint = "https://ha.example.com/homeassistant/",
+            accessToken = { "test-token" },
+            allowedServices = emptySet(),
+            confirmSensitiveWrite = { _, _, _ -> false },
+            connectionFactory = { url -> RecordingConnection(url).also { connection = it } }
+        )
+        client.getState("sensor.office")
+        assertEquals("/homeassistant/api/states/sensor.office", connection.url.path)
+    }
+
     private class RecordingConnection(
         url: java.net.URL,
         private val response: String = """{"entity_id":"sensor.office"}"""
