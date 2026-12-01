@@ -22,7 +22,7 @@ class MobileControlActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
+            setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 24))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS Mobile Control"
