@@ -143,6 +143,9 @@ object JarvisKnowledgeRetrieval {
                 addAll(chunkDocument(name, body))
             }
         }
+        if (chunks.isEmpty()) {
+            JarvisSemanticMemory(context, JarvisLocalEmbedder { floatArrayOf(1f) }, "documents").retainIds(emptySet())
+        }
         val lexical = rank(query, chunks, limit * 2)
         val semantic = JarvisSemanticRuntime.rank(context, query, chunks, limit)
         val ranked = if (semantic.isNullOrEmpty()) lexical.take(limit) else {
