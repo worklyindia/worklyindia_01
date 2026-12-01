@@ -1,0 +1,144 @@
+package com.worklyindia.aivoice
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Restricted MCP Streamable HTTP client.
+ *
+ * Only HTTPS servers explicitly supplied in trustedServers are callable.
+ * It implements initialize, tools/list and tools/call JSON-RPC requests.
+ * Tool outputs are untrusted data; callers must validate them before use.
+ */
+class JarvisMcpClient(
+    trustedServers: Set<String>,
+    private val connectTimeoutMs: Int = 8_000,
+    private val readTimeoutMs: Int = 15_000,
+    private val maxResponseBytes: Int = 1_000_000
+) {
+    data class Server(val endpoint: String, val allowedTools: Set<String>)
+    data class Tool(val name: String, val description: String, val inputSchema: JSONObject)
+    data class CallResult(val text: List<String>, val isError: Boolean)
+
+    private val trustedHosts = trustedServers.map { it.lowercase() }.toSet()
+    private val ids = AtomicInteger(1)
+    private val sessions = mutableMapOf<String, String>()
+
+    init {
+        require(connectTimeoutMs in 1_000..30_000)
+        require(readTimeoutMs in 1_000..60_000)
+        require(maxResponseBytes in 1_024..2_000_000)
+    }
+
+    fun initialize(server: Server): JSONObject {
+        validate(server)
+        val response = request(server, "initialize", JSONObject()
+            .put("protocolVersion", "2025-03-26")
+            .put("capabilities", JSONObject())
+            .put("clientInfo", JSONObject().put("name", "ChatWork-JARVIS").put("version", "1.0")))
+        val result = response.optJSONObject("result") ?: error("MCP initialize response has no result.")
+        val version = result.optString("protocolVersion")
+        require(version.isNotBlank()) { "MCP server did not negotiate a protocol version." }
+        requestNotification(server, "notifications/initialized", JSONObject())
+        return result
+    }
+
+    fun listTools(server: Server): List<Tool> {
+        validate(server)
+        val response = request(server, "tools/list", JSONObject())
+        val items = response.optJSONObject("result")?.optJSONArray("tools")
+            ?: error("MCP tools/list response is malformed.")
+        return (0 until items.length()).map { index ->
+            val item = items.getJSONObject(index)
+            val name = item.optString("name")
+            require(name.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) { "Invalid MCP tool name." }
+            Tool(name, item.optString("description").take(500), item.optJSONObject("inputSchema") ?: JSONObject())
+        }
+    }
+
+    fun callTool(server: Server, toolName: String, arguments: JSONObject): CallResult {
+        validate(server)
+        require(toolName in server.allowedTools) { "MCP tool is not allow-listed: $toolName" }
+        require(arguments.toString().length <= 32_000) { "MCP tool arguments are too large." }
+        val response = request(server, "tools/call", JSONObject()
+            .put("name", toolName)
+            .put("arguments", arguments))
+        val result = response.optJSONObject("result") ?: error("MCP tools/call response is malformed.")
+        val content = result.optJSONArray("content") ?: JSONArray()
+        val text = (0 until content.length()).mapNotNull { i ->
+            content.optJSONObject(i)?.takeIf { it.optString("type") == "text" }
+                ?.optString("text")?.take(8_000)
+        }.take(32)
+        return CallResult(text, result.optBoolean("isError", false))
+    }
+
+    private fun validate(server: Server) {
+        val uri = URL(server.endpoint)
+        require(uri.protocol.equals("https", true)) { "MCP requires HTTPS." }
+        require(uri.userInfo == null && uri.query == null && uri.ref == null) { "MCP endpoint must not contain credentials, query or fragment." }
+        require(uri.host.lowercase() in trustedHosts) { "MCP server host is not trusted." }
+        require(server.allowedTools.size <= 100) { "Too many allow-listed MCP tools." }
+    }
+
+    private fun request(server: Server, method: String, params: JSONObject): JSONObject {
+        val id = ids.getAndIncrement()
+        val body = JSONObject()
+            .put("jsonrpc", "2.0")
+            .put("id", id)
+            .put("method", method)
+            .put("params", params)
+        val response = post(server, body)
+        val error = response.optJSONObject("error")
+        if (error != null) error("MCP $method failed: ${error.optString("message").take(300)}")
+        require(response.optInt("id", -1) == id) { "MCP response ID mismatch." }
+        require(response.optString("jsonrpc") == "2.0") { "Invalid MCP JSON-RPC response." }
+        return response
+    }
+
+    private fun requestNotification(server: Server, method: String, params: JSONObject) {
+        post(server, JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params))
+    }
+
+    private fun post(server: Server, payload: JSONObject): JSONObject {
+        val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json, text/event-stream")
+            sessions[server.endpoint]?.let { setRequestProperty("Mcp-Session-Id", it) }
+        }
+        try {
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val session = connection.getHeaderField("Mcp-Session-Id")
+            if (!session.isNullOrBlank()) synchronized(sessions) { sessions[server.endpoint] = session }
+            require(status in 200..299) { "MCP HTTP $status" }
+            val stream = connection.inputStream
+            val bytes = stream.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8_192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= maxResponseBytes) { "MCP response exceeded size limit." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+            val raw = String(bytes, Charsets.UTF_8).trim()
+            val jsonText = if (raw.startsWith("data:")) {
+                raw.lineSequence().filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trim() }
+            } else raw
+            return JSONObject(jsonText)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
