@@ -163,7 +163,8 @@ class JarvisAgentTeamActivity : Activity() {
             }), JarvisUiStyle.buttonParams(this@JarvisAgentTeamActivity))
             when (task.status) {
                 "AWAITING_APPROVAL", "NEEDS_REVIEW" -> card.addView(Button(this).apply {
-                    text = "Approve plan"; isAllCaps = false
+                    text = "Approve plan"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity)
                             .setTitle("Approve Agent plan?")
@@ -174,11 +175,13 @@ class JarvisAgentTeamActivity : Activity() {
                 })
                 "IN_PROGRESS" -> {
                     if (task.team == "Mobile Control Team") card.addView(Button(this).apply {
-                        text = "Run approved phone task"; isAllCaps = false
+                        text = "Run approved phone task"
+                        JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                         setOnClickListener { runApprovedMobileTask(task.id, task.goal) }
                     })
                     card.addView(Button(this).apply {
-                        text = "Mark next step complete"; isAllCaps = false
+                        text = "Mark next step complete"
+                        JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                         setOnClickListener {
                             JarvisAgentTeamManager.markNextStepDone(this@JarvisAgentTeamActivity, task.id)
                             renderTasks()
@@ -186,7 +189,8 @@ class JarvisAgentTeamActivity : Activity() {
                     })
                 }
                 "READY_FOR_VERIFICATION" -> card.addView(Button(this).apply {
-                    text = "Verify and complete"; isAllCaps = false
+                    text = "Verify and complete"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity).setTitle("Confirm task completion")
                             .setMessage("Have you checked the actual result and confirmed that the task is complete?")
@@ -198,7 +202,8 @@ class JarvisAgentTeamActivity : Activity() {
                     }
                 })
                 "AWAITING_VERIFICATION" -> card.addView(Button(this).apply {
-                    text = "I checked the phone — verify result"; isAllCaps = false
+                    text = "I checked the phone — verify result"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity).setTitle("Verify phone action")
                             .setMessage("Did the requested action actually succeed on your phone?")
