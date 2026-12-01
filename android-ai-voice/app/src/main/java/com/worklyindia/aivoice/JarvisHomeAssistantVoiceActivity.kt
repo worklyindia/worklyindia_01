@@ -128,7 +128,7 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
             )
             val aliases = attributes.optJSONArray("aliases") ?: JSONArray()
             for (aliasIndex in 0 until aliases.length()) {
-                aliases.optString(aliasIndex).takeIf { it.isNotBlank() }?.let(candidates::add)
+                aliases.optString(aliasIndex).takeIf { it.isNotBlank() }?.let { candidates.add(it) }
             }
             val matched = candidates.any { candidate ->
                 val normalized = normalize(candidate)
