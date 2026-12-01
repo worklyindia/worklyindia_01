@@ -88,7 +88,7 @@ class JarvisEmbeddingMemoryStore(context: Context) {
         val array = JSONArray()
         records.values.forEach { record ->
             val vector = JSONArray()
-            record.vector.forEach(vector::put)
+            record.vector.forEach { vector.put(it.toDouble()) }
             array.put(JSONObject()
                 .put("id", record.id)
                 .put("content", record.content)
