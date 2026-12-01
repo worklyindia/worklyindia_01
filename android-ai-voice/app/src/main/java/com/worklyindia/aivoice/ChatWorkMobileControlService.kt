@@ -77,23 +77,9 @@ class ChatWorkMobileControlService : AccessibilityService() {
         if (packageNameFromEvent.isNotBlank()) lastForegroundPackage = packageNameFromEvent
         lastWindowEventAt = android.os.SystemClock.elapsedRealtime()
 
-        // Learn only from explicit foreground-window transitions, never from
-        // arbitrary view text/focus events. Cross-check the active root package.
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            packageNameFromEvent.isNotBlank() && packageNameFromEvent != packageName
-        ) {
-            val activePackage = runCatching {
-                rootInActiveWindow?.let { root ->
-                    try { root.packageName?.toString().orEmpty() } finally { root.recycle() }
-                }.orEmpty()
-            }.getOrDefault("")
-            if (activePackage == packageNameFromEvent) {
-                runCatching {
-                    JarvisPatternLearningStore(applicationContext)
-                        .recordVerifiedForegroundPackage(activePackage, verifiedForeground = true)
-                }
-            }
-        }
+        // Passive foreground changes are deliberately not treated as app
+        // preferences. Pattern learning is recorded by MobileActionEngine only
+        // after an explicit JARVIS app-selection request is independently verified.
     }
 
     override fun onInterrupt() {}
