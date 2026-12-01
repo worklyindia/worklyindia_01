@@ -32,7 +32,7 @@ class JarvisMcpSettingsActivity : Activity() {
             textSize = 22f
         })
         root.addView(TextView(this).apply {
-            text = "Only add servers you trust. Tool names are explicitly allow-listed. Remote tool descriptions and outputs are untrusted data."
+            text = "Only add servers you trust. Save with an empty allow-list to discover tool names, then enter only the tools you want JARVIS to use. Remote descriptions and outputs are untrusted data."
             textSize = 14f
         })
         endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp")
@@ -80,6 +80,7 @@ class JarvisMcpSettingsActivity : Activity() {
                     val server = JarvisMcpClient.Server(endpoint, allowed)
                     val initialized = client.initialize(server)
                     val discovered = client.listTools(server)
+                    JarvisMcpServerStore.cacheTools(this, endpoint, discovered)
                     val missing = allowed - discovered.map { it.name }.toSet()
                     require(missing.isEmpty()) { "Allow-listed tools were not advertised: ${missing.joinToString()}" }
                     "Connected · protocol ${initialized.optString("protocolVersion")}\nDiscovered: " +
@@ -123,6 +124,7 @@ class JarvisMcpSettingsActivity : Activity() {
                         val mcp = client()
                         val init = mcp.initialize(server)
                         val tools = mcp.listTools(server)
+                        JarvisMcpServerStore.cacheTools(this, entry.endpoint, tools)
                         "Connected · ${init.optString("protocolVersion")} · ${tools.size} tools advertised"
                     }
                     runOnUiThread { status.text = result.getOrElse { "MCP test failed: ${it.message}" } }
