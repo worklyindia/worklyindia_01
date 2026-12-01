@@ -109,7 +109,8 @@ class WakeWordAssistantService : Service() {
 
     private fun runAssistantLoop() {
         var wakeSession: WakeWordEngineFactory.Session? = null
-                var audio: AudioRecord? = null
+        var audio: AudioRecord? = null
+        var reachedListeningState = false
         try {
             publishStatus(STATUS_LOADING, "Checking downloaded voice and AI models…")
             check(running.get()) { "JARVIS listening was stopped." }
@@ -161,6 +162,7 @@ class WakeWordAssistantService : Service() {
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
             publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+            reachedListeningState = true
 
             val history = StringBuilder()
             history.append("System: You are JARVIS, an independent AI assistant. Your general intelligence, language understanding, reasoning and command execution must never depend on Personal Memory. Think carefully and privately: understand intent, relevant context, constraints and likely outcomes before acting; give concise conclusions without exposing hidden chain-of-thought. If memory is empty, disabled or unavailable, use only the current request and conversation; never invent personal facts. You are the assistant itself, not a separate person. Speak naturally in first person (I / main); never repeatedly announce 'JARVIS stopped' or describe yourself as an outside service. Understand Hindi, Hinglish, Gujarati and English and keep spoken answers clear. For freshness-sensitive questions mentioning latest, current, today, recent or new updates, automatically use the live Research Team; if live Google Search is unavailable, say so and never guess. Treat research as a sourced answer, not as a silent update to model weights. Keep simple commands fast; do not create an Agent Team Plan for simple app open, search or navigation. When a phone task starts, stay focused on that exact goal until it is completed or a genuine blocker requires the user's choice. Do not switch topics or abandon the task after one action. Use JARVIS Mobile Control for installed apps, navigation, scrolling, visible non-sensitive controls, focused text entry, and supported Settings pages. Re-plan from the live screen after each action. Never claim success unless verified. Ask before consequential actions. If a task is paused and the user gives a different request, focus only on the new request and never bring up the old task unless asked. Report a technical blocker once, briefly; do not repeat the same error on later turns.\\n")
@@ -438,13 +440,26 @@ class WakeWordAssistantService : Service() {
             JarvisErrorReporter.report(this, error, "wake_word_assistant")
             if (running.get()) {
                 val detail = error.message ?: error.javaClass.simpleName
-                // Diagnostics may suppress duplicate announcements, but the foreground
-                // notification must never keep saying "Listening" after the audio loop
-                // has failed. Publish the real state independently of alert deduplication.
-                publishStatus(STATUS_ERROR, "JARVIS microphone/session error · reconnecting: $detail", detail)
+                if (!reachedListeningState) {
+                    // A startup failure (missing model, failed JNI/native load, invalid
+                    // engine configuration or microphone initialization) is not a
+                    // recoverable background interruption. Clear the active preference
+                    // so Setup can switch engines or retry instead of being locked in
+                    // an endless reconnect loop.
+                    JarvisSettingsStore.setActive(this, false)
+                    getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                        .putBoolean(KEY_ACTIVE, false)
+                        .putString(KEY_STATUS, STATUS_ERROR)
+                        .putString(KEY_STATUS_MESSAGE, "JARVIS could not start: $detail")
+                        .putString(KEY_ERROR, detail)
+                        .apply()
+                    publishStatus(STATUS_ERROR, "JARVIS could not start: $detail", detail)
+                } else {
+                    // Once listening has successfully started, preserve the user's
+                    // active choice and retry transient runtime/audio interruptions.
+                    publishStatus(STATUS_ERROR, "JARVIS microphone/session error · reconnecting: $detail", detail)
+                }
             }
-            // Keep the user's active choice. A transient API/model/audio failure must
-            // not silently deactivate JARVIS or remove its foreground notification.
             running.set(false)
         } finally {
             // Native audio effects are bound to the AudioRecord session. Release them
@@ -455,7 +470,7 @@ class WakeWordAssistantService : Service() {
             runCatching { audio?.release() }
             releaseAudioEffects()
             runCatching { wakeSession?.close() }
-            val shouldRetry = JarvisSettingsStore.read(this).active && !stopRequested && !serviceDestroyed
+            val shouldRetry = reachedListeningState && JarvisSettingsStore.read(this).active && !stopRequested && !serviceDestroyed
             if (serviceDestroyed) {
                 // Android is reclaiming this service instance, not the user's JARVIS
                 // preference. Keep the saved active flag for START_STICKY recreation.
