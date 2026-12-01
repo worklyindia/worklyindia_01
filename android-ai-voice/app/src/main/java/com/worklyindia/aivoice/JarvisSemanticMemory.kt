@@ -14,6 +14,7 @@ import kotlin.math.sqrt
  */
 fun interface JarvisLocalEmbedder {
     fun embed(text: String): FloatArray
+    fun embedQuery(text: String): FloatArray = embed(text)
 }
 
 data class JarvisSemanticHit(val id: String, val source: String, val text: String, val score: Float)
@@ -53,7 +54,7 @@ class JarvisSemanticMemory(
 
     fun search(query: String, limit: Int = 5): List<JarvisSemanticHit> {
         if (query.isBlank() || limit <= 0) return emptyList()
-        val queryVector = normalize(embedder.embed(query))
+        val queryVector = normalize(embedder.embedQuery(query))
         val items = runCatching {
             JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"))
         }.getOrElse { JSONArray() }
@@ -67,6 +68,13 @@ class JarvisSemanticMemory(
         }.filter { it.score > 0f }
             .sortedByDescending { it.score }
             .take(limit)
+    }
+
+
+    fun contains(id: String): Boolean {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]")
+        val items = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        return (0 until items.length()).any { items.optJSONObject(it)?.optString("id") == id }
     }
 
     fun delete(id: String): Boolean {
