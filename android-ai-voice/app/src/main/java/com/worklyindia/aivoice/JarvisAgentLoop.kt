@@ -97,7 +97,9 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.NEEDS_CONFIRMATION, completed, "User confirmation is required before this action.")
             }
 
-            val maxAttempts = if (action.risk == JarvisActionRisk.READ_ONLY && action.retryable) 2 else 1
+            val safeReadOnly = action.risk == JarvisActionRisk.READ_ONLY &&
+                skill.risk == JarvisSkillRisk.READ_ONLY && !skill.requiresConfirmation
+            val maxAttempts = if (safeReadOnly && action.retryable) 2 else 1
             var result: JarvisActionResult? = null
             var lastError: Exception? = null
             for (attempt in 1..maxAttempts) {
@@ -116,7 +118,7 @@ class JarvisAgentLoop(
             if (result == null) {
                 return JarvisAgentReport(
                     JarvisAgentOutcome.FAILED, completed,
-                    "Read-only action failed after safe retry: ${lastError?.javaClass?.simpleName ?: "unknown error"}"
+                    "Action failed${if (maxAttempts > 1) " after one safe read-only retry" else " without retry"}: ${lastError?.javaClass?.simpleName ?: "unknown error"}"
                 )
             }
             if (!result.accepted) {

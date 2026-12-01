@@ -64,6 +64,10 @@ class ChatWorkMobileControlService : AccessibilityService() {
 
     // Keep only minimal event metadata in memory. Screen text is fetched on demand
     // after a user command; event content is never cached, logged, or transmitted.
+    private val screenshotCallbackExecutor = java.util.concurrent.Executor { command ->
+        Thread(command, "JARVIS-screen-ocr").apply { isDaemon = true }.start()
+    }
+
     @Volatile private var lastForegroundPackage: String = ""
     @Volatile private var lastWindowEventAt: Long = 0L
 
@@ -275,7 +279,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
         val completed = CountDownLatch(1)
         val output = AtomicReference<String?>()
         try {
-            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor,
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, screenshotCallbackExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
                         try {

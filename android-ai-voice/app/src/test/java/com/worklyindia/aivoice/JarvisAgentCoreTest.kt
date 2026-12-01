@@ -146,4 +146,33 @@ class JarvisAgentCoreTest {
         assertEquals(1, attempts)
     }
 
+
+    @Test fun plannerCannotForceRetryWhenRegisteredSkillIsNotReadOnly() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.REVERSIBLE))
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            private var planned = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-unsafe-retry", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return JarvisActionResult(false, "failed")
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(false, "not verified")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(1, attempts)
+    }
+
 }
