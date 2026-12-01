@@ -15,7 +15,7 @@ class JarvisGujaratiOcrHashTest {
     @Test
     fun computesGitBlobSha1ForUtf8Payload() {
         assertEquals(
-            "8b1a9953c4611296a827abf8c47804d7",
+            "b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0",
             JarvisGujaratiOcr.gitBlobSha1("hello".toByteArray(Charsets.UTF_8))
         )
     }
