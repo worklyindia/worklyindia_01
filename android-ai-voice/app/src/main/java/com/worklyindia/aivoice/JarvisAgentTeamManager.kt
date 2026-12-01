@@ -164,13 +164,16 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
     ): Outcome {
         val ids = assigned.map { it.id }.toSet()
         if ("mobile" in ids) {
-            val draft = if ("writing" in ids) runCatching {
+            // A direct phone command is already the requested deliverable.
+            // Do not create a separate draft and then hand the same task back as unfinished.
+            val isDirectPhoneTask = MobileActionEngine.isPhoneActionRequest(goal)
+            val draft = if ("writing" in ids && !isDirectPhoneTask) runCatching {
                 JarvisSettingsStore.generateReply(context, """
                     You are JARVIS Communication Manager. Prepare the requested message or text for this task: $goal
                     Return only the draft in the user's language. Do not send it or claim it was delivered.
                 """.trimIndent(), config)
             }.getOrNull() else null
-            val research = if ("research" in ids) {
+            val research = if ("research" in ids && !isDirectPhoneTask) {
                 runCatching {
                     JarvisSettingsStore.generateResearchReply(context, """
                         You are JARVIS Research Manager. Research this task using live Google Search.
@@ -190,10 +193,16 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                 return Outcome("NEEDS_USER", "$handoff. Any message, post or external action still needs your explicit confirmation.")
             }
             return if (result == null) {
-                Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Exact app ya visible button ka naam batayein.")
+                Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Sirf essential blocker ya unclear target par user input chahiye.")
+            } else if (
+                result.contains("completed your requested task and verified", true) ||
+                result.contains("verified the result on screen", true) ||
+                result.contains("message send kar diya", true)
+            ) {
+                Outcome("COMPLETED", "Mobile Manager ne requested phone task execute karke result verify kiya: $result", 100, steps.indices.toSet())
             } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
-                Outcome("AWAITING_VERIFICATION", "Mobile Manager result: $result. Android ne action accept kiya; screen par final result check karna baaki hai.")
-            } else Outcome("NEEDS_USER", "Mobile Manager result: $result")
+                Outcome("AWAITING_VERIFICATION", "Mobile Manager action successful raha, lekin final screen evidence abhi confirm nahi hua: $result")
+            } else Outcome("NEEDS_USER", "Mobile Manager blocker: $result")
         }
         if ("memory" in ids) {
             val result = JarvisVoiceMemory.handle(context, goal)
