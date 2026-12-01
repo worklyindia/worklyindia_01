@@ -42,7 +42,13 @@ object JarvisSettingsStore {
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
   if (savedWakeModel != wakeModel) p.edit().putString(k(c,"wake_word_model"), wakeModel).apply()
-  val savedWakePhrase = p.getString(k(c,"wake_word_phrase"), WakeWordEngineFactory.WAKE_PHRASE).orEmpty().trim().ifBlank { WakeWordEngineFactory.WAKE_PHRASE }
+  val storedWakePhrase = p.getString(k(c,"wake_word_phrase"), null).orEmpty().trim()
+  // Earlier builds forced HEY CHATWORK into this setting; migrate that forced default
+  // to JARVIS, while preserving any phrase the user has since chosen explicitly.
+  val savedWakePhrase = if (WakeWordEngineFactory.normalizePhrase(storedWakePhrase) == "hey chatwork" || storedWakePhrase.isBlank()) {
+   p.edit().putString(k(c,"wake_word_phrase"), WakeWordEngineFactory.WAKE_PHRASE).commit()
+   WakeWordEngineFactory.WAKE_PHRASE
+  } else storedWakePhrase
   return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary)
  }
  fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi") {
