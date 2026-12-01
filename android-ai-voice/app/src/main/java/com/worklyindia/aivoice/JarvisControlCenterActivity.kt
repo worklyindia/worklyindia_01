@@ -87,7 +87,7 @@ class JarvisControlCenterActivity : Activity() {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = getDrawable(android.R.drawable.list_selector_background)
+            JarvisUiStyle.applyCardBackground(this@JarvisControlCenterActivity, this)
         }
         block.addView(TextView(this).apply {
             text = title
