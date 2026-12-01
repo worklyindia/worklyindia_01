@@ -59,7 +59,10 @@ class JarvisSetupActivity:Activity(){
   val error=prefs.getString(WakeWordAssistantService.KEY_ERROR,null).orEmpty()
   when(state){
    WakeWordAssistantService.STATUS_LISTENING->{status.text=message.ifBlank{"JARVIS is listening."};active.text="Deactivate JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
-   WakeWordAssistantService.STATUS_ERROR->{status.text=message.ifBlank{"JARVIS could not start."}+if(error.isNotBlank())"\\nDetails: $error" else "";active.text="Retry Active JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
+   WakeWordAssistantService.STATUS_ERROR->{
+    status.text=message.ifBlank{"JARVIS could not start."}+if(error.isNotBlank())"\\nDetails: $error" else ""
+    if(WakeWordAssistantService.isRunning&&JarvisSettingsStore.read(this).active&&servicePollAttempts<75){active.text="JARVIS reconnecting…";active.isEnabled=false;servicePollAttempts++;mainHandler.postDelayed(servicePoll,500L)}else{active.text="Retry Active JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
+   }
    WakeWordAssistantService.STATUS_STARTING,WakeWordAssistantService.STATUS_LOADING->{status.text=message.ifBlank{"JARVIS is starting…"};active.text="Starting JARVIS…";active.isEnabled=false;servicePollAttempts++;if(servicePollAttempts<75)mainHandler.postDelayed(servicePoll,400L)else{status.text="JARVIS start timed out. Last status: $message";active.text="Retry Active JARVIS";active.isEnabled=true}}
    else->{status.text=message.ifBlank{"JARVIS is not active."};active.text="Active JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
   }
