@@ -51,7 +51,7 @@ interface JarvisConfirmationGate {
 }
 
 class JarvisAgentLoop(
-    private val registry: JarvisSkillRegistry,
+    private val registry: JarvisSkillCatalog,
     private val planner: JarvisActionPlanner,
     private val executor: JarvisSkillExecutor,
     private val confirmation: JarvisConfirmationGate,
