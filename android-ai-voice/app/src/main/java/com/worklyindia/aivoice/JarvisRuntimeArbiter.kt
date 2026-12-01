@@ -60,7 +60,7 @@ object JarvisRuntimeArbiter {
 
     /** Reserve the shared speech-model slot for one ASR or Indic-TTS session. */
     fun acquireSpeech(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || speechActive || llmLoading || llmActive) return false
+        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
         if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
             profile.availableRamBytes < 1_024L * MB
@@ -86,7 +86,7 @@ object JarvisRuntimeArbiter {
 
     /** Reserve exclusive access before loading a multi-GB local LLM. */
     fun acquireLocalLlm(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || speechActive || llmLoading || llmActive) return false
+        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
         if (!profileAllowsLocalLlm(profile)) return false
         llmLoading = true
@@ -142,7 +142,7 @@ object JarvisRuntimeArbiter {
     // Caller already owns lock; avoid reacquiring it through profile().
     private fun profileOutsideLock(context: Context): DeviceProfile {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, speechActive, llmActive || llmLoading)
+            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -150,6 +150,6 @@ object JarvisRuntimeArbiter {
             runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
         } else 0
         return DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-            embeddingActive, speechActive, llmActive || llmLoading)
+            embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
     }
 }
