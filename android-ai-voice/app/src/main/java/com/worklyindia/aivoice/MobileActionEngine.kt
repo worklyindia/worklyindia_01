@@ -1463,17 +1463,16 @@ ${afterScreen.take(4500)}
     ): RegisteredStepResult {
         val skillId = "android.${action.type}"
         val capability = if (action.type == "mcp_call") "mcp.trusted_server" else "accessibility.connected"
-        val registry = JarvisSkillRegistry()
-        registry.register(
-            JarvisSkillDescriptor(
-                id = skillId,
-                version = 1,
-                description = "Execute one validated ${action.type} action and independently verify its result",
-                requiredCapabilities = setOf(capability),
-                risk = if (action.type == "mcp_call") JarvisSkillRisk.READ_ONLY else JarvisSkillRisk.REVERSIBLE,
-                requiresConfirmation = false
-            )
+        val registry = JarvisPersistentSkillRegistry(context.applicationContext)
+        val descriptor = JarvisSkillDescriptor(
+            id = skillId,
+            version = 1,
+            description = "Execute one validated ${action.type} action and independently verify its result",
+            requiredCapabilities = setOf(capability),
+            risk = if (action.type == "mcp_call") JarvisSkillRisk.SENSITIVE else JarvisSkillRisk.REVERSIBLE,
+            requiresConfirmation = action.type == "mcp_call"
         )
+        if (registry.find(skillId) == null) registry.register(descriptor) else registry.replace(descriptor)
         var output = ""
         var verified: Boolean? = null
         var evidence = "No verification evidence was produced."
