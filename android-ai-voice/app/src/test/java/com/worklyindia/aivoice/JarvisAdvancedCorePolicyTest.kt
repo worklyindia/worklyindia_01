@@ -28,6 +28,14 @@ class JarvisAdvancedCorePolicyTest {
         assertTrue(directive.contains("Boss"))
     }
 
+    @Test fun companionOffersDistinctSelectableConversationCharacters() {
+        val profiles = JarvisCompanionProfile.profiles
+        assertEquals(4, profiles.size)
+        assertEquals("companion", profiles.first().id)
+        assertTrue(profiles.first().directive.contains("warm"))
+        assertTrue(profiles.map { it.id }.distinct().size == profiles.size)
+    }
+
     @Test fun goalPolicyRejectsBlankOversizedAndControlCharacterGoals() {
         assertNotNull(JarvisAdvancedCorePolicy.validateGoal("  "))
         assertNotNull(JarvisAdvancedCorePolicy.validateGoal("x".repeat(4_001)))
