@@ -168,11 +168,11 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
         // Normalize common Hindi/Gujarati device and room words to stable
         // English tokens so spoken aliases can match HA friendly names.
-        .replace("બેડરૂમની", "bedroom").replace("બેડરૂમ", "bedroom")
+        .replace("બેડરૂમની", "bedroom").replace("બેડરૂમનો", "bedroom").replace("બેડરૂમનું", "bedroom").replace("બેડરૂમ", "bedroom")
         .replace("શયનખંડ", "bedroom").replace("बेडरूम", "bedroom")
-        .replace("રસોડાની", "kitchen").replace("રસોડું", "kitchen").replace("रसोई", "kitchen")
-        .replace("હોલની", "living room").replace("હોલ", "living room").replace("बैठक", "living room")
-        .replace("લાઇટ", "light").replace("બત્તી", "light").replace("દિવો", "light").replace("लाइट", "light")
+        .replace("રસોડાની", "kitchen").replace("રસોડાનો", "kitchen").replace("રસોડાનું", "kitchen").replace("રસોડું", "kitchen").replace("रसोई", "kitchen")
+        .replace("હોલની", "living room").replace("હોલનો", "living room").replace("હોલનું", "living room").replace("હોલ", "living room").replace("बैठक", "living room")
+        .replace("લાઇટ", "light").replace("બલ્બ", "light").replace("બત્તી", "light").replace("દિવો", "light").replace("लाइट", "light").replace("बल्ब", "light").replace("lamp", "light").replace("bulb", "light")
         .replace("પંખો", "fan").replace("પંખા", "fan").replace("પંખો", "fan").replace("पंखा", "fan")
         .replace("સ્વિચ", "switch").replace("स्विच", "switch")
         .replace("પડદો", "curtain").replace("पर्दा", "curtain")
