@@ -24,7 +24,25 @@ $env:JARVIS_PC_MCP_TOKEN = [Convert]::ToBase64String($bytes)
 
 Create or obtain a TLS certificate whose DNS/IP SAN matches the address you will enter in ChatWork. The certificate chain must be trusted by Android. A self-signed certificate that is not installed as trusted on the phone will fail closed.
 
-## 2. Start the agent
+## 2. Recommended private-network TLS setup (Tailscale)
+
+For phone-to-PC pairing across networks, install Tailscale on both the PC and Android phone and sign them into the same private tailnet. On the PC, use its Tailscale DNS name to obtain a publicly trusted certificate:
+
+```powershell
+tailscale cert <pc-name>.<tailnet-name>.ts.net
+```
+
+Tailscale writes a certificate and private key for that DNS name (the exact output filenames are printed by the command). Use those files in the agent command below and pair with:
+
+```text
+https://<pc-name>.<tailnet-name>.ts.net:8765/mcp
+```
+
+Restrict inbound TCP 8765 to the Tailscale interface / your tailnet ACL. Do not open this port on your router or expose it to the public internet. The certificate hostname must exactly match the HTTPS hostname entered in ChatWork.
+
+A trusted CA-issued DNS certificate on a private DNS name is also supported. A self-signed certificate is not a plug-and-play option: Android must trust its CA and the app's TLS trust policy must accept that CA.
+
+## 3. Start the agent
 
 Windows PowerShell:
 
@@ -41,7 +59,7 @@ python3 ./jarvis_pc_mcp_agent.py --host 0.0.0.0 --port 8765 --cert ./pc-cert.pem
 
 Firewall: allow inbound TCP 8765 only from your trusted private network/VPN. Prefer a private VPN and firewall allow-list; do not port-forward this service from your router.
 
-## 3. Pair in ChatWork Android
+## 4. Pair in ChatWork Android
 
 Open **Assistant Tools → JARVIS MCP Connections → Pair trusted PC MCP server**.
 
@@ -56,7 +74,7 @@ Open **Assistant Tools → JARVIS MCP Connections → Pair trusted PC MCP server
 
 Use the exact endpoint and only select tools you want. The app performs MCP initialize and tools/list before pairing is considered successful. Reconnect performs fresh initialize/discovery. Writes require the Android-side exact tool/arguments approval screen; writes are never automatically retried after an uncertain transport result.
 
-## 4. Supported tools
+## 5. Supported tools
 
 | Tool | Behavior | MCP annotation |
 |---|---|---|
@@ -68,7 +86,7 @@ Use the exact endpoint and only select tools you want. The app performs MCP init
 
 This companion intentionally does not claim full remote desktop/keyboard/mouse support. Such control requires a separately reviewed, authenticated, user-visible remote-control subsystem.
 
-## 5. Verify locally
+## 6. Verify locally
 
 Run the standard-library protocol and policy tests:
 
