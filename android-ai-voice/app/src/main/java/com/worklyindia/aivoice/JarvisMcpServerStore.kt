@@ -147,7 +147,7 @@ object JarvisMcpServerStore {
         }
         require(uri.path.orEmpty().length <= 500)
         val port = if (uri.port == 443) -1 else uri.port
-        return URI("https", null, uri.host.lowercase(), port, uri.rawPath.orEmpty().ifBlank { "/" }, null, null)
+        return URI("https", null, uri.host.lowercase(), port, uri.path.orEmpty().ifBlank { "/" }, null, null)
             .toASCIIString().trimEnd('/')
     }
 
