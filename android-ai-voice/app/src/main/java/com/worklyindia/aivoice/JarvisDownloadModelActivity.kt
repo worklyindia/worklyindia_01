@@ -1,6 +1,6 @@
 package com.worklyindia.aivoice
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.view.ViewGroup
@@ -17,7 +17,7 @@ import java.io.File
 import android.os.StatFs
 
 /** Dedicated, user-controlled page for downloading the multilingual semantic memory model. */
-class JarvisDownloadModelActivity : Activity() {
+class JarvisDownloadModelActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
     private lateinit var wifiButton: Button
@@ -27,7 +27,7 @@ class JarvisDownloadModelActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
+            setPadding(JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 20), JarvisUiStyle.dp(this@JarvisDownloadModelActivity, 24))
         }
         root.addView(TextView(this).apply {
             text = "Download Model"
