@@ -2,11 +2,13 @@ package com.worklyindia.aivoice
 
 import android.content.Context
 import android.view.Gravity
+import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.view.View
 
 /**
  * Shared, theme-aware sizing for the native JARVIS settings and control screens.
@@ -45,6 +47,15 @@ internal object JarvisUiStyle {
         view.includeFontPadding = true
         view.setLineSpacing(dp(context, 2).toFloat(), 1f)
         return view
+    }
+
+    fun applyCardBackground(context: Context, view: View) {
+        val value = TypedValue()
+        if (context.theme.resolveAttribute(android.R.attr.colorBackgroundFloating, value, true)) {
+            if (value.resourceId != 0) view.setBackgroundResource(value.resourceId)
+            else view.setBackgroundColor(value.data)
+        }
+        view.elevation = dp(context, 1).toFloat()
     }
 
     fun scrollView(context: Context, content: ViewGroup): ScrollView =
