@@ -153,19 +153,18 @@ class SpeechDownloadsActivity : Activity() {
     private fun addLocalOnlyCard(parent:LinearLayout,title:String,reason:String) {
         val c=card(parent,title,reason)
         c.addView(label("On-device · Not available",12,secondary,true))
-        c.addView(Button(this).apply { text="Not supported on this phone"; isAllCaps=false; isEnabled=false })
+        c.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text="Not supported on this phone"; isEnabled=false }))
     }
     private fun addServerModelCard(parent:LinearLayout,title:String,subtitle:String,downloadUrl:String) {
         val c=card(parent,title,subtitle)
         c.addView(label("Official model source · Runtime compatibility required",12,secondary,true))
-        c.addView(Button(this).apply {
+        c.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text="Open Model Download"
-            isAllCaps=false
             setOnClickListener {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))) }
                     .onFailure { Toast.makeText(this@SpeechDownloadsActivity,"Could not open model source.",Toast.LENGTH_SHORT).show() }
             }
-        })
+        }))
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
         val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 768-token context")
@@ -177,10 +176,10 @@ class SpeechDownloadsActivity : Activity() {
             max = 100
             visibility = View.GONE
         }
-        val action = Button(this).apply { isAllCaps = false; minHeight = dp(46) }
-        val test = Button(this).apply { text = "Test Model"; isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
+        val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply { text = "Test Model"; visibility = View.GONE })
         val updateStatus = label("", 12, secondary, false).apply { visibility = View.GONE; maxLines = 2 }
-        val updateAction = Button(this).apply { isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
+        val updateAction = JarvisUiStyle.styleButton(this, Button(this).apply { visibility = View.GONE })
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
@@ -332,21 +331,17 @@ class SpeechDownloadsActivity : Activity() {
             max = 100
             visibility = View.GONE
         }
-        val action = Button(this).apply { isAllCaps = false; minHeight = dp(46) }
+        val action = JarvisUiStyle.styleButton(this, Button(this).apply { minHeight = dp(48) })
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
         val isWakeWord = pack.id == "chatwork-wake-word-vosk-en"
-        val test = Button(this).apply {
+        val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
-            isAllCaps = false
-            minHeight = dp(42)
             visibility = View.GONE
         }
-        val editWakePhrase = Button(this).apply {
+        val editWakePhrase = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Edit Voice Command"
-            isAllCaps = false
-            minHeight = dp(42)
             visibility = if (isWakeWord) View.VISIBLE else View.GONE
         }
         modelCard.addView(status)
@@ -1068,7 +1063,7 @@ class SpeechDownloadsActivity : Activity() {
         }
         c.addView(label(title,16,primary,true))
         if (subtitle.isNotBlank()) {
-            c.addView(label(subtitle,13,secondary,false).apply { setPadding(0,dp(5),0,dp(9)) })
+            c.addView(label(subtitle,14,secondary,false).apply { setPadding(0,dp(5),0,dp(9)) })
         }
         parent.addView(c,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(12) })
         return c
