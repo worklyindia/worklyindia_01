@@ -34,7 +34,7 @@ object JarvisMcpServerStore {
         val all = readRaw(context)
         val record = JSONObject()
             .put("endpoint", normalized)
-            .put("tools", JSONArray().apply { allowedTools.sorted().forEach(::put) })
+            .put("tools", JSONArray().apply { allowedTools.sorted().forEach { put(it) } })
             .put("credential", bearerToken?.takeIf { it.isNotBlank() }?.let(::encrypt))
         all.put(normalized, record)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
