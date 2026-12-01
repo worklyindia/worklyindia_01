@@ -624,7 +624,17 @@ ${afterScreen.take(4500)}
         .replace("व्हाट्स अप", "whatsapp")
         .replace("यू ट्यूब", "youtube")
         .replace("यूट्यूब", "youtube")
+        .replace("यूटुब", "youtube")
+        .replace("युटुब", "youtube")
+        .replace("युट्यूब", "youtube")
+        .replace("युतुब", "youtube")
         .replace("युतुबे", "youtube")
+        .replace("व्हाट्सएप", "whatsapp")
+        .replace("व्हाट्सएप्प", "whatsapp")
+        .replace("व्हाट्सप", "whatsapp")
+        .replace("व्हाट्स ऐप", "whatsapp")
+        .replace("वॉट्सऐप", "whatsapp")
+        .replace("व्हाट्सऐप", "whatsapp")
         .replace("युटुबे", "youtube")
         .replace("यूटुब", "youtube")
         .replace("फेस बुक", "facebook")
@@ -742,6 +752,10 @@ ${afterScreen.take(4500)}
      */
     private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
         val normalized = normalizeQuickAppSpeech(request)
+            .replace("यूटुब", "youtube")
+            .replace("युटुब", "youtube")
+            .replace("युतुब", "youtube")
+            .replace("युट्यूब", "youtube")
             .replace("युतुबे", "youtube")
             .replace("युटुबे", "youtube")
             .replace("यूटुब", "youtube")
@@ -856,6 +870,15 @@ ${afterScreen.take(4500)}
             .replace(Regex("[,.!?]+$"), "")
             .replace(Regex("\\s+"), " ")
         val normalized = normalizeQuickAppSpeech(value)
+
+        // Never mistake an incomplete "open ... and send/message ..." utterance
+        // for an app name. Hindi STT commonly drops the app name or conjunction,
+        // and fuzzy app matching could otherwise launch an unrelated app such as Documents.
+        val containsMessageIntent = listOf(
+            "message", "msg", "text", "send", "bhej", "bhejo", "सेंड", "भेज",
+            "मैसेज", "संदेश", "व्हाट्सएप", "whatsapp"
+        ).any { normalized.contains(it, ignoreCase = true) }
+        if (containsMessageIntent) return null
 
         // Handle a simple app-launch request locally on the FIRST utterance.
         // Do not send it to GROQ/Agent Team and do not ask a redundant confirmation.
