@@ -335,7 +335,7 @@ class SpeechDownloadsActivity : Activity() {
         val isTts = pack.id.startsWith("indic-tiny-tts-")
         val isSherpaVits = pack.id.startsWith("itantra-vits-")
         val isKokoro = pack.id == "kokoro-82m"
-        val isWakeWord = pack.id == "chatwork-wake-word-vosk-en"
+        val isWakeWord = pack.id in WakeWordEngineFactory.supportedModelIds()
         val test = JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Test Model"
             visibility = View.GONE
@@ -353,7 +353,7 @@ class SpeechDownloadsActivity : Activity() {
             when {
                 isKokoro -> showKokoroTest(pack)
                 isSherpaVits -> showSherpaVitsTest(pack)
-                isWakeWord -> showWakeWordTest()
+                isWakeWord -> showWakeWordTest(pack)
                 else -> showTtsTest(pack)
             }
         }
@@ -479,7 +479,7 @@ class SpeechDownloadsActivity : Activity() {
             }.show()
     }
 
-    private fun showWakeWordTest() {
+    private fun showWakeWordTest(pack: SpeechModelCatalog.Pack) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeWordTest = true
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8421)
@@ -505,7 +505,7 @@ class SpeechDownloadsActivity : Activity() {
         }
     }
 
-    private fun runWakeWordMicrophoneTest() {
+    private fun runWakeWordMicrophoneTest(pack: SpeechModelCatalog.Pack) {
         val wakePhrase = JarvisSettingsStore.read(this).wakeWordPhrase
         Toast.makeText(this, "Listening… say $wakePhrase, then speak a short command", Toast.LENGTH_LONG).show()
         ttsExecutor.execute {
