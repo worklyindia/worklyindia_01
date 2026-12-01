@@ -35,6 +35,11 @@ class ChatWorkAgentActivity : Activity() {
             setPadding(24, 24, 24, 24)
         }
         root.addView(TextView(this).apply { text = "AI Agent"; textSize = 24f })
+        root.addView(Button(this).apply {
+            text = "JARVIS Control Center · 12 Systems"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(this@ChatWorkAgentActivity, JarvisControlCenterActivity::class.java)) }
+        })
         root.addView(TextView(this).apply {
             text = "Create an offline task plan, or choose a supported phone action. Every action is previewed and requires your confirmation."
             setPadding(0, 12, 0, 16)
