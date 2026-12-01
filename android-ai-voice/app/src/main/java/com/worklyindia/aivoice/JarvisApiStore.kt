@@ -83,6 +83,7 @@ object JarvisApiStore {
  fun setLocalPriority(c:Context, priority:Int) {
   check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
  }
+ @Synchronized
  fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
   val savedProviders=entries(c)
   check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
@@ -141,6 +142,12 @@ object JarvisApiStore {
    }
    val cloudIndex=if(localModelId!=null && slot>localAt)slot-1 else slot
    val entry=providers.getOrNull(cloudIndex) ?: continue
+   val now=android.os.SystemClock.elapsedRealtime()
+   val cooldownUntil=prefs(c).getLong("cooldown_"+entry.provider.id,0L)
+   if(cooldownUntil>now) {
+    failures.add(entry.provider.label+": temporarily paused after a provider limit/error")
+    continue
+   }
    var connection:java.net.HttpURLConnection?=null
    try {
     val requestStartedAt=android.os.SystemClock.elapsedRealtime()
@@ -168,7 +175,22 @@ object JarvisApiStore {
     rememberLatency(c,entry.provider.id,android.os.SystemClock.elapsedRealtime()-requestStartedAt)
     rememberLastUsed(c, entry.provider.id, entry.model)
     return answer
-   }catch(error:Exception){ failures.add("${entry.provider.label}: ${error.message.orEmpty().take(180)}") }
+   }catch(error:Exception){
+    val detail=error.message.orEmpty()
+    val lower=detail.lowercase(java.util.Locale.ROOT)
+    val cooldownMs=when {
+     "http 429" in lower || "resource_exhausted" in lower || "rate_limit" in lower ||
+      "quota exceeded" in lower || "too many requests" in lower ->
+      if("per day" in lower || "daily" in lower || "requests per day" in lower ||
+         "quota exceeded" in lower || "resource_exhausted" in lower) 6L*60L*60L*1000L else 60_000L
+     "http 503" in lower || "service unavailable" in lower || "http 502" in lower -> 30_000L
+     "timeout" in lower || "timed out" in lower -> 20_000L
+     else -> 0L
+    }
+    if(cooldownMs>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
+     android.os.SystemClock.elapsedRealtime()+cooldownMs).apply()
+    failures.add(entry.provider.label+": "+detail.take(180))
+   }
    finally{connection?.disconnect()}
   }
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
