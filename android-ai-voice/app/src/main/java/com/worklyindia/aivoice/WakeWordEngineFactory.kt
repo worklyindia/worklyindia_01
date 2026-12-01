@@ -66,7 +66,7 @@ object WakeWordEngineFactory {
     ) : WakeSession {
         override fun accept(samples: ShortArray, count: Int): String? {
             require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
-            check(decoder.processRaw(samples, count, false, false) >= 0) {
+            check(decoder.processRaw(samples, count.toLong(), false, false) >= 0) {
                 "PocketSphinx could not process microphone audio."
             }
             val text = runCatching { decoder.hyp()?.hypstr.orEmpty() }.getOrDefault("")
@@ -171,7 +171,7 @@ object WakeWordEngineFactory {
         }
         // JARVIS is a product wake phrase and may not be present in every upstream CMU dictionary revision.
         val dictionaryText = dictionary.readText(Charsets.UTF_8)
-        if (!Regex("(?im)^JARVIS\\\\s").containsMatchIn(dictionaryText)) {
+        if (!Regex("(?im)^JARVIS\\s").containsMatchIn(dictionaryText)) {
             dictionary.appendText("JARVIS JH AA R V IH S\\n", Charsets.UTF_8)
         }
         val config = Decoder.defaultConfig()
