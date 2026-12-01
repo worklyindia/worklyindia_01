@@ -21,6 +21,7 @@ object MobileActionEngine {
     private fun executeInternal(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
+        executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
         executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
         executeDirectMediaOrMessageIntent(context, spokenRequest)?.let { return it }
@@ -686,6 +687,49 @@ ${afterScreen.take(4500)}
      * Handles direct Google/Chrome searches locally so a simple search does not
      * depend on an AI planner. Search text is taken from the spoken request.
      */
+    /**
+     * Execute common YouTube song/video searches locally instead of asking an AI
+     * planner to confirm an already explicit request. Includes frequent Hindi STT
+     * phonetic substitutions (for example "such kar" -> "search").
+     */
+    private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
+        val normalized = normalizeQuickAppSpeech(request)
+            .replace("tuub", "youtube")
+            .replace("tube", "youtube")
+            .replace("openpen", "open")
+            .replace("such", "search")
+            .replace("cur", "kar")
+            .replace("innd", "and")
+            .replace("गाना", "song")
+            .replace("गाने", "song")
+            .replace("खोजो", "search")
+            .replace("ढूंढो", "search")
+            .replace("सर्च", "search")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (!normalized.contains("youtube")) return null
+        val searchMatch = Regex("(?i)\\b(search|find|play|watch|such)\\b").find(normalized)
+            ?: return null
+        val query = normalized.substring(searchMatch.range.last + 1)
+            .replace(Regex("(?i)\\b(the|a|an|song|songs|gaana|gana|music|video|videos|please|kar|karo|kare|do|den|dijiye|on|youtube|open|and)\\b"), " ")
+            .replace(Regex("[,.:;!?]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (query.isBlank()) return "YouTube khol diya. Search karne ke liye gaane ya video ka naam boliye."
+        val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+        return runCatching {
+            val youtubeIntent = Intent(Intent.ACTION_VIEW, uri)
+                .setPackage("com.google.android.youtube")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(youtubeIntent)
+            } catch (_: Exception) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            "Done: YouTube par '$query' search khol diya."
+        }.getOrElse { "YouTube search open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
+    }
+
     private fun executeGoogleSearchCommand(context: Context, request: String): String? {
         val lower = request.trim().lowercase(Locale.ROOT)
         val app = when {
