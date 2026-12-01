@@ -41,7 +41,7 @@ object JarvisAgentTaskManager {
     private const val PREFS = "jarvis_agent_task_journal"
     private const val ACTIVE_KEY = "active_task"
     private const val HISTORY_KEY = "task_history"
-    private const val MAX_HISTORY = 20
+    private const val MAX_HISTORY = 10
 
     @Synchronized
     fun start(context: Context, request: String, stepTitles: List<String>): Task {
@@ -172,17 +172,23 @@ object JarvisAgentTaskManager {
     private fun save(context: Context, task: Task) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getString(HISTORY_KEY, "[]") ?: "[]"
-        var history = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
-        history.put(encode(task))
-        if (history.length() > MAX_HISTORY) {
-            val trimmed = JSONArray()
-            for (i in (history.length() - MAX_HISTORY) until history.length()) {
-                trimmed.put(history.getJSONObject(i))
-            }
-            history = trimmed
+        val previousHistory = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
+        // Keep only the latest snapshot for each task ID, not every checkpoint update.
+        val history = JSONArray()
+        for (i in 0 until previousHistory.length()) {
+            val item = previousHistory.optJSONObject(i) ?: continue
+            if (item.optString("id") != task.id) history.put(item)
         }
+        history.put(encode(task))
+        val trimmedHistory = if (history.length() > MAX_HISTORY) {
+            JSONArray().apply {
+                for (i in (history.length() - MAX_HISTORY) until history.length()) {
+                    put(history.getJSONObject(i))
+                }
+            }
+        } else history
         check(prefs.edit().putString(ACTIVE_KEY, encode(task).toString())
-            .putString(HISTORY_KEY, history.toString()).commit()) {
+            .putString(HISTORY_KEY, trimmedHistory.toString()).commit()) {
             "Could not save JARVIS task progress."
         }
     }
