@@ -1582,7 +1582,7 @@ ${afterScreen.take(4500)}
                     accepted = result.status == JarvisMultiAppOrchestrator.Status.COMPLETED ||
                         output.startsWith("Done:"),
                     detail = (output.ifBlank { result.detail } + " Evidence: " + evidence).take(800),
-                    sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call" &&
+                    sideEffectMayHaveOccurred = actionMayHaveOccurred &&
                         verified != true
                 )
             }
@@ -1620,6 +1620,7 @@ ${afterScreen.take(4500)}
         if (report.outcome != JarvisAgentOutcome.COMPLETED && output.isBlank()) {
             output = report.detail
         }
+        val actionMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
         if ((report.outcome == JarvisAgentOutcome.FAILED || report.outcome == JarvisAgentOutcome.TIMED_OUT) &&
             !output.contains("user confirmation", ignoreCase = true)
         ) {
