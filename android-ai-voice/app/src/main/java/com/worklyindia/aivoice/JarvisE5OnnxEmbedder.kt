@@ -47,17 +47,25 @@ class JarvisE5OnnxEmbedder(
             JarvisRuntimeArbiter.embeddingBudgetFailure(appContext)
                 ?: "Another local model currently owns the inference memory budget."
         }
-        environment = OrtEnvironment.getEnvironment()
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(2)
-            setInterOpNumThreads(1)
+        val createdEnvironment = try {
+            OrtEnvironment.getEnvironment()
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
+        }
+        environment = createdEnvironment
+        val options = try {
+            OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(2)
+                setInterOpNumThreads(1)
+            }
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
         }
         val createdSession = try {
             environment.createSession(modelFile.absolutePath, options)
-        } catch (failure: Exception) {
-            JarvisRuntimeArbiter.releaseEmbedding()
-            throw failure
-        } catch (failure: OutOfMemoryError) {
+        } catch (failure: Throwable) {
             JarvisRuntimeArbiter.releaseEmbedding()
             throw failure
         } finally {
