@@ -30,25 +30,27 @@ class JarvisBackgroundSupervisor(
         return try {
             if (!isEnabled(applicationContext)) return Result.success()
             val task = JarvisAgentTaskManager.current(applicationContext)
-                ?: return Result.success()
-            val staleAfterMs = TimeUnit.MINUTES.toMillis(10)
-            val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
-            if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
-                val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
-                    applicationContext, task.id, task.updatedAt, staleAfterMs
-                )
-                if (recovered != null) {
-                    applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .edit()
-                        .putLong("last_recovered_at", System.currentTimeMillis())
-                        .putString("last_recovered_task", recovered.id)
-                        .apply()
+            if (task != null) {
+                val staleAfterMs = TimeUnit.MINUTES.toMillis(10)
+                val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
+                if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
+                    val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
+                        applicationContext, task.id, task.updatedAt, staleAfterMs
+                    )
+                    if (recovered != null) {
+                        applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit()
+                            .putLong("last_recovered_at", System.currentTimeMillis())
+                            .putString("last_recovered_task", recovered.id)
+                            .apply()
+                    }
                 }
             }
             // Re-check the journal after recovery; only opt-in, long-paused tasks can notify.
             JarvisAgentTaskManager.current(applicationContext)?.let { current ->
                 JarvisProactiveAwareness.maybeNotifyPausedTask(applicationContext, current)
             }
+            // Run daily/event awareness even when there is no active JARVIS task.
             // Calendar access is read-only and only queried after explicit user opt-in + OS permission.
             JarvisDailyAwareness.run(applicationContext)
             Result.success()
