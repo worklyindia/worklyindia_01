@@ -20,6 +20,14 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.brainDecision("इस स्क्रीन को पढ़ो").taskClass)
     }
 
+    @Test fun conversationalBrainUsesWarmNaturalMultilingualCompanionStyle() {
+        val directive = JarvisAdvancedCorePolicy.brainDecision("Hi").systemDirective
+        assertTrue(directive.contains("warm"))
+        assertTrue(directive.contains("Hindi, Hinglish, Gujarati or English"))
+        assertTrue(directive.contains("never say an action is done"))
+        assertTrue(directive.contains("Boss"))
+    }
+
     @Test fun goalPolicyRejectsBlankOversizedAndControlCharacterGoals() {
         assertNotNull(JarvisAdvancedCorePolicy.validateGoal("  "))
         assertNotNull(JarvisAdvancedCorePolicy.validateGoal("x".repeat(4_001)))
