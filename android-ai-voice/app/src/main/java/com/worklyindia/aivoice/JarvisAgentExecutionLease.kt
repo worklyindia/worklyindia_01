@@ -19,8 +19,20 @@ object JarvisAgentExecutionLease {
 
     class Lease internal constructor(
         private val context: Context,
-        private val token: String
+        private val token: String,
+        private val leaseDurationMs: Long
     ) {
+        /** Extend only the lease owned by this token and only within the same boot. */
+        fun renew(): Boolean = synchronized(lock) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getString(KEY_TOKEN, null) != token ||
+                prefs.getInt(KEY_BOOT_COUNT, -1) != currentBootCount(context)
+            ) return@synchronized false
+            prefs.edit()
+                .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + leaseDurationMs)
+                .commit()
+        }
+
         fun release() {
             synchronized(lock) {
                 val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -70,7 +82,7 @@ object JarvisAgentExecutionLease {
                 .putLong(KEY_EXPIRES_AT, expiresAt)
                 .putInt(KEY_BOOT_COUNT, bootCount)
                 .commit()
-            return if (saved) Lease(app, token) else null
+            return if (saved) Lease(app, token, leaseDurationMs) else null
         }
     }
 
