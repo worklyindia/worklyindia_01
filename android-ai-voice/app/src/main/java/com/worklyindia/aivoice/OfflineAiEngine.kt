@@ -91,6 +91,42 @@ class OfflineAiEngine {
         runCatching { System.gc() }
     }
 
+    /** Runtime admission check for the currently loaded multi-GB local model. */
+    private fun runtimeBudgetFailure(context: Context): String? {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return "Android memory information is unavailable."
+        val memory = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memory)
+
+        if (memory.lowMemory) {
+            return "Android reports low memory. The local model is paused to protect ChatWork."
+        }
+
+        val physicalRam = memory.totalMem.coerceAtLeast(0L)
+        val minimumAvailable = if (
+            physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L)
+        ) {
+            1_280L * 1024L * 1024L
+        } else {
+            MIN_RUNTIME_FREE_RAM_BYTES
+        }
+        if (memory.availMem < minimumAvailable) {
+            val availableMb = memory.availMem / (1024L * 1024L)
+            val requiredMb = minimumAvailable / (1024L * 1024L)
+            return "Only ${availableMb} MB RAM is available; the local model needs at least ${requiredMb} MB free."
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager != null &&
+                powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+            ) {
+                return "Android reports severe thermal pressure. Wait for the device to cool before local inference."
+            }
+        }
+        return null
+    }
+
     private external fun nativeLoadModel(modelPath: String): Boolean
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeUnloadModel()
