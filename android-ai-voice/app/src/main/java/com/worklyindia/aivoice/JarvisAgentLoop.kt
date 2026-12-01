@@ -14,7 +14,9 @@ data class JarvisPlannedAction(
     val skillId: String,
     val input: String,
     val risk: JarvisActionRisk,
-    val idempotencyKey: String
+    val idempotencyKey: String,
+    /** Explicitly safe to retry only for read-only operations. */
+    val retryable: Boolean = false
 )
 
 data class JarvisActionResult(
@@ -95,10 +97,27 @@ class JarvisAgentLoop(
                 return JarvisAgentReport(JarvisAgentOutcome.NEEDS_CONFIRMATION, completed, "User confirmation is required before this action.")
             }
 
-            val result = try {
-                executor.execute(skill, action.input, action.idempotencyKey)
-            } catch (error: Exception) {
-                return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Action failed: ${error.javaClass.simpleName}")
+            val maxAttempts = if (action.risk == JarvisActionRisk.READ_ONLY && action.retryable) 2 else 1
+            var result: JarvisActionResult? = null
+            var lastError: Exception? = null
+            for (attempt in 1..maxAttempts) {
+                try {
+                    val candidate = executor.execute(skill, action.input, action.idempotencyKey)
+                    result = candidate
+                    lastError = null
+                    if (candidate.accepted || candidate.sideEffectMayHaveOccurred) break
+                } catch (error: Exception) {
+                    lastError = error
+                    // Retrying is safe only because the planner explicitly marked
+                    // this action read-only and retryable.
+                }
+                if (attempt < maxAttempts) Thread.sleep(180L * attempt)
+            }
+            if (result == null) {
+                return JarvisAgentReport(
+                    JarvisAgentOutcome.FAILED, completed,
+                    "Read-only action failed after safe retry: ${lastError?.javaClass?.simpleName ?: "unknown error"}"
+                )
             }
             if (!result.accepted) {
                 val suffix = if (result.sideEffectMayHaveOccurred) " Side effect is uncertain; do not retry blindly." else ""
