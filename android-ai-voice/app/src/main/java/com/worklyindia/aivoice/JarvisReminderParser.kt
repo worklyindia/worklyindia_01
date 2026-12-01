@@ -111,6 +111,7 @@ object JarvisReminderParser {
             Regex("(?i)\\b(jarvis|chatwork|please|boss|mujhe|mere liye|remind me|reminder|yaad dila dena|yaad dila do|yaad dilana|yaad dila|yaad rakhna|yaad karana|set kar do|set kar dena|set a reminder|set reminder|remind)\\b"),
             Regex("(?i)\\b(kal|tomorrow|aaj|today|parso|day after tomorrow|subah|morning|dopahar|afternoon|shaam|evening|raat|night)\\b"),
             Regex("(कल|आज|परसों|सुबह|दोपहर|शाम|रात|કાલ|આજે|પરમદિવસ|સવારે|બપોરે|સાંજે|રાત્રે)"),
+            Regex("(बजे|વાગ્યે)"),
             Regex("(याद दिला देना|याद दिला दो|याद दिलाना|याद रखना|याद दिला|યાદ અપાવી દેજો|યાદ અપાવજો|યાદ કરાવજો)"),
             Regex("(?i)\\b(\\d{1,2})(?::\\d{2})?\\s*(am|pm)?\\s*(baje|vaj[e]?|o'?clock)?\\b"),
             Regex("[,;.!?]+")
