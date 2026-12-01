@@ -20,7 +20,7 @@ class JarvisActionEvidenceVerifierTest {
         assertEquals(true, JarvisActionEvidenceVerifier.verifyYouTubeSearch("lo-fi beats", screen))
         assertEquals(null, JarvisActionEvidenceVerifier.verifyYouTubeSearch(
             "lo-fi beats",
-            screen.replace("Videos.", "Home.")
+            screen.replace("Search results for lo-fi beats. Videos.", "Home.")
         ))
     }
 
