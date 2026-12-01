@@ -68,7 +68,7 @@ class JarvisMcpSettingsActivity : Activity() {
         serverList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(serverList)
         root.addView(button("Back") { finish() })
-        setContentView(ScrollView(this).apply { addView(root) })
+        setContentView(JarvisUiStyle.scrollView(this, root))
         refreshServers()
     }
 
