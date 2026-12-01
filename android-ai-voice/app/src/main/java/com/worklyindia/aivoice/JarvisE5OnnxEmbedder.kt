@@ -43,6 +43,10 @@ class JarvisE5OnnxEmbedder(
         require(memory.availMem >= minimumAvailableRamBytes) {
             "Semantic model paused to protect RAM. Need at least ${minimumAvailableRamBytes / 1_000_000_000.0} GB free."
         }
+        check(JarvisRuntimeArbiter.acquireEmbedding(appContext)) {
+            JarvisRuntimeArbiter.embeddingBudgetFailure(appContext)
+                ?: "Another local model currently owns the inference memory budget."
+        }
         environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(2)
@@ -50,6 +54,12 @@ class JarvisE5OnnxEmbedder(
         }
         val createdSession = try {
             environment.createSession(modelFile.absolutePath, options)
+        } catch (failure: Exception) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
+        } catch (failure: OutOfMemoryError) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
         } finally {
             options.close()
         }
@@ -106,6 +116,7 @@ class JarvisE5OnnxEmbedder(
 
     override fun close() {
         runCatching { session.close() }
+        JarvisRuntimeArbiter.releaseEmbedding()
         // OrtEnvironment is process-shared; do not close the singleton.
     }
 }
