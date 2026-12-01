@@ -931,6 +931,19 @@ ${screen.take(6000)}
         when (action.type) {
             "open_app" -> JarvisAppStateVerifier.verifyOpenApp(action.target, afterScreen)?.let { return it }
             "open_settings" -> JarvisAppStateVerifier.verifySettings(action.target, afterScreen)?.let { return it }
+            "type_text" -> {
+                val digits = action.value.filter(Char::isDigit)
+                if (digits.length >= 7) {
+                    JarvisActionEvidenceVerifier.verifyDialerNumber(action.value, afterScreen)?.let { return it }
+                }
+                JarvisActionEvidenceVerifier.verifyTypedText(action.value, afterScreen)?.let { return it }
+            }
+            "tap_text" -> {
+                val label = action.target.lowercase(Locale.ROOT)
+                if (label.contains("call") || label.contains("कॉल") || label.contains("કૉલ")) {
+                    JarvisActionEvidenceVerifier.verifyCallInProgress(afterScreen)?.let { return it }
+                }
+            }
         }
         if (afterScreen == beforeScreen) return null
         val prompt = """
