@@ -21,7 +21,8 @@ data class JarvisSemanticHit(val id: String, val source: String, val text: Strin
 
 class JarvisSemanticMemory(
     private val context: Context,
-    private val embedder: JarvisLocalEmbedder
+    private val embedder: JarvisLocalEmbedder,
+    private val namespace: String = "documents"
 ) {
     companion object {
         private const val PREFS = "jarvis_semantic_memory"
@@ -36,7 +37,7 @@ class JarvisSemanticMemory(
         require(source.isNotBlank() && source.length <= 180)
         require(text.isNotBlank() && text.length <= MAX_TEXT)
         val vector = normalize(embedder.embed(text))
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("$PREFS:$namespace", Context.MODE_PRIVATE)
         val old = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrElse { JSONArray() }
         val next = JSONArray()
         for (i in 0 until old.length()) {
