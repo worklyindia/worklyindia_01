@@ -10,6 +10,8 @@ internal object JarvisAppStateVerifier {
     private val knownPackages = mapOf(
         "youtube" to setOf("com.google.android.youtube"),
         "whatsapp" to setOf("com.whatsapp", "com.whatsapp.w4b"),
+        "whatsapp business" to setOf("com.whatsapp", "com.whatsapp.w4b"),
+        "wa business" to setOf("com.whatsapp", "com.whatsapp.w4b"),
         "phone" to setOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer"),
         "contacts" to setOf("com.google.android.contacts", "com.android.contacts")
     )
