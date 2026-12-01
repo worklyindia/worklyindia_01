@@ -33,13 +33,17 @@ class JarvisBackgroundSupervisor(
             val staleAfterMs = TimeUnit.MINUTES.toMillis(20)
             val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
             if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
-                JarvisAgentTaskManager.recoverInterrupted(applicationContext)
-                applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit()
-                    .putLong("last_recovered_at", System.currentTimeMillis())
-                    .putString("last_recovered_task", task.id)
-                    .apply()
-                notifyPausedTask(task.id)
+                val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
+                    applicationContext, task.id, task.updatedAt, staleAfterMs
+                )
+                if (recovered != null) {
+                    applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong("last_recovered_at", System.currentTimeMillis())
+                        .putString("last_recovered_task", recovered.id)
+                        .apply()
+                    notifyPausedTask(recovered.id)
+                }
             }
             Result.success()
         } catch (_: IllegalStateException) {
