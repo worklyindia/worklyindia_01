@@ -75,7 +75,7 @@ object WakeWordEngineFactory {
 
         override fun reset() {
             runCatching { decoder.endUtt() }
-            check(decoder.startUtt() >= 0) { "PocketSphinx could not restart its audio decoder." }
+            decoder.startUtt()
         }
 
         override fun close() {
@@ -181,7 +181,7 @@ object WakeWordEngineFactory {
         return try {
             decoder.setKeyphrase("chatwork_wake_word", phrase)
             decoder.setSearch("chatwork_wake_word")
-            check(decoder.startUtt() >= 0) { "PocketSphinx could not start its decoder." }
+            decoder.startUtt()
             Session(PocketSphinxSession(decoder, phrase))
         } catch (error: Throwable) {
             runCatching { decoder.delete() }
