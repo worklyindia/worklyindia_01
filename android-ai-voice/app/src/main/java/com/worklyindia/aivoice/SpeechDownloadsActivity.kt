@@ -44,6 +44,7 @@ class SpeechDownloadsActivity : Activity() {
     private var availableRam = 0L
     private var activeMossPlayer: MediaPlayer? = null
     private var pendingWakeWordTest = false
+    private var pendingWakeWordPack: SpeechModelCatalog.Pack? = null
     private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val updateStatus: TextView? = null, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
@@ -370,6 +371,10 @@ class SpeechDownloadsActivity : Activity() {
                 action.text = "Delete"
                 action.isEnabled = true
                 action.setOnClickListener {
+                    if (isWakeWord && JarvisSettingsStore.read(this).wakeWordModel == pack.id) {
+                        Toast.makeText(this, "Select the other wake-word engine before deleting this model.", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
                     if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
                         Toast.makeText(this, "Stop Hey ChatWork before deleting a speech model.", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
@@ -379,7 +384,7 @@ class SpeechDownloadsActivity : Activity() {
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Delete") { _, _ ->
                             speechManager.delete(pack)
-                            if (isWakeWord) File(speechManager.modelDirectory(pack), "model").deleteRecursively()
+                            if (pack.id == WakeWordEngineFactory.DEFAULT_MODEL_ID) File(speechManager.modelDirectory(pack), "model").deleteRecursively()
                             ModelUsageTracker.clear(this, pack.id)
                             refreshAll()
                         }
@@ -482,14 +487,19 @@ class SpeechDownloadsActivity : Activity() {
     private fun showWakeWordTest(pack: SpeechModelCatalog.Pack) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeWordTest = true
+            pendingWakeWordPack = pack
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 8421)
             return
         }
+        if (!WakeWordEngineFactory.isReady(this, pack.id)) {
+            Toast.makeText(this, "Download ${pack.title} before testing.", Toast.LENGTH_LONG).show()
+            return
+        }
         AlertDialog.Builder(this)
-            .setTitle("Live Wake Word Test")
-            .setMessage("Microphone test will run for up to 20 seconds. Speak clearly: “${JarvisSettingsStore.read(this).wakeWordPhrase}”. Keep the phone near you and allow microphone access.")
+            .setTitle("Live Wake Word Test · ${WakeWordEngineFactory.modelDisplayName(pack.id)}")
+            .setMessage("Microphone test will run for up to 20 seconds using only this engine. Speak clearly: “${JarvisSettingsStore.read(this).wakeWordPhrase}”.")
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Start microphone test") { _, _ -> runWakeWordMicrophoneTest() }
+            .setPositiveButton("Start microphone test") { _, _ -> runWakeWordMicrophoneTest(pack) }
             .show()
     }
 
@@ -497,8 +507,10 @@ class SpeechDownloadsActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 8421) {
             pendingWakeWordTest = false
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                runWakeWordMicrophoneTest()
+            val requestedPack = pendingWakeWordPack
+            pendingWakeWordPack = null
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && requestedPack != null) {
+                runWakeWordMicrophoneTest(requestedPack)
             } else {
                 Toast.makeText(this, "Microphone permission is required for the live wake-word test.", Toast.LENGTH_LONG).show()
             }
@@ -512,7 +524,7 @@ class SpeechDownloadsActivity : Activity() {
             var audio: AudioRecord? = null
             val finalResult = runCatching {
                 val cfg = JarvisSettingsStore.read(this)
-                val session = WakeWordEngineFactory.open(this, cfg.wakeWordModel, cfg.wakeWordPhrase)
+                val session = WakeWordEngineFactory.open(this, pack.id, cfg.wakeWordPhrase)
                 try {
                     val minBuffer = AudioRecord.getMinBufferSize(WakeWordEngineFactory.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
                     check(minBuffer > 0) { "This phone cannot open 16 kHz microphone input (AudioRecord=$minBuffer)." }
@@ -555,13 +567,13 @@ class SpeechDownloadsActivity : Activity() {
                         try { recognizer.transcribe(commandSamples.toFloatArray()) } finally { recognizer.close() }
                     }
                     check(command.isNotBlank()) { "Wake word was detected, but the selected Voice-to-Text engine did not recognize the command." }
-                    "Wake word: $detected\nRecognized command: $command\nVoice-to-Text engine: ${if (cfg.sttEngine == "mobile") "Mobile Google Mic" else "AI4Bharat IndicConformer"}"
+                    "Wake-word engine: ${WakeWordEngineFactory.modelDisplayName(pack.id)}\nWake word: $detected\nRecognized command: $command\nVoice-to-Text engine: ${if (cfg.sttEngine == "mobile") "Mobile Google Mic" else "AI4Bharat IndicConformer"}"
                 } finally {
                     runCatching { audio?.stop() }; runCatching { audio?.release() }; audio = null
                     session.close()
                 }
             }
-            SpeechPackDownloadManager(this).markModelTested(SpeechModelCatalog.chatWorkWakeWord(), finalResult.isSuccess)
+            SpeechPackDownloadManager(this).markModelTested(pack, finalResult.isSuccess)
             runOnUiThread {
                 if (finalResult.isSuccess) {
                     AlertDialog.Builder(this).setTitle("Wake Word + Voice Command Test Passed")
