@@ -21,7 +21,7 @@ class JarvisAgentTeamActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24)) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 24)) }
         root.addView(TextView(this).apply { text = "JARVIS Agent Team Manager"; textSize = 24f })
         root.addView(TextView(this).apply {
             text = "One manager assigns each task to a specialist team, tracks checklist progress and asks for final verification. A plan is not proof that the task was completed."
