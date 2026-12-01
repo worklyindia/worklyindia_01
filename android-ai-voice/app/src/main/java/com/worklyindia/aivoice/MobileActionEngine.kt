@@ -1723,6 +1723,18 @@ ${afterScreen.take(4500)}
                     info.activityInfo.packageName.equals("com.whatsapp.w4b", true)
             }
         } else apps
+        val learningCategory = when {
+            whatsappQuery || query.contains("telegram") || query.contains("message") -> "messaging"
+            query.contains("youtube") || query.contains("video") || query.contains("music") -> "media.video"
+            query.contains("gmail") || query.contains("mail") || query.contains("outlook") -> "email"
+            query.contains("calendar") -> "calendar"
+            query.contains("map") || query.contains("navigation") -> "navigation"
+            query.contains("setting") -> "system.settings"
+            else -> null
+        }
+        val patternSuggestion = learningCategory?.let {
+            runCatching { JarvisPatternLearningStore(context).suggestPackage(it) }.getOrNull()
+        }?.takeIf { it.observations >= 2 && it.confidence >= 0.60f }?.packageName
         val ranked = candidates.map { info ->
             val key = appKey(info)
             val score = when {
@@ -1735,7 +1747,7 @@ ${afterScreen.take(4500)}
             }
             val learnedPreference = JarvisPersonalLearning.appPreferenceBoost(
                 context, info.activityInfo.packageName
-            )
+            ) + if (info.activityInfo.packageName == patternSuggestion) 12 else 0
             Triple(info, score, learnedPreference)
         }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Triple<android.content.pm.ResolveInfo, Int, Int>> { it.second }
