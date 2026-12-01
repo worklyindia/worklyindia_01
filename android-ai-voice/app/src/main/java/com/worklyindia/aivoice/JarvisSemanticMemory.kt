@@ -57,7 +57,7 @@ class JarvisSemanticMemory(
         if (query.isBlank() || limit <= 0) return emptyList()
         val queryVector = normalize(embedder.embedQuery(query))
         val items = runCatching {
-            JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]"))
+            JSONArray(context.getSharedPreferences("$PREFS:$namespace", Context.MODE_PRIVATE).getString(KEY, "[]"))
         }.getOrElse { JSONArray() }
         return (0 until items.length()).mapNotNull { index ->
             val item = items.optJSONObject(index) ?: return@mapNotNull null
@@ -73,13 +73,13 @@ class JarvisSemanticMemory(
 
 
     fun contains(id: String): Boolean {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "[]")
+        val raw = context.getSharedPreferences("$PREFS:$namespace", Context.MODE_PRIVATE).getString(KEY, "[]")
         val items = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
         return (0 until items.length()).any { items.optJSONObject(it)?.optString("id") == id }
     }
 
     fun retainIds(validIds: Set<String>): Int {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("$PREFS:$namespace", Context.MODE_PRIVATE)
         val old = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrElse { JSONArray() }
         val next = JSONArray()
         var removed = 0
@@ -92,7 +92,7 @@ class JarvisSemanticMemory(
     }
 
     fun delete(id: String): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("$PREFS:$namespace", Context.MODE_PRIVATE)
         val old = runCatching { JSONArray(prefs.getString(KEY, "[]")) }.getOrElse { JSONArray() }
         val next = JSONArray()
         var removed = false
