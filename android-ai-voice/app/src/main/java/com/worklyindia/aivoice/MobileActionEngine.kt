@@ -1179,7 +1179,10 @@ ${afterScreen.take(4500)}
             "button", "remote", "shutter", "sprinkler", "irrigation", "gate", "pump",
             "अलार्म", "પાણી હીટર", "એલાર્મ", "સિંચાઈ"
         )
-        if (!explicitSmartHome && deviceTerms.none { target.contains(it, ignoreCase = true) }) return null
+        val smartHomeVerb = operation in setOf("press", "activate", "run", "trigger", "arm", "disarm")
+        if (!explicitSmartHome && !smartHomeVerb &&
+            deviceTerms.none { target.contains(it, ignoreCase = true) }
+        ) return null
         if (!JarvisHomeAssistantStore.isConfigured(context)) {
             return "Home Assistant is not paired. Open Assistant Tools → Home Assistant and connect your own instance first."
         }
