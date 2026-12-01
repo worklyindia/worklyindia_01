@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.ArrayAdapter
@@ -26,9 +28,42 @@ class JarvisSetupActivity:Activity(){
  private lateinit var primaryLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner;private lateinit var wakeWordModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
+ private val mainHandler=Handler(Looper.getMainLooper())
+ private var servicePollAttempts=0
+ private val servicePoll=object:Runnable{override fun run(){pollJarvisServiceStatus()}}
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
- override fun onResume(){super.onResume();if(::status.isInitialized)refreshAvailability()}
+ override fun onResume(){super.onResume();if(::status.isInitialized){refreshAvailability();renderJarvisServiceStatus()}}
+ override fun onPause(){mainHandler.removeCallbacks(servicePoll);super.onPause()}
+ private fun renderJarvisServiceStatus(){
+  val prefs=getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE)
+  val state=prefs.getString(WakeWordAssistantService.KEY_STATUS,WakeWordAssistantService.STATUS_STOPPED)
+  val message=prefs.getString(WakeWordAssistantService.KEY_STATUS_MESSAGE,null).orEmpty()
+  if(WakeWordAssistantService.isRunning||state==WakeWordAssistantService.STATUS_STARTING||state==WakeWordAssistantService.STATUS_LOADING||state==WakeWordAssistantService.STATUS_LISTENING){
+   active.text=if(state==WakeWordAssistantService.STATUS_LISTENING)"Deactivate JARVIS" else "Starting JARVIS…"
+   if(message.isNotBlank())status.text=message
+   if(state!=WakeWordAssistantService.STATUS_LISTENING){servicePollAttempts=0;mainHandler.removeCallbacks(servicePoll);mainHandler.postDelayed(servicePoll,400L)}
+  }else if(state==WakeWordAssistantService.STATUS_ERROR){
+   val error=prefs.getString(WakeWordAssistantService.KEY_ERROR,null).orEmpty()
+   status.text=message.ifBlank{"JARVIS could not start."}+if(error.isNotBlank())"\\nDetails: $error" else ""
+   active.text="Retry Active JARVIS"
+  }else{
+   active.text="Active JARVIS"
+  }
+ }
+ private fun pollJarvisServiceStatus(){
+  if(isFinishing||!::status.isInitialized)return
+  val prefs=getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE)
+  val state=prefs.getString(WakeWordAssistantService.KEY_STATUS,WakeWordAssistantService.STATUS_STOPPED)
+  val message=prefs.getString(WakeWordAssistantService.KEY_STATUS_MESSAGE,null).orEmpty()
+  val error=prefs.getString(WakeWordAssistantService.KEY_ERROR,null).orEmpty()
+  when(state){
+   WakeWordAssistantService.STATUS_LISTENING->{status.text=message.ifBlank{"JARVIS is listening."};active.text="Deactivate JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
+   WakeWordAssistantService.STATUS_ERROR->{status.text=message.ifBlank{"JARVIS could not start."}+if(error.isNotBlank())"\\nDetails: $error" else "";active.text="Retry Active JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
+   WakeWordAssistantService.STATUS_STARTING,WakeWordAssistantService.STATUS_LOADING->{status.text=message.ifBlank{"JARVIS is starting…"};active.text="Starting JARVIS…";active.isEnabled=false;servicePollAttempts++;if(servicePollAttempts<75)mainHandler.postDelayed(servicePoll,400L)else{status.text="JARVIS start timed out. Last status: $message";active.text="Retry Active JARVIS";active.isEnabled=true}}
+   else->{status.text=message.ifBlank{"JARVIS is not active."};active.text="Active JARVIS";active.isEnabled=true;mainHandler.removeCallbacks(servicePoll)}
+  }
+ }
  private fun render(){
   val cfg=JarvisSettingsStore.read(this);selectedStt=cfg.sttLanguages.toCollection(linkedSetOf());selectedTts=cfg.ttsLanguages.toCollection(linkedSetOf());selectedTtsModel=cfg.ttsModel;selectedSttEngine=cfg.sttEngine;selectedTtsEngine=cfg.ttsEngine;selectedWakeWordModel=cfg.wakeWordModel
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
@@ -178,7 +213,22 @@ class JarvisSetupActivity:Activity(){
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),8102);return}
   startJarvis()
  }
- private fun startJarvis(){JarvisSettingsStore.setActive(this,true);try{val i=Intent(this,WakeWordAssistantService::class.java);if(Build.VERSION.SDK_INT>=26)startForegroundService(i)else startService(i);status.text="Starting JARVIS… Keep ChatWork open until the notification confirms listening.";active.text="Deactivate JARVIS"}catch(e:Exception){JarvisSettingsStore.setActive(this,false);status.text="Could not start JARVIS: ${e.message}";active.text="Active JARVIS"}}
+ private fun startJarvis(){
+  mainHandler.removeCallbacks(servicePoll);servicePollAttempts=0
+  JarvisSettingsStore.setActive(this,true)
+  getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE).edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE,true).putString(WakeWordAssistantService.KEY_STATUS,WakeWordAssistantService.STATUS_STARTING).putString(WakeWordAssistantService.KEY_STATUS_MESSAGE,"Starting JARVIS foreground microphone service…").remove(WakeWordAssistantService.KEY_ERROR).apply()
+  try{
+   val i=Intent(this,WakeWordAssistantService::class.java)
+   if(Build.VERSION.SDK_INT>=26)startForegroundService(i)else startService(i)
+   status.text="Starting JARVIS… waiting for microphone and wake-word confirmation."
+   active.text="Starting JARVIS…";active.isEnabled=false
+   mainHandler.postDelayed(servicePoll,400L)
+  }catch(e:Exception){
+   JarvisSettingsStore.setActive(this,false)
+   getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE).edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE,false).putString(WakeWordAssistantService.KEY_STATUS,WakeWordAssistantService.STATUS_ERROR).putString(WakeWordAssistantService.KEY_STATUS_MESSAGE,"Could not start JARVIS: ${e.message}").putString(WakeWordAssistantService.KEY_ERROR,e.message?:e.javaClass.simpleName).apply()
+   status.text="Could not start JARVIS: ${e.message}";active.text="Retry Active JARVIS";active.isEnabled=true
+  }
+ }
  private fun deactivateConfirm(){AlertDialog.Builder(this).setTitle("Deactivate JARVIS?").setMessage("JARVIS stops listening and releases the microphone. Saved API key and language choices remain.").setNegativeButton("Cancel",null).setPositiveButton("Deactivate"){_,_->JarvisSettingsStore.setActive(this,false);getSharedPreferences(WakeWordAssistantService.PREFS,MODE_PRIVATE).edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE,false).apply();startService(Intent(this,WakeWordAssistantService::class.java).setAction(WakeWordAssistantService.ACTION_STOP));status.text="JARVIS deactivated. The microphone is released.";active.text="Activate JARVIS"}.show()}
  private fun isActive()=JarvisSettingsStore.read(this).active||WakeWordAssistantService.isRunning
  override fun onRequestPermissionsResult(code:Int,p:Array<out String>,r:IntArray){super.onRequestPermissionsResult(code,p,r);if(code==8101||code==8102){if(r.isNotEmpty()&&r.all{it==PackageManager.PERMISSION_GRANTED})activate()else status.text="Microphone and notification permissions are required."}}
