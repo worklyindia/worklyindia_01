@@ -314,6 +314,8 @@ dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:object-detection:17.0.2")
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Hindi screen OCR uses ML Kit Devanagari script recognition when Hindi is selected.
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     // Vosk Android offline speech recognition; used only by the wake-word engine.
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
@@ -337,6 +339,8 @@ dependencies {
 
     // Pure JVM tests for routing and task-safety decisions.
     testImplementation("junit:junit:4.13.2")
+    // Functional JSON implementation for local JVM MCP protocol tests; Android stubs throw by default.
+    testImplementation("org.json:json:20240303")
 }
 
 

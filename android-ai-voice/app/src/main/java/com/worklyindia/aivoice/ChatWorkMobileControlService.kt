@@ -288,9 +288,18 @@ class ChatWorkMobileControlService : AccessibilityService() {
                             try {
                                 bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
                                 if (bitmap != null) {
-                                    val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
-                                        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
-                                    )
+                                    val preferredOcrLanguage = runCatching {
+                                        JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
+                                    }.getOrDefault("en")
+                                    val recognizer = if (preferredOcrLanguage.startsWith("hi", ignoreCase = true)) {
+                                        com.google.mlkit.vision.text.TextRecognition.getClient(
+                                            com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build()
+                                        )
+                                    } else {
+                                        com.google.mlkit.vision.text.TextRecognition.getClient(
+                                            com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+                                        )
+                                    }
                                     try {
                                         val result = com.google.android.gms.tasks.Tasks.await(
                                             recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),

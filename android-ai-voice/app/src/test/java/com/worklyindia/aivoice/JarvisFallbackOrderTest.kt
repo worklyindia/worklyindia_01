@@ -44,6 +44,21 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun taskDeadlineDoesNotExpireBeforeItsBudget() {
+        assertEquals(false, hasJarvisTaskDeadlineExpired(1_000L, 5_000L, 10_000L))
+    }
+
+    @Test
+    fun taskDeadlineExpiresAtTheBudgetBoundary() {
+        assertEquals(true, hasJarvisTaskDeadlineExpired(1_000L, 11_000L, 10_000L))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun taskDeadlineRejectsNonPositiveBudget() {
+        hasJarvisTaskDeadlineExpired(1_000L, 1_000L, 0L)
+    }
+
+    @Test
     fun whatsappVoiceCallIsNotClassifiedAsMessageIntent() {
         assertEquals(true, isWhatsAppCallIntentRequest("WhatsApp voice call Ramesh"))
         assertEquals(true, isWhatsAppCallIntentRequest("WhatsApp par Ramesh ko call karo"))

@@ -24,6 +24,12 @@ internal fun isWhatsAppCallIntentRequest(request: String): Boolean {
     return callTerms.any(value::contains)
 }
 
+/** Monotonic deadline check used to bound one foreground phone task. */
+internal fun hasJarvisTaskDeadlineExpired(startedAtElapsedMs: Long, nowElapsedMs: Long, maxDurationMs: Long): Boolean {
+    require(maxDurationMs > 0L) { "Task deadline must be positive." }
+    return nowElapsedMs - startedAtElapsedMs >= maxDurationMs
+}
+
 /** Retry only failures that may recover without changing credentials or task input. */
 internal fun isRetryableJarvisProviderFailure(message: String): Boolean {
     val text = message.lowercase(Locale.ROOT)
@@ -374,8 +380,24 @@ object MobileActionEngine {
                 it.state == JarvisAgentTaskManager.StepState.RUNNING
         }.let { if (it < 0) 0 else it }
         var checkpointRetries = 0
+        // Bound a single user-started phone task. The monotonic clock is not
+        // affected by wall-clock changes or timezone updates.
+        val taskStartedAtElapsedMs = android.os.SystemClock.elapsedRealtime()
+        val maxTaskDurationMs = 10 * 60 * 1000L
 
         while (index < maxActions) {
+            if (hasJarvisTaskDeadlineExpired(
+                    taskStartedAtElapsedMs,
+                    android.os.SystemClock.elapsedRealtime(),
+                    maxTaskDurationMs
+                )
+            ) {
+                JarvisAgentTaskManager.pause(
+                    context,
+                    "Task deadline reached (10 minutes). Review the current screen and resume safely."
+                )
+                return results.joinToString(" ").ifBlank { "JARVIS paused safely because this task reached its 10-minute time limit." }
+            }
             if (Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received. The current step is unverified; review the phone screen before resuming.")
                 if (Thread.currentThread().isInterrupted) Thread.currentThread().interrupt()
@@ -472,6 +494,18 @@ ${screen.take(6500)}
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
                 return "JARVIS paused for your new instruction."
+            }
+            if (hasJarvisTaskDeadlineExpired(
+                    taskStartedAtElapsedMs,
+                    android.os.SystemClock.elapsedRealtime(),
+                    maxTaskDurationMs
+                )
+            ) {
+                JarvisAgentTaskManager.pause(
+                    context,
+                    "Task deadline reached while waiting for the AI planner. No planned action was dispatched."
+                )
+                return "JARVIS paused safely after reaching its 10-minute task deadline."
             }
             val root = extractJsonObject(raw)
             if (root == null) {
