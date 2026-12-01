@@ -94,6 +94,11 @@ jobs:
         with:
           gradle-version: "9.5.1"
 
+      - name: Run JARVIS core JVM unit tests
+        id: jarvis-unit-tests
+        working-directory: android-ai-voice
+        run: gradle --no-daemon testDirectReleaseUnitTest
+
       - name: Check release signing configuration
         id: signing
         shell: bash
