@@ -123,6 +123,7 @@ class JarvisSetupActivity:Activity(){
    JarvisApiStore.entries(this).isEmpty()&&JarvisSettingsStore.selectedLocalQwenModel(this)==null->"No AI API or local Qwen selected. Open AI API Manager to add an API or select a downloaded Qwen model."
    (selectedSttEngine=="offline"&&availableSttModels.isEmpty())||(selectedTtsEngine=="offline"&&ttsReady.isEmpty())->"Download the selected offline speech model pack(s), or choose Mobile Google Mic / Mobile TTS from the model list."
    !WakeWordEngineFactory.isReady(this,cfg.wakeWordModel)->"Selected JARVIS wake-word model is not downloaded or is incomplete. Download and test it first."
+   !packs.isModelTested(WakeWordEngineFactory.modelPack(cfg.wakeWordModel))->"Run a successful Test Model for ${WakeWordEngineFactory.modelDisplayName(cfg.wakeWordModel)} before activating JARVIS."
    else->"Ready to save and activate. Selected STT: ${selectedStt.joinToString()} · TTS: ${selectedTts.joinToString()}."
   }
  }
@@ -170,6 +171,7 @@ class JarvisSetupActivity:Activity(){
   if(cfg.sttEngine=="offline"&&!OfflineSpeechEngineFactory.isReady(this,sttPack))missing.add("IndicConformer $stt")
   if(cfg.ttsEngine=="offline"&&packs.snapshot(ttsPack).state!=SpeechPackDownloadManager.State.COMPLETE)missing.add("${selectedTtsModel.uppercase()} TTS $tts")
   if(!WakeWordEngineFactory.isReady(this,cfg.wakeWordModel))missing.add("JARVIS wake-word model: ${cfg.wakeWordModel}")
+  else if(!packs.isModelTested(WakeWordEngineFactory.modelPack(cfg.wakeWordModel)))missing.add("Pass Test Model for ${WakeWordEngineFactory.modelDisplayName(cfg.wakeWordModel)} before activation")
   if(missing.isNotEmpty()){status.text="Required downloaded models are missing or incomplete: ${missing.joinToString()}. Your saved settings are kept.";return}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),8101);return}
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),8102);return}
