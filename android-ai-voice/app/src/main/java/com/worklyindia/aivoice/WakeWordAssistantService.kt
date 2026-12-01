@@ -206,7 +206,27 @@ class WakeWordAssistantService : Service() {
                         session.reset()
                         wakeDisplayForWakeWord()
                         updateNotification("JARVIS detected · Speak now")
-                        val recognized = if (jarvisConfig.sttEngine == "mobile") {
+                        val recognized = if (detected == "BARGE_IN") {
+                            val commandSamples = pendingBargeInSamples.also { pendingBargeInSamples = null } ?: FloatArray(0)
+                            updateNotification("Converting your interruption…")
+                            val offline = if (commandSamples.isEmpty()) "" to sttLanguage
+                                else transcribeSelectedLanguages(commandSamples, sttLanguages)
+                            if (offline.first.isNotBlank()) offline
+                            else if (jarvisConfig.sttEngine == "mobile") {
+                                // If this device has no downloaded offline STT pack, use Android's
+                                // recognizer as a fallback; the user may need to repeat the phrase.
+                                runCatching {
+                                    runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
+                                    runCatching { activeAudio.release() }
+                                    recorder = null
+                                    audio = null
+                                    val result = MobileSpeechBridge.recognize(this, sttLanguage) to sttLanguage
+                                    activeAudio = createWakeWordRecorder()
+                                    audio = activeAudio
+                                    result
+                                }.getOrDefault("" to sttLanguage)
+                            } else "" to sttLanguage
+                        } else if (jarvisConfig.sttEngine == "mobile") {
                             updateNotification("Mobile Google Mic · Speak now")
                             runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
                             runCatching { activeAudio.release() }
@@ -219,27 +239,10 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = if (detected == "BARGE_IN") {
-                                pendingBargeInSamples.also { pendingBargeInSamples = null } ?: FloatArray(0)
-                            } else captureCommand(activeAudio, buffer, if (detected == "FOLLOW_UP") count else 0)
+                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "FOLLOW_UP") count else 0)
                             if (commandSamples.isEmpty()) "" to sttLanguage else {
                                 updateNotification("Converting your speech offline…")
-                                val offline = transcribeSelectedLanguages(commandSamples, sttLanguages)
-                                if (offline.first.isNotBlank()) offline
-                                else if (detected == "BARGE_IN" && jarvisConfig.sttEngine == "mobile") {
-                                    // If no downloaded offline recognizer is available, ask Android's
-                                    // configured recognizer to capture the follow-up again.
-                                    runCatching {
-                                        runCatching { if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) activeAudio.stop() }
-                                        runCatching { activeAudio.release() }
-                                        recorder = null
-                                        audio = null
-                                        val result = MobileSpeechBridge.recognize(this, sttLanguage) to sttLanguage
-                                        activeAudio = createWakeWordRecorder()
-                                        audio = activeAudio
-                                        result
-                                    }.getOrDefault("" to sttLanguage)
-                                } else "" to sttLanguage
+                                transcribeSelectedLanguages(commandSamples, sttLanguages)
                             }
                         }
                         JarvisInterruptionSignal.clear()
@@ -360,6 +363,10 @@ class WakeWordAssistantService : Service() {
                                 withBargeInMonitor(activeAudio) {
                                     JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                                 }
+                            }
+                            if (pendingBargeInSamples != null) {
+                                JarvisInterruptionSignal.clear()
+                                continue
                             }
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
                             val answer = answerText
