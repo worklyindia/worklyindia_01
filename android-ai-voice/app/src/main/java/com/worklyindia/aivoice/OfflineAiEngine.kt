@@ -2,6 +2,8 @@ package com.worklyindia.aivoice
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 import java.io.File
 
 /**
@@ -17,6 +19,7 @@ class OfflineAiEngine {
         // different Activity believing that an unloaded native model is still ready.
         private val processLock = Any()
         @Volatile private var loadedModelPath: String? = null
+        @Volatile private var runtimeContext: Context? = null
     }
 
     val isLoaded: Boolean get() = loadedModelPath != null
@@ -41,20 +44,22 @@ class OfflineAiEngine {
         // reclaim clean pages under pressure instead of pinning the whole model.
         runCatching { System.gc(); System.runFinalization() }
         if (context != null) {
-            val info = ActivityManager.MemoryInfo()
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-            check(!info.lowMemory && info.availMem >= MIN_RUNTIME_FREE_RAM_BYTES) {
-                "Qwen3-4B needs about 512 MB of currently available RAM to start safely. Close recent apps and retry."
-            }
+            val failure = runtimeBudgetFailure(context)
+            check(failure == null) { failure ?: "Local model runtime budget is unavailable." }
         }
         val loaded = nativeLoadModel(file.absolutePath)
         loadedModelPath = if (loaded) file.absolutePath else null
+        runtimeContext = if (loaded) context?.applicationContext else null
         loaded
     }
 
     fun generate(prompt: String, onPartial: (String) -> Unit = {}): String = synchronized(processLock) {
         check(loadedModelPath != null) { "Load the offline AI model first." }
         require(prompt.isNotBlank()) { "Enter a message first." }
+        runtimeContext?.let { context ->
+            val failure = runtimeBudgetFailure(context)
+            check(failure == null) { failure ?: "Local model inference is temporarily unavailable." }
+        }
         partialResponseListener = onPartial
         try {
             // Qwen3-4B needs enough generation room to finish its answer after prompt processing.
@@ -70,6 +75,7 @@ class OfflineAiEngine {
     fun unload() = synchronized(processLock) {
         if (loadedModelPath != null) nativeUnloadModel()
         loadedModelPath = null
+        runtimeContext = null
         // Let Android reclaim memory-mapped pages after the native model is freed.
         runCatching { System.gc() }
     }
