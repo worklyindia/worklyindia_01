@@ -43,11 +43,23 @@ class OfflineAiEngine {
         // The weights are memory-mapped by llama.cpp (no mlock), so Android may
         // reclaim clean pages under pressure instead of pinning the whole model.
         runCatching { System.gc(); System.runFinalization() }
+        var reserved = false
         if (context != null) {
             val failure = runtimeBudgetFailure(context)
             check(failure == null) { failure ?: "Local model runtime budget is unavailable." }
+            check(JarvisRuntimeArbiter.acquireLocalLlm(context)) {
+                JarvisRuntimeArbiter.localLlmBudgetFailure(context)
+                    ?: "Another local inference runtime currently owns the memory budget."
+            }
+            reserved = true
         }
-        val loaded = nativeLoadModel(file.absolutePath)
+        val loaded = try {
+            nativeLoadModel(file.absolutePath)
+        } catch (failure: Throwable) {
+            if (reserved) JarvisRuntimeArbiter.finishLocalLlmLoad(false)
+            throw failure
+        }
+        if (reserved) JarvisRuntimeArbiter.finishLocalLlmLoad(loaded)
         loadedModelPath = if (loaded) file.absolutePath else null
         runtimeContext = if (loaded) context?.applicationContext else null
         loaded
@@ -64,6 +76,7 @@ class OfflineAiEngine {
                 runCatching { nativeUnloadModel() }
                 loadedModelPath = null
                 runtimeContext = null
+                JarvisRuntimeArbiter.releaseLocalLlm()
                 partialResponseListener = null
                 runCatching { System.gc(); System.runFinalization() }
                 throw IllegalStateException(
@@ -87,6 +100,7 @@ class OfflineAiEngine {
         if (loadedModelPath != null) nativeUnloadModel()
         loadedModelPath = null
         runtimeContext = null
+        JarvisRuntimeArbiter.releaseLocalLlm()
         // Let Android reclaim memory-mapped pages after the native model is freed.
         runCatching { System.gc() }
     }
