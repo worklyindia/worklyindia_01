@@ -434,13 +434,14 @@ class WakeWordAssistantService : Service() {
         } catch (error: Exception) {
             JarvisConversationDiagnostics.error(this, diagnosticsSessionId, "wake_word_assistant", error)
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
-            val announceError = JarvisErrorReporter.report(this, error, "wake_word_assistant")
-            if (running.get() && announceError) publishStatus(STATUS_ERROR,
-                "JARVIS error: ${error.message ?: error.javaClass.simpleName}",
-                error.message ?: error.javaClass.simpleName)
-            // Keep the foreground notification visible on startup/runtime failure.
-            // The notification reports the real error and offers an explicit Stop action;
-            // never leave a failed microphone session looking like active listening.
+            JarvisErrorReporter.report(this, error, "wake_word_assistant")
+            if (running.get()) {
+                val detail = error.message ?: error.javaClass.simpleName
+                // Diagnostics may suppress duplicate announcements, but the foreground
+                // notification must never keep saying "Listening" after the audio loop
+                // has failed. Publish the real state independently of alert deduplication.
+                publishStatus(STATUS_ERROR, "JARVIS microphone/session error · reconnecting: $detail", detail)
+            }
             // Keep the user's active choice. A transient API/model/audio failure must
             // not silently deactivate JARVIS or remove its foreground notification.
             running.set(false)
