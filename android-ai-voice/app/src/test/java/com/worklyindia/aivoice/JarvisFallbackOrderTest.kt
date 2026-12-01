@@ -21,6 +21,12 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun localPositionIsClampedAfterProviderRemoval() {
+        assertEquals(0, resolveLocalFallbackPosition(0, true, 5))
+        assertEquals(0, resolveLocalFallbackPosition(3, true, -5))
+    }
+
+    @Test
     fun noSelectedLocalModelDoesNotInsertFallback() {
         assertNull(resolveLocalFallbackPosition(3, false, 0))
     }
