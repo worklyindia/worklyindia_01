@@ -187,7 +187,15 @@ object WakeWordEngineFactory {
         config.setString("-hmm", acoustic.absolutePath)
         config.setString("-dict", dictionary.absolutePath)
         config.setFloat("-samprate", SAMPLE_RATE.toDouble())
-        config.setFloat("-kws_threshold", 1e-20)
+
+        // Match Hark's PocketSphinx keyword-spotting setup instead of relying on
+        // PocketSphinx defaults. The old integration only set kws_threshold and
+        // silently inherited kws_plp/kws_delay, which made its behaviour differ
+        // from the upstream Hark listener.
+        val tuning = HarkKeywordTuning.DEFAULT
+        config.setFloat("-kws_threshold", tuning.threshold.toDouble())
+        config.setFloat("-kws_plp", tuning.phoneLoopProbability.toDouble())
+        config.setInt("-kws_delay", tuning.delayFrames)
         val decoder = Decoder(config)
         return try {
             decoder.setKeyphrase("chatwork_wake_word", phrase)
@@ -207,6 +215,25 @@ object WakeWordEngineFactory {
         val normalized = normalizePhrase(text)
         return normalized == wakePhrase || normalized.contains(" $wakePhrase ") ||
             normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
+    }
+
+    /**
+     * Hark's KeywordTuning default (sensitivity 4) for a single-word wake phrase.
+     * Threshold, phone-loop probability and delay must be tuned together; setting
+     * only -kws_threshold does not reproduce Hark's recognizer configuration.
+     */
+    private data class HarkKeywordTuning(
+        val threshold: Float,
+        val phoneLoopProbability: Float,
+        val delayFrames: Int
+    ) {
+        companion object {
+            val DEFAULT = HarkKeywordTuning(
+                threshold = 1e-3f,
+                phoneLoopProbability = 0.9f,
+                delayFrames = 40
+            )
+        }
     }
 
     private fun isCompatibleVoskDirectory(dir: File): Boolean =
