@@ -185,7 +185,8 @@ class JarvisMcpClient(
                 }
                 output.toByteArray()
             }
-            val raw = String(bytes, Charsets.UTF_8).trim()
+            val raw = String(bytes, Charsets.UTF_8).replace("\r\n", "\n").trim()
+            if (!expectResponse && raw.isBlank()) return JSONObject()
             val jsonText = if (connection.contentType.orEmpty().contains("text/event-stream", true) || raw.contains("data:")) {
                 raw.split("\n\n").asReversed().firstNotNullOfOrNull { block ->
                     val data = block.lineSequence().filter { it.startsWith("data:") }
