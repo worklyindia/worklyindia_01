@@ -55,7 +55,9 @@ class JarvisMcpActionGateway(private val context: Context) {
         client.initialize(server)
         val tool = client.listTools(server).firstOrNull { it.name == toolName }
             ?: error("The trusted server no longer advertises '$toolName'.")
-        val needsApproval = !tool.readOnlyHint || tool.destructiveHint
+        val needsApproval = JarvisAdvancedCorePolicy.remoteToolRequiresApproval(
+            tool.name, tool.readOnlyHint, tool.destructiveHint
+        )
         val safeArguments = JSONObject(arguments.toString())
         if (needsApproval) {
             require(confirmWrite(entry.endpoint, tool, JSONObject(safeArguments.toString()))) {
@@ -67,12 +69,16 @@ class JarvisMcpActionGateway(private val context: Context) {
         } catch (failure: Exception) {
             // A read-only query is safe to retry after a new session. A write may
             // have reached the PC before the transport failed, so never replay it.
-            if (!tool.readOnlyHint || tool.destructiveHint || !isTransient(failure)) throw failure
+            if (!JarvisAdvancedCorePolicy.isTrustedRemoteReadOnlyTool(
+                    tool.name, tool.readOnlyHint, tool.destructiveHint
+                ) || !isTransient(failure)) throw failure
             val reconnected = createClient()
             reconnected.initialize(server)
             val refreshed = reconnected.listTools(server).firstOrNull { it.name == toolName }
                 ?: throw IllegalStateException("Tool disappeared after MCP reconnect.", failure)
-            require(refreshed.readOnlyHint && !refreshed.destructiveHint) {
+            require(JarvisAdvancedCorePolicy.isTrustedRemoteReadOnlyTool(
+                refreshed.name, refreshed.readOnlyHint, refreshed.destructiveHint
+            )) {
                 "MCP tool permissions changed during reconnect; refusing retry."
             }
             reconnected.callTool(server, toolName, safeArguments)
