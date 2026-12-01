@@ -40,6 +40,26 @@ class JarvisPatternLearningStore(context: Context) {
         persist()
     }
 
+    /**
+     * Record a foreground app only when the Accessibility service independently
+     * observes a window-state transition and the active root reports the same
+     * package. Only coarse, known app categories are retained.
+     */
+    fun recordVerifiedForegroundPackage(packageName: String, verifiedForeground: Boolean) {
+        if (!verifiedForeground || !packageName.matches(PACKAGE_NAME)) return
+        val category = when (packageName) {
+            "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger",
+            "com.google.android.apps.messaging" -> "messaging"
+            "com.google.android.youtube", "com.google.android.apps.youtube.music" -> "media.video"
+            "com.google.android.gm", "com.microsoft.office.outlook" -> "email"
+            "com.google.android.calendar", "com.samsung.android.calendar" -> "calendar"
+            "com.google.android.apps.maps", "com.google.android.apps.navigation" -> "navigation"
+            "com.android.settings", "com.android.settings.intelligence" -> "system.settings"
+            else -> return
+        }
+        recordSuccessfulSelection(category, packageName, verified = true)
+    }
+
     fun suggestPackage(category: String): Suggestion? = synchronized(lock) {
         val safeCategory = runCatching { normalizeCategory(category) }.getOrNull() ?: return null
         val matches = entries.values.filter { it.category == safeCategory }
