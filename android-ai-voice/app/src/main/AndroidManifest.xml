@@ -105,6 +105,7 @@
         <activity android:name=".OfflineAiChatActivity" android:exported="false" />
         <activity android:name=".JarvisWhatsAppMessageActivity" android:exported="false" />
 
+        <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
         <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
         <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
