@@ -165,6 +165,16 @@ class JarvisAgentLoop(
             evidence += verified.evidence.take(500)
             stoppedReport()?.let { return it }
         }
-        return JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
+        stoppedReport()?.let { return it }
+        val remainingAction = try {
+            planner.nextAction(userRequest, evidence.toList())
+        } catch (error: Exception) {
+            return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed during final budget check: ${error.javaClass.simpleName}")
+        }
+        return if (remainingAction == null) {
+            JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+        } else {
+            JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
+        }
     }
 }
