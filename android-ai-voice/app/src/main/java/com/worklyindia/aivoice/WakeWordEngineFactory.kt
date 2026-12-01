@@ -166,9 +166,7 @@ object WakeWordEngineFactory {
         val sourceDictionary = File(root, "models/lm/words.dic")
         val runtimeDirectory = File(root, "runtime").apply { mkdirs() }
         val dictionary = File(runtimeDirectory, "words.dic")
-        if (!dictionary.isFile || dictionary.length() < sourceDictionary.length()) {
-            sourceDictionary.copyTo(dictionary, overwrite = true)
-        }
+        sourceDictionary.copyTo(dictionary, overwrite = true)
         // JARVIS is a product wake phrase and may not be present in every upstream CMU dictionary revision.
         val dictionaryText = dictionary.readText(Charsets.UTF_8)
         if (!Regex("(?im)^JARVIS\\s").containsMatchIn(dictionaryText)) {
