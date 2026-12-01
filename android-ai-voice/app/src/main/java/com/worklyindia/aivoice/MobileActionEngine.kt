@@ -83,6 +83,14 @@ object MobileActionEngine {
             it.state == JarvisAgentTaskManager.StepState.PENDING ||
                 it.state == JarvisAgentTaskManager.StepState.RUNNING
         } == true
+        // A genuinely new request replaces a paused task immediately, even if
+        // the new planner request later fails. A clarification answer or explicit
+        // resume keeps the existing task journal intact.
+        if (existing?.state == JarvisAgentTaskManager.State.PAUSED && !resumeRequested) {
+            JarvisAgentTaskManager.discardPaused(context)
+        } else if (existing?.state == JarvisAgentTaskManager.State.RUNNING && !resumeRequested) {
+            runCatching { JarvisAgentTaskManager.cancel(context) }
+        }
         val task = if (existing?.state == JarvisAgentTaskManager.State.PAUSED && resumeRequested && hasPendingCheckpoint) {
             JarvisAgentTaskManager.prepareForResume(context)
         } else {
@@ -94,19 +102,9 @@ object MobileActionEngine {
             } catch (failure: Exception) {
                 JarvisErrorReporter.report(context, failure, "mobile_action_plan_creation")
                 val detail = failure.message?.take(220).orEmpty().ifBlank { "AI could not produce a valid action checklist." }
-                return "I have not touched the phone. JARVIS could not create and validate a complete plan: $detail. Please check the AI connection and repeat the command."
+                return "I could not prepare this phone task. Please check the AI connection and try again."
             }
-            // A fresh user goal supersedes any unfinished plan. Preserve the old
-            // journal as CANCELLED before installing the new plan so stale steps
-            // cannot leak into the new request.
-            // A genuinely new request replaces a paused task. Remove its active journal
-            // and history entry so stale checkpoints/errors cannot leak into this task.
-            if (previous?.state == JarvisAgentTaskManager.State.PAUSED && !resumeRequested) {
-                JarvisAgentTaskManager.discardPaused(context)
-            } else if (previous?.state == JarvisAgentTaskManager.State.RUNNING && !resumeRequested) {
-                runCatching { JarvisAgentTaskManager.cancel(context) }
-            }
-            // start() durably saves the complete ordered checklist before the first phone action.
+            // Persist the complete ordered checklist before the first phone action.
             JarvisAgentTaskManager.start(context, goal, readyPlan)
         }
         val results = mutableListOf<String>()
