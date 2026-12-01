@@ -36,7 +36,7 @@ def text_result(value: Any, is_error: bool = False) -> dict[str, Any]:
 class Agent:
     def __init__(self, config: dict[str, Any]):
         self.config = config
-        self.sessions: set[str] = set()
+        self.sessions: dict[str, float] = {}
         self.lock = threading.Lock()
         self.apps = config.get("apps", {})
         if not isinstance(self.apps, dict) or len(self.apps) > 50:
@@ -194,7 +194,13 @@ class Handler(BaseHTTPRequestHandler):
             if method == "initialize":
                 session = secrets.token_urlsafe(24)
                 with agent.lock:
-                    agent.sessions.add(session)
+                    now = time.monotonic()
+                    agent.sessions = {key: created for key, created in agent.sessions.items()
+                                      if now - created < 1800}
+                    if len(agent.sessions) >= 64:
+                        oldest = min(agent.sessions, key=agent.sessions.get)
+                        agent.sessions.pop(oldest, None)
+                    agent.sessions[session] = now
                 self._send(200, {"jsonrpc": "2.0", "id": request_id, "result": {
                     "protocolVersion": PROTOCOL_VERSION,
                     "capabilities": {"tools": {"listChanged": False}},
@@ -202,7 +208,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             session = self.headers.get("Mcp-Session-Id", "")
             with agent.lock:
-                valid_session = session in agent.sessions
+                created = agent.sessions.get(session)
+                valid_session = created is not None and time.monotonic() - created < 1800
+                if not valid_session:
+                    agent.sessions.pop(session, None)
             if not valid_session:
                 self._send(404, {"jsonrpc": "2.0", "id": request_id,
                                  "error": {"code": -32000, "message": "MCP session expired; initialize again"}})
