@@ -52,6 +52,16 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun whatsappCallStaysOnThePhoneActionPath() {
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest("WhatsApp par Ramesh ko voice call karo"))
+    }
+
+    @Test
+    fun youtubeVideoSearchStaysOnThePhoneActionPath() {
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest("YouTube par latest AI video search karo"))
+    }
+
+    @Test
     fun cellularCallWithoutWhatsAppIsNotAWhatsAppCallIntent() {
         assertEquals(false, isWhatsAppCallIntentRequest("Ramesh ko normal phone call karo"))
     }
