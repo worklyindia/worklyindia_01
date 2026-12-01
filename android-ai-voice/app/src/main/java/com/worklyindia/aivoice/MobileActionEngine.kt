@@ -155,9 +155,13 @@ long_press (target x,y), tap_point (target x,y).
 Gesture coordinates are normalized 0.0..1.0 relative to the active screen.
 Use exact visible labels from the screen tree; prefer tap_text over coordinates.
 Never invent a button or claim an action succeeded. Do not repeat completed actions.
-Never automatically send messages, submit forms, pay, purchase, transfer money,
-delete data, publish, install/uninstall apps, enter passwords, or change security/permissions.
-For WhatsApp messaging, the user chooses and confirms the contact/draft; user presses Send manually.
+Do not perform payments, purchases, transfers, deletion, publishing, installation/uninstallation,
+credential entry, or security/privacy/permission changes without the required user confirmation.
+For a WhatsApp message, an explicit spoken command that clearly names ONE recipient and the exact message
+is authorization to prepare and send only that exact text through the dedicated verified WhatsApp flow.
+Do not ask a redundant verbal “should I send?” question when both recipient and message are unambiguous.
+If recipient or message text is unclear, ask one concise clarification. Never send a guessed or altered message.
+Only report “sent” when the WhatsApp flow independently verifies the exact outgoing message.
 Saved JARVIS role and user-defined rules (apply unless they conflict with mandatory safety/system constraints):\n${JarvisRoleRules.promptContext(context)}\nLocal action-quality feedback (aggregate counters only; use as caution, not as fact):\n${JarvisSelfImprovement.context(context)}\nOriginal goal: ${task.request.take(700)}
 Stored execution checklist:
 ${task.steps.mapIndexed { stepIndex, step -> "${stepIndex + 1}. [${step.state.name}] ${step.title}" }.joinToString("\n").take(2500)}
@@ -423,7 +427,7 @@ IMPORTANT:
 - Split multi-action sequences into separate checkpoints.
 - Use the same language as the user's request.
 - Include all actions needed for the stated goal; do not add unrelated setup.
-- Do not include sending messages, purchases, payments, deletion, publishing, installing apps, credentials, or permission/security changes as automatic actions. Mark a necessary sensitive step clearly as requiring the user's confirmation.
+- Do not include purchases, payments, transfers, deletion, publishing, installing/uninstalling apps, credentials, or permission/security changes as automatic actions. If the user explicitly dictated one exact message to one clearly identified recipient, include the dedicated verified WhatsApp message workflow; ask only if recipient or message is ambiguous.
 - Do not claim any action has already been performed.
 """.trimIndent()
         val raw = generateAiReplyWithRetry(context, prompt, config)
