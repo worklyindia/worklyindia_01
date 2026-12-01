@@ -104,10 +104,10 @@ class JarvisPermissionSetupActivity : Activity() {
                 textSize = 12f
                 setTextColor(muted)
             })
-            card.addView(Button(this).apply {
+            card.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
                 text = buttonLabel(row.number)
                 setOnClickListener { openSettings(row.number) }
-            }).also { JarvisUiStyle.styleButton(this@JarvisPermissionSetupActivity, it) })
+            }), JarvisUiStyle.buttonParams(this))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         scroll.addView(list)
