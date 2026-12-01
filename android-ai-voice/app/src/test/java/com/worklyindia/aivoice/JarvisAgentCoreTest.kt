@@ -1,0 +1,178 @@
+package com.worklyindia.aivoice
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class JarvisAgentCoreTest {
+    @Test fun registryRejectsDuplicateAndUnknownSkills() {
+        val registry = JarvisSkillRegistry()
+        val skill = JarvisSkillDescriptor("device.open_app", 1, "Open an installed app", setOf("apps.launch"), JarvisSkillRisk.REVERSIBLE)
+        registry.register(skill)
+        assertTrue(registry.allowed(skill.id, setOf("apps.launch")))
+        assertFalse(registry.allowed(skill.id, emptySet()))
+        assertNull(registry.find("missing.skill"))
+        try { registry.register(skill); fail("duplicate should fail") } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun sensitiveActionStopsForConfirmation() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("message.send", 1, "Send a message", risk = JarvisSkillRisk.IRREVERSIBLE))
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>) =
+                JarvisPlannedAction("message.send", "hello", JarvisActionRisk.IRREVERSIBLE, "send-1")
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) = error("must not execute")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) = error("must not verify")
+        }
+        val loop = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        })
+        assertEquals(JarvisAgentOutcome.NEEDS_CONFIRMATION, loop.run("send hello").outcome)
+    }
+
+    @Test fun loopRequiresVerificationBeforeCompletion() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("app.open", 1, "Open app", risk = JarvisSkillRisk.REVERSIBLE))
+        var planned = false
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("app.open", "YouTube", JarvisActionRisk.REVERSIBLE, "open-youtube")
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) = JarvisActionResult(true, "launched")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) = JarvisVerification(true, "YouTube foreground package observed")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("open YouTube")
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+        assertEquals(1, report.completedActions)
+    }
+
+    @Test fun unverifiedActionIsNeverReportedComplete() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("file.delete", 1, "Delete file", risk = JarvisSkillRisk.REVERSIBLE))
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>) =
+                JarvisPlannedAction("file.delete", "x", JarvisActionRisk.REVERSIBLE, "delete-x")
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) = JarvisActionResult(true, "queued")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) = JarvisVerification(false, "file still exists")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = true
+        }).run("delete x")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+    }
+    @Test fun emptyPlanCannotBeReportedAsCompleted() {
+        val registry = JarvisSkillRegistry()
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>) = null
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = false
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) = error("no action expected")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) = error("no action expected")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("do something")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(0, report.completedActions)
+    }
+
+    @Test fun retryableReadOnlyActionGetsOneSafeRetry() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.READ_ONLY))
+        var planned = false
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-1", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return if (attempts == 1) JarvisActionResult(false, "temporary read failure")
+                else JarvisActionResult(true, "status read")
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(true, "fresh status received")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+        assertEquals(2, attempts)
+    }
+
+    @Test fun uncertainSideEffectIsNeverRetried() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.READ_ONLY))
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            private var planned = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-2", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return JarvisActionResult(false, "uncertain", sideEffectMayHaveOccurred = true)
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(false, "not verified")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(1, attempts)
+    }
+
+
+    @Test fun plannerCannotForceRetryWhenRegisteredSkillIsNotReadOnly() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.REVERSIBLE))
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            private var planned = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-unsafe-retry", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return JarvisActionResult(false, "failed")
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(false, "not verified")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(1, attempts)
+    }
+
+}

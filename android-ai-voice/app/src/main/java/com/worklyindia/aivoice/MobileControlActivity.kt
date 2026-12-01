@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -40,13 +42,27 @@ class MobileControlActivity : Activity() {
         button(root, "Recent apps") { performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS) }
         button(root, "Scroll screen down") { scroll(true) }
         button(root, "Scroll screen up") { scroll(false) }
-        button(root, "Wi-Fi settings") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        button(root, "Bluetooth settings") { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-        button(root, "Display settings") { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
-        button(root, "Notification settings") { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) }
+        button(root, "Scroll screen left") { horizontalScroll(false) }
+        button(root, "Scroll screen right") { horizontalScroll(true) }
+        button(root, "Read visible screen labels") { showVisibleScreen() }
+        button(root, "Tap a visible button or link") { tapVisibleControl() }
+        button(root, "Enter text in focused field") { enterTextInFocusedField() }
+        button(root, "Wi-Fi settings") { openSetting(Settings.ACTION_WIFI_SETTINGS) }
+        button(root, "Bluetooth settings") { openSetting(Settings.ACTION_BLUETOOTH_SETTINGS) }
+        button(root, "Display settings") { openSetting(Settings.ACTION_DISPLAY_SETTINGS) }
+        button(root, "Sound settings") { openSetting(Settings.ACTION_SOUND_SETTINGS) }
+        button(root, "Location settings") { openSetting(Settings.ACTION_LOCATION_SOURCE_SETTINGS) }
+        button(root, "Notification settings") { openSetting(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.EXTRA_APP_PACKAGE, packageName) }
+        button(root, "Accessibility settings") { openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+        button(root, "ChatWork app settings") {
+            openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, data = android.net.Uri.parse("package:$packageName"))
+        }
         button(root, "Launch an installed app") { showInstalledApps() }
         button(root, "Back to Assistant Tools") { finish() }
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
         refreshStatus()
     }
 
@@ -61,6 +77,39 @@ class MobileControlActivity : Activity() {
             isAllCaps = false
             setOnClickListener { action() }
         })
+        val help = mobileControlHelp(label)
+        if (help.isNotBlank()) root.addView(TextView(this).apply {
+            text = help
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(12, 0, 12, 12)
+        })
+    }
+
+    /** Explain each manual control in plain language, directly below its button. */
+    private fun mobileControlHelp(label: String): String = when (label) {
+        "Enable / Review Accessibility permission" -> "Zaroori first step: Android Accessibility settings kholein, Installed apps/Downloaded apps mein ChatWork ya JARVIS Mobile Control chunein, service ON karein aur system warning ko review karke allow karein. Wapas aakar status connected check karein."
+        "Back" -> "Current app/page se ek screen pichhe jaata hai. Voice: “Back jao”."
+        "Home" -> "Phone ki Home screen kholta hai. Voice: “Home kholo”."
+        "Recent apps" -> "Recent apps overview kholta hai, jahan app switch kar sakte hain."
+        "Scroll screen down" -> "Current page ko neeche ki taraf scroll karta hai. Voice: “Neeche scroll karo”."
+        "Scroll screen up" -> "Current page ko upar ki taraf scroll karta hai. Voice: “Upar scroll karo”."
+        "Scroll screen left" -> "Horizontal list/page ko left taraf swipe karta hai."
+        "Scroll screen right" -> "Horizontal list/page ko right taraf swipe karta hai."
+        "Read visible screen labels" -> "Foreground app ke Accessibility labels padhta hai. Ye video ke pixels ya unlabeled images ko nahi dekh sakta."
+        "Tap a visible button or link" -> "Screen par dikh rahe button/link ka exact label type karein; JARVIS us visible control ko tap karne ki koshish karega."
+        "Enter text in focused field" -> "Pehle target app mein text box par tap karke focus karein. Yahan text likhein; JARVIS us focused field mein enter karega."
+        "Wi-Fi settings" -> "Android Wi-Fi settings kholta hai; network select/connect aap control karte hain."
+        "Bluetooth settings" -> "Bluetooth settings kholta hai; device pairing aap confirm karte hain."
+        "Display settings" -> "Brightness, display size aur screen-related Android settings kholta hai."
+        "Sound settings" -> "Ringtone, media aur notification volume ki Android settings kholta hai."
+        "Location settings" -> "Android Location settings kholta hai; location toggle aur app permissions yahan manage karein."
+        "Notification settings" -> "ChatWork ki Android notification settings kholta hai; notification categories aur permission yahan manage karein."
+        "Accessibility settings" -> "Android Accessibility settings par wapas jaakar JARVIS service ON/OFF ya review karein."
+        "ChatWork app settings" -> "ChatWork ki Android App Info screen kholta hai; permissions, battery aur app details yahan milti hain."
+        "Launch an installed app" -> "Installed apps ki list kholein; kisi app ko select karne par woh launch hoga."
+        "Back to Assistant Tools" -> "Assistant Tools page par wapas jaata hai."
+        else -> ""
     }
 
     private fun showInstalledApps() {
@@ -82,6 +131,71 @@ class MobileControlActivity : Activity() {
                     catch (_: Exception) { Toast.makeText(this, "Unable to open this app.", Toast.LENGTH_SHORT).show() }
                 }
             }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun openSetting(action: String, extraKey: String? = null, extraValue: String? = null, data: android.net.Uri? = null) {
+        runCatching {
+            val intent = Intent(action)
+            if (extraKey != null && extraValue != null) intent.putExtra(extraKey, extraValue)
+            if (data != null) intent.data = data
+            startActivity(intent)
+        }.onFailure {
+            Toast.makeText(this, "Android could not open that Settings page.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun horizontalScroll(toRight: Boolean) {
+        val service = MobileControlServiceRegistry.service
+        if (service == null) {
+            Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val sent = if (toRight) service.swipeScreen(0.15f, 0.5f, 0.85f, 0.5f, 420L)
+            else service.swipeScreen(0.85f, 0.5f, 0.15f, 0.5f, 420L)
+        Toast.makeText(this, if (sent) "Horizontal scroll gesture sent." else "Gesture was blocked or unavailable on this screen.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showVisibleScreen() {
+        val service = MobileControlServiceRegistry.service
+        if (service == null) {
+            Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse {
+            "Could not inspect the active screen: ${it.message ?: "accessibility read failed"}"
+        }
+        val body = TextView(this).apply { text = snapshot; setPadding(20, 16, 20, 16) }
+        AlertDialog.Builder(this).setTitle("Visible screen labels")
+            .setView(ScrollView(this).apply { addView(body) })
+            .setPositiveButton("Close", null).show()
+    }
+
+    private fun tapVisibleControl() {
+        val input = EditText(this).apply { hint = "Exact visible button or link label" }
+        AlertDialog.Builder(this).setTitle("Tap visible control").setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Tap") { _, _ ->
+                val target = input.text.toString().trim()
+                val sent = target.isNotBlank() &&
+                    runCatching { MobileControlServiceRegistry.service?.clickVisibleText(target) == true }.getOrDefault(false)
+                Toast.makeText(this, if (sent) "Tap action sent." else "Control not found, blocked, or Mobile Control is disabled.", Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
+    private fun enterTextInFocusedField() {
+        val input = EditText(this).apply {
+            hint = "Text to enter in the currently focused field"
+            minLines = 2
+            maxLines = 5
+        }
+        AlertDialog.Builder(this).setTitle("Enter text").setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Enter") { _, _ ->
+                val value = input.text.toString()
+                val sent = value.isNotBlank() &&
+                    runCatching { MobileControlServiceRegistry.service?.setTextInFocusedField(value) == true }.getOrDefault(false)
+                Toast.makeText(this, if (sent) "Text entry action sent." else "No safe focused text field was found.", Toast.LENGTH_LONG).show()
+            }.show()
     }
 
     private fun refreshStatus() {

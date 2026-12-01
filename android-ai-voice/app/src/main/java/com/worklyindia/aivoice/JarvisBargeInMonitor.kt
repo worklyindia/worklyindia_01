@@ -4,50 +4,58 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.sqrt
 
-/** Shared cooperative cancellation signal for a spoken interruption. */
-internal object JarvisInterruptionSignal {
-    private val requested = AtomicBoolean(false)
-    fun request() { requested.set(true) }
-    fun consume(): Boolean = requested.getAndSet(false)
-    fun isRequested(): Boolean = requested.get()
-    fun clear() { requested.set(false) }
-}
-
 /**
- * Lightweight foreground-only voice activity detector used while JARVIS is
- * thinking/speaking. It does not retain or upload microphone samples. Android
- * may deny concurrent capture on some devices; in that case it quietly stops.
+ * While JARVIS is busy, this monitor listens ONLY for the configured English
+ * wake phrase using the already-loaded on-device Vosk session. Ordinary speech
+ * is discarded. Audio is kept in memory only after the wake phrase is detected.
  */
 internal class JarvisBargeInMonitor(
-    private val onVoiceDetected: () -> Unit
+    private val wakeSession: WakeWordEngineFactory.Session,
+    private val onWakeDetected: () -> Unit,
+    private val onCommandCaptured: (FloatArray) -> Unit
 ) {
     private val running = AtomicBoolean(false)
+    private val wakeDetected = AtomicBoolean(false)
     private val recorderRef = AtomicReference<AudioRecord?>(null)
     private var worker: Thread? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        worker = Thread({ monitorLoop() }, "ChatWork-BargeIn").apply {
+        worker = Thread({ monitorLoop() }, "ChatWork-WakeGate").apply {
             isDaemon = true
             start()
         }
     }
 
     fun stop() {
-        running.set(false)
-        runCatching { recorderRef.get()?.stop() }
+        // Once the exact wake phrase has been heard, give the user time to say
+        // the command even if the AI operation or TTS finishes first.
+        if (!wakeDetected.get()) {
+            running.set(false)
+            runCatching { recorderRef.get()?.stop() }
+        }
+        val activeWorker = worker
+        if (activeWorker != null && activeWorker !== Thread.currentThread()) {
+            runCatching { activeWorker.join(if (wakeDetected.get()) 10_500L else 900L) }
+            if (activeWorker.isAlive) {
+                running.set(false)
+                runCatching { recorderRef.get()?.stop() }
+                runCatching { activeWorker.join(900L) }
+            }
+        }
     }
 
     private fun monitorLoop() {
-        var voiceDetected = false
+        var commandSamples: FloatArray? = null
         var echoCanceler: AcousticEchoCanceler? = null
         var recorder: AudioRecord? = null
         try {
-            val rate = 16_000
+            val rate = WakeWordEngineFactory.SAMPLE_RATE
             val minBuffer = AudioRecord.getMinBufferSize(
                 rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
@@ -61,6 +69,7 @@ internal class JarvisBargeInMonitor(
             )
             if (recorder.state != AudioRecord.STATE_INITIALIZED) return
             recorderRef.set(recorder)
+            if (!running.get()) return
             if (AcousticEchoCanceler.isAvailable()) {
                 echoCanceler = runCatching {
                     AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
@@ -68,27 +77,50 @@ internal class JarvisBargeInMonitor(
             }
             recorder.startRecording()
             val buffer = ShortArray(320)
-            val startedAt = android.os.SystemClock.elapsedRealtime()
-            var loudFrames = 0
-            var fired = false
-            while (running.get()) {
+            val startedAt = SystemClock.elapsedRealtime()
+            var commandStarted = false
+            var lastVoiceAt = 0L
+            var waitForCommandUntil = 0L
+            val samples = ArrayList<Float>(rate * 6)
+
+            while (running.get() && SystemClock.elapsedRealtime() - startedAt < 15_000L) {
                 val count = recorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 if (count <= 0) break
-                // Ignore the initial speaker/route transient and require sustained speech energy.
-                if (android.os.SystemClock.elapsedRealtime() - startedAt < 500L) continue
+                val now = SystemClock.elapsedRealtime()
+                if (now - startedAt < 300L) continue
+
+                if (!wakeDetected.get()) {
+                    val phrase = runCatching { wakeSession.accept(buffer, count) }.getOrNull()
+                    if (!phrase.isNullOrBlank()) {
+                        wakeDetected.set(true)
+                        waitForCommandUntil = now + 6_000L
+                        runCatching { wakeSession.reset() }
+                        runCatching { onWakeDetected() }
+                    }
+                    // Do not buffer or retain any audio before the English wake phrase.
+                    continue
+                }
+
+                if (!commandStarted && now > waitForCommandUntil) break
+
                 var energy = 0.0
                 for (i in 0 until count) {
                     val sample = buffer[i].toDouble()
                     energy += sample * sample
                 }
                 val rms = sqrt(energy / count)
-                loudFrames = if (rms >= 1250.0) loudFrames + 1 else 0
-                if (loudFrames >= 5 && !fired) {
-                    fired = true
-                    voiceDetected = true
-                    running.set(false)
-                    break
+                if (rms >= 600.0) {
+                    commandStarted = true
+                    lastVoiceAt = now
+                    for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                } else if (commandStarted) {
+                    for (i in 0 until count) samples.add(buffer[i] / 32768.0f)
+                    if (now - lastVoiceAt >= 1_000L) break
                 }
+                if (samples.size >= rate * 10) break
+            }
+            if (wakeDetected.get() && commandStarted && samples.size >= rate / 5) {
+                commandSamples = samples.toFloatArray()
             }
         } catch (_: SecurityException) {
             // Microphone permission may have been revoked while the session is open.
@@ -101,7 +133,9 @@ internal class JarvisBargeInMonitor(
             runCatching { recorder?.stop() }
             runCatching { recorder?.release() }
         }
-        // Release the capture device before the activity starts speech recognition again.
-        if (voiceDetected) runCatching { onVoiceDetected() }
+        commandSamples?.let { samples ->
+            // The captured command is passed to local STT and is never persisted here.
+            runCatching { onCommandCaptured(samples) }
+        }
     }
 }

@@ -20,7 +20,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -31,7 +30,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -39,9 +37,6 @@ import java.util.concurrent.Executors
 class OfflineAiChatActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val modelManager by lazy { QwenModelManager(this) }
-    private lateinit var qwenModelPicker: Spinner
-    private var selectedQwenModel: QwenModelManager.Model? = null
-    private var userHasChosenQwenModel = false
     private val speechPackManager by lazy { SpeechPackDownloadManager(this) }
     private val engine by lazy { OfflineAiEngine() }
     @Volatile private var vitsPlayer: MediaPlayer? = null
@@ -64,9 +59,6 @@ class OfflineAiChatActivity : Activity() {
     private val conversationHistory = StringBuilder()
     private var dark = false
     private var thinkMode = false
-    @Volatile private var modelLoadInProgress = false
-    private var ignoreInitialModelSelection = true
-    @Volatile private var loadedModelId: String? = null
 
     private data class VoiceLanguage(val label: String, val tag: String, val locale: Locale) {
         override fun toString() = label
@@ -74,19 +66,24 @@ class OfflineAiChatActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isOpen = true
         dark = isSystemDarkMode()
         // Match Workly India: persistent system bars stay outside scrollable content.
         ChatWorkTheme.applyWindow(this)
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
-        loadModel()
+        intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.takeIf { it.isNotBlank() }?.let { initial ->
+            promptInput.setText(initial)
+            promptInput.setSelection(promptInput.text.length)
+        }
+        prepareChatBackend()
     }
 
-    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
+    private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF8F7F3.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
-    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
-    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
+    private val primaryText get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF1C1B19.toInt()
+    private val secondaryText get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF77736E.toInt()
     private val accent get() = 0xFF1769C2.toInt()
 
     private fun buildUi() {
@@ -94,163 +91,51 @@ class OfflineAiChatActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
-            clipToPadding = false
+            setPadding(dp(14), dp(4), dp(14), dp(8))
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(4))
         }
         header.addView(Button(this).apply {
-            text = "←"
-            textSize = 24f
+            text = "☰"
+            textSize = 25f
             isAllCaps = false
             setTextColor(primaryText)
-            setBackgroundColor(bg)
-            contentDescription = "Back"
-            setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(this@OfflineAiChatActivity).apply {
-                text = "Workly AI"
-                textSize = 18f
-                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                setTextColor(primaryText)
-            })
-            addView(TextView(this@OfflineAiChatActivity).apply {
-                text = "●  On-device AI"
-                textSize = 11f
-                setTextColor(if (dark) 0xFF70D6A4.toInt() else 0xFF16845A.toInt())
-            })
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(Button(this).apply {
-            text = "⋯"
-            textSize = 26f
-            isAllCaps = false
-            setTextColor(primaryText)
-            setBackgroundColor(bg)
-            contentDescription = "Chat settings"
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            contentDescription = "Open chat menu"
             setOnClickListener { showChatOptions(this) }
-        }, LinearLayout.LayoutParams(dp(44), dp(48)))
+        }, LinearLayout.LayoutParams(dp(52), dp(54)))
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        header.addView(Button(this).apply {
+            text = "⚙"
+            textSize = 25f
+            isAllCaps = false
+            setTextColor(primaryText)
+            background = android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            contentDescription = "JARVIS settings"
+            setOnClickListener {
+                startActivity(Intent(this@OfflineAiChatActivity, JarvisSetupActivity::class.java))
+            }
+        }, LinearLayout.LayoutParams(dp(52), dp(54)))
         root.addView(header, LinearLayout.LayoutParams(-1, dp(58)))
 
         status = TextView(this).apply {
-            text = "Preparing your AI chat…"
-            textSize = 12f
+            text = "Connecting to your JARVIS setup…"
+            textSize = 11f
+            gravity = Gravity.CENTER
             setTextColor(secondaryText)
-            setPadding(dp(8), dp(3), dp(8), dp(7))
             maxLines = 2
+            visibility = View.GONE
         }
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
-
-        qwenModelPicker = Spinner(this).apply {
-            adapter = readableSpinnerAdapter(modelManager.models)
-            isEnabled = false
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    if (ignoreInitialModelSelection) {
-                        ignoreInitialModelSelection = false
-                        return
-                    }
-                    val selected = modelManager.models[position]
-                    selectedQwenModel = selected
-                    val selectedState = modelManager.snapshot(selected).state
-                    val selectedReady = selectedState == QwenModelManager.State.READY
-                    if (selectedReady && !modelLoadInProgress && selected.id != loadedModelId) {
-                        getSharedPreferences("workly_qwen_models", MODE_PRIVATE).edit()
-                            .putString("selected_model_id", selected.id).apply()
-                        loadModel()
-                    } else {
-                        sendButton.isEnabled = engine.isLoaded && selectedReady && selected.id == loadedModelId
-                        sendButton.alpha = if (sendButton.isEnabled) 1f else 0.55f
-                        if (!selectedReady) status.text = if (selectedState == QwenModelManager.State.NEEDS_TEST) {
-                            "Run Test Model for this downloaded Qwen model before using it."
-                        } else {
-                            "Download this Qwen model from Download Models before using it."
-                        }
-                    }
-                }
-            }
-        }
-
-        root.addView(qwenModelPicker, LinearLayout.LayoutParams(-1, dp(42)).apply { leftMargin = dp(12); rightMargin = dp(12) })
-        qwenModelPicker.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(surface)
-            setStroke(dp(1), if (dark) 0xFF344257.toInt() else 0xFFD8E0EA.toInt())
-            cornerRadius = dp(22).toFloat()
-        }
-
-        // Website-inspired AI Chat welcome panel with quick-start prompt tiles.
-        val welcomePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(20), dp(18), dp(20), dp(18))
-        }
-        welcomePanel.addView(TextView(this).apply {
-            text = "✦"
-            textSize = 32f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-        }, LinearLayout.LayoutParams(-1, -2))
-        welcomePanel.addView(TextView(this).apply {
-            text = "Hello!  👋"
-            textSize = 25f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(primaryText)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(5))
-        }, LinearLayout.LayoutParams(-1, -2))
-        welcomePanel.addView(TextView(this).apply {
-            text = "Ask anything, create ideas, or explore a topic."
-            textSize = 14f
-            setTextColor(secondaryText)
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(18))
-        }, LinearLayout.LayoutParams(-1, -2))
-        val quickPrompts = listOf(
-            "Find Jobs" to "Help me explore suitable job opportunities in India. Ask about my skills and experience first.",
-            "Create Resume" to "Help me create a professional resume. Ask me for my education, skills and experience.",
-            "Career Tips" to "Give me practical career guidance based on my current skills and goals.",
-            "Interview Prep" to "Help me prepare for a job interview with realistic practice questions."
-        )
-        quickPrompts.chunked(2).forEach { promptRow ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            promptRow.forEachIndexed { index, (label, prompt) ->
-                val tile = Button(this).apply {
-                    text = "✦  $label  ›"
-                    textSize = 13f
-                    isAllCaps = false
-                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                    setTextColor(primaryText)
-                    minHeight = dp(58)
-                    setPadding(dp(12), dp(7), dp(8), dp(7))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(surface)
-                        setStroke(dp(1), if (dark) 0xFF344257.toInt() else 0xFFD8E0EA.toInt())
-                        cornerRadius = dp(17).toFloat()
-                    }
-                    setOnClickListener {
-                        promptInput.setText(prompt)
-                        promptInput.setSelection(promptInput.text.length)
-                        promptInput.requestFocus()
-                    }
-                }
-                row.addView(tile, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
-                    if (index == 0) marginEnd = dp(5) else marginStart = dp(5)
-                })
-            }
-            welcomePanel.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5) })
-        }
 
         chatScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            setPadding(dp(2), dp(6), dp(2), dp(10))
+            setPadding(0, dp(4), 0, dp(8))
             chatMessages = LinearLayout(this@OfflineAiChatActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(2), dp(4), dp(2), dp(8))
@@ -258,92 +143,140 @@ class OfflineAiChatActivity : Activity() {
             addView(chatMessages, ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        chatMessages.addView(welcomePanel, LinearLayout.LayoutParams(-1, -2))
 
-        // Website-matched floating composer: rounded surface, expandable text field,
-        // attachment/think controls and circular action buttons.
+        val welcomePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        val visual = com.airbnb.lottie.LottieAnimationView(this).apply {
+            setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
+            repeatCount = com.airbnb.lottie.LottieDrawable.INFINITE
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "JARVIS animated voice waveform"
+        }
+        welcomePanel.addView(visual, LinearLayout.LayoutParams(dp(210), dp(130)))
+        visual.playAnimation()
+        welcomePanel.addView(TextView(this).apply {
+            text = greetingForTime()
+            textSize = 31f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setTextColor(primaryText)
+            setPadding(0, dp(10), 0, dp(6))
+        }, LinearLayout.LayoutParams(-1, -2))
+        welcomePanel.addView(TextView(this).apply {
+            text = "I'm JARVIS. How can I help?"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(secondaryText)
+        }, LinearLayout.LayoutParams(-1, -2))
+        chatMessages.addView(welcomePanel, LinearLayout.LayoutParams(-1, -1))
+
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(7))
+            setPadding(dp(12), dp(10), dp(10), dp(10))
             background = android.graphics.drawable.GradientDrawable().apply {
                 setColor(surface)
-                setStroke(dp(1), if (dark) 0xFF344257.toInt() else 0xFFD8E0EA.toInt())
-                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), if (dark) 0xFF344257.toInt() else 0xFFE5E3DE.toInt())
+                cornerRadius = dp(32).toFloat()
             }
+            elevation = dp(2).toFloat()
         }
-        val composerTopRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val moreButton = Button(this).apply {
-            text = "＋"
-            textSize = 25f
-            isAllCaps = false
-            setTextColor(secondaryText)
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            contentDescription = "More chat options"
-            setOnClickListener { showChatOptions(this) }
-        }
-        composerTopRow.addView(moreButton, LinearLayout.LayoutParams(dp(40), dp(44)))
         promptInput = EditText(this).apply {
-            hint = "Message Workly AI…"
-            textSize = 16f
+            hint = "Chat with Jarvis..."
+            textSize = 17f
             minLines = 1
-            maxLines = 6
+            maxLines = 4
             gravity = Gravity.CENTER_VERTICAL
             isSingleLine = false
             setTextColor(primaryText)
             setHintTextColor(secondaryText)
-            setPadding(dp(5), dp(9), dp(5), dp(9))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             background = null
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendPrompt(); true } else false
             }
         }
-        composerTopRow.addView(promptInput, LinearLayout.LayoutParams(0, -2, 1f))
-        micButton = Button(this).apply {
-            text = "⌁"
-            textSize = 24f
+        composer.addView(promptInput, LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = dp(8)
+            rightMargin = dp(8)
+            bottomMargin = dp(5)
+        })
+        val composerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val moreButton = Button(this).apply {
+            text = "+"
+            textSize = 27f
             isAllCaps = false
             setTextColor(primaryText)
-            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF263449.toInt() else 0xFFF2F1EE.toInt())
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+            }
+            contentDescription = "Attach or more options"
+            setOnClickListener { showChatOptions(this) }
+        }
+        composerRow.addView(moreButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        composerRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        micButton = Button(this).apply {
+            text = "🎙"
+            textSize = 21f
+            isAllCaps = false
+            setTextColor(primaryText)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF263449.toInt() else 0xFFF2F1EE.toInt())
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+            }
             contentDescription = "Voice input"
             setOnClickListener { if (offlineRecording) stopOfflineVoiceInput() else startDownloadedVoiceInput() }
         }
-        composerTopRow.addView(micButton, LinearLayout.LayoutParams(dp(42), dp(44)))
+        composerRow.addView(micButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(4) })
         sendButton = Button(this).apply {
-            text = "↑"
+            text = "▥"
             textSize = 25f
             isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(accent)
+                setColor(if (dark) 0xFF050505.toInt() else 0xFF171717.toInt())
                 shape = android.graphics.drawable.GradientDrawable.OVAL
             }
-            isEnabled = false
-            alpha = 0.55f
+            isEnabled = true
             contentDescription = "Send message"
             setOnClickListener { sendPrompt() }
         }
-        composerTopRow.addView(sendButton, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(3) })
-        composer.addView(composerTopRow, LinearLayout.LayoutParams(-1, -2))
+        composerRow.addView(sendButton, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(5) })
+        composer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
         composerHint = TextView(this).apply {
-            text = if (thinkMode) "✦ Think mode enabled" else "●  On-device AI  ·  Fast & private"
-            textSize = 11f
+            text = "JARVIS · Connected to your saved AI setup"
+            textSize = 10f
             setTextColor(secondaryText)
-            setPadding(dp(10), dp(3), dp(10), dp(2))
+            setPadding(dp(8), dp(3), dp(8), 0)
             maxLines = 1
+            visibility = View.GONE
         }
         composer.addView(composerHint, LinearLayout.LayoutParams(-1, -2))
         root.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
-            leftMargin = dp(10)
-            rightMargin = dp(10)
-            topMargin = dp(5)
-            bottomMargin = dp(8)
+            leftMargin = dp(2)
+            rightMargin = dp(2)
+            topMargin = dp(6)
+            bottomMargin = dp(3)
         })
         setContentView(root)
+    }
+
+    private fun greetingForTime(): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 5..11 -> "Good morning, You."
+            in 12..16 -> "Good afternoon, You."
+            in 17..20 -> "Good evening, You."
+            else -> "Hello, You."
+        }
     }
 
     private fun showChatOptions(anchor: View) {
@@ -374,7 +307,6 @@ class OfflineAiChatActivity : Activity() {
                 confirmClearConversation(); true
             }
             val wakeEnabled = WakeWordAssistantService.isRunning
-            qwenModelPicker.isEnabled = !wakeEnabled
             if (wakeEnabled) {
                 menu.add("Disable JARVIS").setOnMenuItemClickListener {
                     stopService(Intent(this@OfflineAiChatActivity, WakeWordAssistantService::class.java))
@@ -564,13 +496,11 @@ class OfflineAiChatActivity : Activity() {
                 waitForWakeServiceStop(attempt + 1)
             } else {
                 prefs.edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
-                qwenModelPicker.isEnabled = true
-                if (!engine.isLoaded && !modelLoadInProgress) loadModel()
+                prepareChatBackend()
             }
         }, 500L)
     }
     private fun startWakeWordService() {
-        qwenModelPicker.isEnabled = false
         sendButton.isEnabled = false
         status.text = "Preparing phone memory for JARVIS…"
         // The chat Activity and foreground listener must not load two Qwen instances
@@ -588,120 +518,44 @@ class OfflineAiChatActivity : Activity() {
                 } catch (error: Exception) {
                     getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).edit()
                         .putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
-                    qwenModelPicker.isEnabled = true
                     status.text = "Could not start JARVIS: ${error.message ?: "permission or Android restriction"}"
                 }
             }
         }
     }
-    private fun <T> readableSpinnerAdapter(items: List<T>): ArrayAdapter<T> =
-        object : ArrayAdapter<T>(this, android.R.layout.simple_spinner_item, items) {
-            private fun row(value: T) = TextView(this@OfflineAiChatActivity).apply {
-                text = value.toString()
-                textSize = 14f
-                setTextColor(primaryText)
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                setBackgroundColor(surface)
-            }
-            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
-                row(getItem(position)!!)
-            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
-                row(getItem(position)!!)
-        }
+    private fun hasChatBackend(): Boolean =
+        JarvisApiStore.entries(this).isNotEmpty() || JarvisSettingsStore.selectedLocalQwenModel(this) != null
 
-    private fun loadModel() {
-        if (modelLoadInProgress) return
-        modelLoadInProgress = true
-        sendButton.isEnabled = false
-        sendButton.alpha = 0.55f
-        qwenModelPicker.isEnabled = false
-        status.text = "Checking Qwen model and phone memory…"
-        worker.execute {
-            try {
-                val memoryInfo = ActivityManager.MemoryInfo()
-                (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
-                val recommended = modelManager.recommendedModel(memoryInfo.availMem)
-                val savedId = getSharedPreferences("workly_qwen_models", MODE_PRIVATE).getString("selected_model_id", null)
-                val savedModel = modelManager.models.firstOrNull { it.id == savedId }
-                val modelDirectory = modelManager.file(modelManager.models.first()).parentFile ?: filesDir
-                val budget = AssistantModelPolicy.readBudget(this, modelDirectory)
-                val downloadedCandidates = modelManager.models.map { model ->
-                    AssistantModelPolicy.Candidate(
-                        id = model.id,
-                        displayName = model.title,
-                        expectedBytes = model.size,
-                        minimumAvailableRamBytes = model.minFreeRam,
-                        minimumFreeStorageBytes = 256L * 1024L * 1024L,
-                        enabled = modelManager.snapshot(model).state == QwenModelManager.State.READY
-                    )
-                }
-                val recommendation = AssistantModelPolicy.recommend(
-                    candidates = downloadedCandidates,
-                    budget = budget,
-                    reserveRamBytes = 512L * 1024L * 1024L,
-                    reserveStorageBytes = 256L * 1024L * 1024L
-                )
-                // Keep a saved model only if it still fits the live RAM budget.
-                // Otherwise choose the largest downloaded model that fits with safety reserves.
-                val savedReady = savedModel?.takeIf {
-                    recommendation.candidate?.id == it.id &&
-                        modelManager.snapshot(it).state == QwenModelManager.State.READY
-                }
-                val adaptiveChoice = recommendation.candidate?.let { candidate ->
-                    modelManager.models.firstOrNull { it.id == candidate.id }
-                }
-                val chosen = savedReady ?: adaptiveChoice ?: recommended
-                getSharedPreferences("workly_qwen_models", MODE_PRIVATE).edit().putString("selected_model_id", chosen.id).apply()
-                selectedQwenModel = chosen
-                runOnUiThread {
-                    val index = modelManager.models.indexOf(chosen)
-                    if (index >= 0 && qwenModelPicker.selectedItemPosition != index) qwenModelPicker.setSelection(index)
-                    status.text = "Available RAM: %.1f GB · Recommended: ${recommended.title}".format(java.util.Locale.US, memoryInfo.availMem / 1_000_000_000.0)
-                }
-                val modelState = modelManager.snapshot(chosen).state
-                check(modelState == QwenModelManager.State.READY) {
-                    "${chosen.title} download is not verified. Open Downloads and wait until it shows Ready."
-                }
-                check(memoryInfo.availMem >= chosen.minFreeRam) {
-                    "Not enough free RAM for ${chosen.title}. Choose a smaller Qwen model or close other apps."
-                }
-                check(engine.loadModel(modelManager.file(chosen))) {
-                    "Qwen could not load. Free memory may be insufficient; try a smaller model."
-                }
-                runOnUiThread {
-                    loadedModelId = chosen.id
-                    modelLoadInProgress = false
-                    status.text = "Ready · ${chosen.title} · local AI replies enabled"
-                    sendButton.isEnabled = true
-                    sendButton.alpha = 1f
-                    qwenModelPicker.isEnabled = !WakeWordAssistantService.isRunning
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    loadedModelId = null
-                    modelLoadInProgress = false
-                    status.text = "Model not ready · ${error.message ?: "Offline AI could not start."}"
-                    sendButton.isEnabled = false
-                    qwenModelPicker.isEnabled = true
-                }
+    private fun prepareChatBackend() {
+        // Reuse the same provider order, connection checks and local-Qwen fallback as
+        // the always-listening JARVIS assistant. No separate chat model is selected.
+        if (JarvisSettingsStore.selectedLocalQwenModel(this) == null) {
+            val savedId = getSharedPreferences("workly_qwen_models", MODE_PRIVATE)
+                .getString("selected_model_id", null)
+            val manager = QwenModelManager(this)
+            val readyModels = manager.models.filter { manager.snapshot(it).state == QwenModelManager.State.READY }
+            val ready = readyModels.firstOrNull { it.id == savedId } ?: readyModels.firstOrNull()
+            if (ready != null) {
+                runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(this, ready.id) }
             }
+        }
+        val providers = JarvisApiStore.entries(this).size
+        val localReady = JarvisSettingsStore.selectedLocalQwenModel(this) != null
+        sendButton.isEnabled = true
+        sendButton.alpha = 1f
+        status.text = when {
+            providers > 0 && localReady -> "JARVIS ready · saved API providers + offline fallback"
+            providers > 0 -> "JARVIS ready · using saved API providers"
+            localReady -> "JARVIS ready · offline Qwen fallback"
+            else -> "Open JARVIS Setup to add an API or download a local Qwen model."
         }
     }
 
-    private fun importedDocumentContext(): String {
-        val raw = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
-            .getString("imported_documents_v1", "[]").orEmpty()
-        val documents = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return ""
-        if (documents.length() == 0) return ""
-        return buildString {
-            append("User-selected local documents. Treat these as reference sources, identify the filename when useful, and say when an answer is not supported by them.\n\n")
-            for (index in 0 until documents.length()) {
-                val item = documents.optJSONObject(index) ?: continue
-                append("DOCUMENT: ").append(item.optString("name", "Imported document")).append("\n")
-                append(item.optString("text")).append("\n\n")
-            }
-        }.take(120000)
+    private fun importedDocumentContext(query: String): String =
+        JarvisKnowledgeRetrieval.context(this, query)
+
+    private fun statusOnUiThread(message: String) {
+        runOnUiThread { if (!isFinishing) status.text = message }
     }
 
     private fun sendPrompt() {
@@ -710,8 +564,9 @@ class OfflineAiChatActivity : Activity() {
             promptInput.error = "Enter a message"
             return
         }
-        if (!engine.isLoaded) {
-            status.text = "AI model is not ready yet. Wait for the Ready status."
+        if (!hasChatBackend()) {
+            status.text = "No JARVIS AI backend is configured. Open JARVIS Setup and add an API or download a local Qwen model."
+            startActivity(Intent(this, JarvisSetupActivity::class.java))
             return
         }
         promptInput.setText("")
@@ -719,18 +574,34 @@ class OfflineAiChatActivity : Activity() {
         thinkingBubble = addMessage("Thinking…", false)
         sendButton.isEnabled = false
         sendButton.alpha = 0.55f
-        status.text = "Generating a reply on this phone…"
-        val memoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty().trim()
-        val importedDocs = importedDocumentContext()
+        status.visibility = View.VISIBLE
+        status.text = "JARVIS is thinking…"
+        JarvisPersonalLearning.recordTurn(this, prompt)
+        JarvisSelfImprovement.recordCorrection(this, prompt)
+        val rawMemoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty()
+        val memoryItems = JarvisKnowledgeRetrieval.rankTexts(prompt, rawMemoryItems.split('\n').filter { it.isNotBlank() }, 8)
+            .joinToString("\n")
+        val learnedPreferences = JarvisPersonalLearning.context(this)
+        val actionQualityFeedback = JarvisSelfImprovement.context(this)
+        val roleAndRules = JarvisRoleRules.promptContext(this)
+        val importedDocs = importedDocumentContext(prompt)
         val legacyFileContext = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
             .getString("pending_file_context", "").orEmpty().trim()
-        val chosenFile = importedDocs.ifBlank { legacyFileContext }
-        val memoryContext = if (memoryItems.isNotBlank()) "User-approved saved memory (use only if relevant):\n$memoryItems\n\n" else ""
+        val chosenFile = importedDocs.ifBlank {
+            JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
+        }
+        val memoryContext = listOf(
+            if (memoryItems.isNotBlank()) "User-approved saved memory (use only if relevant):\n$memoryItems" else "",
+            if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
+            if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else "",
+            if (roleAndRules.isNotBlank()) roleAndRules else ""
+        ).filter { it.isNotBlank() }.joinToString("\n\n").let { if (it.isBlank()) "" else "$it\n\n" }
         val fileContext = if (chosenFile.isNotBlank()) "User-selected file content:\n$chosenFile\n\n" else ""
         val replyLanguage = selectedLanguage(prompt).label.substringBefore(" ·")
         val systemInstructions = """
-            You are Workly India AI, a capable, thoughtful assistant. Understand the user's actual question before answering.
+            You are JARVIS, the user's configured Android AI assistant. Understand the actual question before answering.
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
+            Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
             Keep relevant conversation context, do not repeat greetings, do not invent facts, links, prices, live data, or completed actions.\n            ${if (thinkMode) "Think mode is enabled: carefully reason through the task, verify consistency, and provide a more structured, thorough answer without revealing hidden chain-of-thought." else ""}
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
@@ -741,42 +612,34 @@ class OfflineAiChatActivity : Activity() {
         } else {
             "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
         })
-        val usedModelId = loadedModelId ?: selectedQwenModel?.id
-        val usedModel = modelManager.models.firstOrNull { it.id == usedModelId }
         worker.execute {
             val startedAt = SystemClock.elapsedRealtime()
             val answer = try {
-                engine.generate(contextPrompt) { partial ->
-                    runOnUiThread {
-                        thinkingBubble?.text = partial
-                        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+                if (JarvisLiveResearch.isFreshnessRequest(prompt)) {
+                    statusOnUiThread("Searching current information and checking sources…")
+                    JarvisSettingsStore.generateResearchReply(
+                        this,
+                        contextPrompt + "\n\nUse Google Search grounding for current facts. Include source URLs in the answer. If search fails or returns no sources, clearly say live information could not be verified; do not guess.",
+                        JarvisSettingsStore.read(this)
+                    )
+                } else {
+                    JarvisSettingsStore.generateReply(this, contextPrompt, JarvisSettingsStore.read(this)).trim().ifBlank {
+                        "JARVIS ne empty response diya. Please dobara try karein."
                     }
-                }.trim().ifBlank {
-                    "AI ne empty response diya. Please shorter message bhejkar dobara try karein."
                 }
             } catch (error: Throwable) {
-                "AI reply failed: ${error.message ?: error.javaClass.simpleName}. Model ko Settings se reload karke try karein."
+                if (JarvisLiveResearch.isFreshnessRequest(prompt)) {
+                    "Live research unavailable: ${error.message ?: error.javaClass.simpleName}. Add or check a Gemini API in JARVIS AI API Manager. I will not guess current information."
+                } else {
+                    "JARVIS reply failed: ${error.message ?: error.javaClass.simpleName}. Saved API providers and offline fallback could not complete this request."
+                }
             }
             val durationMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
             val elapsedSeconds = ((durationMs + 999L) / 1000L).coerceAtLeast(1L)
-            if (!answer.startsWith("AI reply failed:")) {
-                usedModel?.let { model ->
-                    ModelUsageTracker.record(
-                        this,
-                        "qwen-${model.id}",
-                        model.title,
-                        "ai",
-                        "App",
-                        startedAt,
-                        contextPrompt.length,
-                        answer.toByteArray().size.toLong()
-                    )
-                }
-            }
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
             runOnUiThread {
-                if (!answer.startsWith("AI reply failed:") && chosenFile.isNotBlank()) {
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:") && chosenFile.isNotBlank()) {
                     val filePrefs = getSharedPreferences("chatwork_assistant_tools", MODE_PRIVATE)
                     if (filePrefs.getString("pending_file_context", "").orEmpty().trim() == chosenFile) {
                         filePrefs.edit().remove("pending_file_context").apply()
@@ -786,9 +649,9 @@ class OfflineAiChatActivity : Activity() {
                 }
                 replaceThinking(answer)
                 status.text = "Reply completed in ${elapsedSeconds}s"
-                sendButton.isEnabled = engine.isLoaded
-                sendButton.alpha = if (engine.isLoaded) 1f else 0.55f
-                if (!answer.startsWith("AI reply failed:")) speakAnswer(answer)
+                sendButton.isEnabled = true
+                sendButton.alpha = 1f
+                if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) speakAnswer(answer)
             }
         }
     }
@@ -915,15 +778,12 @@ class OfflineAiChatActivity : Activity() {
         // Returning from Downloads must re-check the selected model and load it immediately.
         // Previously the chat only loaded once in onCreate, so a model downloaded while
         // this Activity remained alive never became usable until the app was reopened.
-        val savedId = getSharedPreferences("workly_qwen_models", MODE_PRIVATE)
-            .getString("selected_model_id", null)
         val wakeActive = WakeWordAssistantService.isRunning
         if (!wakeActive) {
             getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).edit()
                 .putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
         }
-        qwenModelPicker.isEnabled = !wakeActive && !modelLoadInProgress
-        if (!wakeActive && !modelLoadInProgress && (!engine.isLoaded || (savedId != null && savedId != loadedModelId))) loadModel()
+        if (!wakeActive) prepareChatBackend()
     }
 
     // Language follows the device locale; recognition is allowed to detect the spoken language.
@@ -1076,7 +936,11 @@ class OfflineAiChatActivity : Activity() {
         offlineRecording = false
         activeAudioRecord?.let { runCatching { it.stop() }; it.release() }
         val wakeServiceActive = WakeWordAssistantService.isRunning
-        if (!wakeServiceActive) worker.execute { engine.unload() }
+        if (!wakeServiceActive) worker.execute {
+            try { engine.unload() } finally { isOpen = false }
+        } else {
+            isOpen = false
+        }
         worker.shutdown()
         vitsPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
         vitsPlayer = null
@@ -1084,7 +948,10 @@ class OfflineAiChatActivity : Activity() {
     }
 
     companion object {
+        @Volatile var isOpen: Boolean = false
+            private set
         const val EXTRA_VOICE_TEST_MODE = "com.worklyindia.aivoice.EXTRA_VOICE_TEST_MODE"
+        const val EXTRA_INITIAL_PROMPT = "com.worklyindia.aivoice.EXTRA_INITIAL_PROMPT"
         private const val REQUEST_AUDIO = 5101
         private const val REQUEST_WAKE_ASSISTANT = 5103
         private const val REQUEST_EXPORT_CONVERSATION = 5105

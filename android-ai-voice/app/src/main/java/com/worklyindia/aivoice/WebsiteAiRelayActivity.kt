@@ -73,7 +73,7 @@ class WebsiteAiRelayActivity : Activity() {
                     .filter { manager.isSupported(it, memory.availMem) }
                     .maxByOrNull { it.size }
                     ?: throw IllegalStateException("No downloaded Qwen model is ready or enough free memory is unavailable.")
-                check(engine.loadModel(manager.file(chosen))) { "Qwen could not load the downloaded model." }
+                check(engine.loadModel(manager.file(chosen), this)) { "Qwen could not load the downloaded model." }
                 val inferenceStartedAt = SystemClock.elapsedRealtime()
                 val reply = engine.generate(prompt).trim()
                 check(reply.isNotBlank()) { "Qwen returned an empty reply." }

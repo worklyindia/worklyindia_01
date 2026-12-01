@@ -89,8 +89,19 @@ internal object MobileSpeechBridge {
                 finished.countDown()
             }
         }
-        if (!finished.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-            failure.set(IllegalStateException("Mobile speech recognition timed out."))
+        try {
+            if (!finished.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                failure.set(IllegalStateException("Mobile speech recognition timed out."))
+            }
+        } catch (interrupted: InterruptedException) {
+            // Barge-in cancels the recognizer intentionally. Treat that as a
+            // cancelled turn, not as a microphone-service failure.
+            if (generation.get() != session) {
+                Thread.interrupted()
+                return ""
+            }
+            Thread.currentThread().interrupt()
+            throw interrupted
         }
         main.post {
             runCatching {
@@ -184,11 +195,23 @@ internal object MobileSpeechBridge {
                 spoken.countDown()
             }
         }
-        if (!initialized.await(15, TimeUnit.SECONDS)) {
-            failure.set(IllegalStateException("Phone TTS initialization timed out."))
-        }
-        if (failure.get() == null && !spoken.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-            failure.set(IllegalStateException("Phone TTS playback timed out."))
+        try {
+            if (!initialized.await(15, TimeUnit.SECONDS)) {
+                failure.set(IllegalStateException("Phone TTS initialization timed out."))
+            }
+            if (failure.get() == null && !spoken.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+                failure.set(IllegalStateException("Phone TTS playback timed out."))
+            }
+        } catch (interrupted: InterruptedException) {
+            // Wake-word barge-in increments the speech generation and interrupts
+            // the blocking worker. End only this utterance and let the assistant
+            // process the newly captured command on its next loop.
+            if (generation.get() != session) {
+                Thread.interrupted()
+                return
+            }
+            Thread.currentThread().interrupt()
+            throw interrupted
         }
         main.post {
             runCatching {

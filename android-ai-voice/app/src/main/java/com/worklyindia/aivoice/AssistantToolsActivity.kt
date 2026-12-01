@@ -30,6 +30,7 @@ class AssistantToolsActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var assistantToggleButton: Button
     private lateinit var aiConnectionStatus: TextView
+    private lateinit var semanticModelButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,8 +56,12 @@ class AssistantToolsActivity : Activity() {
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
+        addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
+        addButton("JARVIS Self-Improvement · Action feedback") { selfImprovementSettings() }
+        addButton("JARVIS AI Roles & User Rules · Add / Edit / Delete") { manageRoleRules() }
         addButton("Import multiple text files / PDFs (up to 5)") { chooseFile() }
         addButton("Manage imported documents") { manageImportedDocuments() }
+        semanticModelButton = addButton(semanticModelLabel()) { downloadSemanticModel() }
         addButton("JARVIS Notification Intelligence") { startActivity(Intent(this, JarvisNotificationsActivity::class.java)) }
         addButton("JARVIS Call Manager · Open dialer") { openCallManager() }
         addButton("Choose contact to call") { chooseContactToCall() }
@@ -65,13 +70,32 @@ class AssistantToolsActivity : Activity() {
         addButton("Schedule phone reminder") { scheduleReminder() }
         addButton("Manage / cancel reminders") { manageReminders() }
         addButton("Add event to phone calendar") { addCalendarEvent() }
+        addButton("JARVIS MCP Connections · Servers & Tools") { startActivity(Intent(this, JarvisMcpSettingsActivity::class.java)) }
+        addButton("JARVIS Background Tasks · Status & Controls") { showBackgroundTaskControls() }
         addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
-        setContentView(root)
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        })
+        // Explicit entry points let the JARVIS agent open every Assistant Tools
+        // workflow directly, then inspect the real dialog/screen before proceeding.
         when {
+            intent.getBooleanExtra("open_test_ai_connection", false) -> testAiConnection()
+            intent.getBooleanExtra("open_add_memory", false) -> addMemory()
+            intent.getBooleanExtra("open_review_memory", false) -> reviewMemory()
+            intent.getBooleanExtra("open_role_rules", false) -> manageRoleRules()
+            intent.getBooleanExtra("open_import_documents", false) -> chooseFile()
+            intent.getBooleanExtra("open_manage_documents", false) -> manageImportedDocuments()
+            intent.getBooleanExtra("open_call_manager", false) -> openCallManager()
+            intent.getBooleanExtra("open_choose_contact", false) -> chooseContactToCall()
             intent.getBooleanExtra("open_reminder_editor", false) -> scheduleReminder()
+            intent.getBooleanExtra("open_manage_reminders", false) -> manageReminders()
             intent.getBooleanExtra("open_calendar_editor", false) -> addCalendarEvent()
+            intent.getBooleanExtra("open_installed_apps", false) -> showApps()
+            intent.getBooleanExtra("open_permission_setup", false) ->
+                startActivity(Intent(this, JarvisPermissionSetupActivity::class.java))
         }
     }
 
@@ -79,6 +103,52 @@ class AssistantToolsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::assistantToggleButton.isInitialized) refreshAssistantToggle()
+        if (::semanticModelButton.isInitialized) semanticModelButton.text = semanticModelLabel()
+    }
+
+
+    private fun showBackgroundTaskControls() {
+        val task = JarvisAgentTaskManager.current(this)
+        val summary = if (task == null) "No saved JARVIS task."
+            else "Task: ${task.request}\nState: ${task.state}\nProgress: ${task.completedSteps}/${task.totalSteps}\nLast update: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAt))}\nError: ${task.lastError.ifBlank { "None" }}"
+        val options = arrayOf("Pause task", "Resume safely", "Stop task", "Enable background monitor", "Disable background monitor")
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Background Supervisor")
+            .setMessage(summary)
+            .setItems(options) { _, which ->
+                try {
+                    when (which) {
+                        0 -> JarvisAgentTaskManager.pause(this, "Paused by user from Assistant Tools")
+                        1 -> JarvisAgentTaskManager.prepareForResume(this)
+                        2 -> JarvisAgentTaskManager.cancel(this)
+                        3 -> JarvisBackgroundSupervisor.schedule(this)
+                        4 -> JarvisBackgroundSupervisor.stop(this)
+                    }
+                    Toast.makeText(this, "Background task setting updated.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "Could not update task.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun semanticModelLabel(): String = if (JarvisSemanticModelManager.isInstalled(this))
+        "Semantic Memory Model · Ready (Multilingual E5)" else "Download Semantic Memory Model · ~475 MB (Wi-Fi)"
+
+    private fun downloadSemanticModel() {
+        if (JarvisSemanticModelManager.isInstalled(this)) {
+            Toast.makeText(this, "On-device semantic memory model is ready.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Download multilingual semantic memory?")
+            .setMessage("Downloads about 475 MB for on-device Hindi, Gujarati and English semantic search. The model runs locally; your documents and questions are not uploaded. Download starts only on unmetered Wi-Fi. It uses extra storage and RAM while searching.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Download on Wi-Fi") { _, _ ->
+                JarvisSemanticModelManager.enqueueDownload(this)
+                Toast.makeText(this, "Semantic model download queued. It will run on Wi-Fi.", Toast.LENGTH_LONG).show()
+            }.show()
     }
 
     private fun aiConnectionLabel(): String {
@@ -262,7 +332,42 @@ class AssistantToolsActivity : Activity() {
             setOnClickListener { action() }
         }
         root.addView(button)
+        val help = assistantToolHelp(label)
+        if (help.isNotBlank()) root.addView(TextView(this).apply {
+            text = help
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(12, 0, 12, 12)
+        })
         return button
+    }
+
+    /** Short, practical instructions shown directly below every Assistant Tools option. */
+    private fun assistantToolHelp(label: String): String = when {
+        label.startsWith("Download Semantic Memory") || label.startsWith("Semantic Memory Model") ->
+            "Optional multilingual embedding model (~475 MB). Download on Wi-Fi; semantic search stays on-device and falls back to lexical retrieval when the model is unavailable or RAM is low."
+        label.startsWith("AI Active") -> "JARVIS voice listening ko ON/OFF karein. Enable karte waqt language chunein aur required voice models, microphone aur notification permission complete karein."
+        label == "AI Settings / Model Downloads" -> "Voice-to-text, text-to-voice, wake-word aur offline Qwen models download, test aur manage karein. Model status READY hone ke baad hi assistant activate karein."
+        label == "Test AI Connection" -> "Configured AI providers ki API connectivity test karein. 401 aaye to API key galat/expired hai; quota ya tool error aaye to provider/model settings check karein."
+        label == "Add memory" -> "JARVIS ko yaad rakhne ke liye non-sensitive preference ya short fact save karein. Password, OTP ya private details save na karein."
+        label == "Review / edit / delete / clear memory" -> "Saved local memories kholein. Kisi item ko select karke edit/delete karein, ya Clear all se sab local memories hata dein."
+        label.startsWith("JARVIS Personal Learning") -> "Low-risk usage preferences aur coarse activity pattern learning ON/OFF karein; learned data dekhein ya clear karein."
+        label.startsWith("JARVIS Self-Improvement") -> "Action feedback dekhein aur apni correction add karein. Galat action par sahi behavior likhein; JARVIS us correction ko future actions ke liye use karega."
+        label.startsWith("JARVIS AI Roles") -> "JARVIS ke role, tone aur user-defined rules add/edit/delete karein. Rules ko clear aur specific rakhein."
+        label.startsWith("Import multiple") -> "Text files ya PDFs (maximum 5) select karein. JARVIS unke imported text ko relevant questions aur tasks ke context mein use kar sakta hai."
+        label == "Manage imported documents" -> "Imported files ki list dekhein; available options se document review ya remove karein."
+        label == "JARVIS Notification Intelligence" -> "Notifications ko inspect/manage karne wale JARVIS workflow ko kholein. Android notification access ki permission zarurat par enable karein."
+        label.startsWith("JARVIS Call Manager") -> "Phone dialer kholein. Number check karne ke baad call aap dialer se start karein."
+        label == "Choose contact to call" -> "Contacts picker se ek contact select karein; JARVIS us contact ke number ke saath dialer kholega."
+        label == "JARVIS Agent Team Manager" -> "Available agents aur unke roles/configuration manage karein; task ke liye suitable agent choose karein."
+        label == "AI Agent - Plan & Approval History" -> "AI agent ke task plans, progress aur approval history dekhein; pending ya paused task ka status samjhein."
+        label == "Schedule phone reminder" -> "Reminder ka title, date aur time set karke phone par schedule karein. Android alarm/reminder permission ki zarurat ho sakti hai."
+        label == "Manage / cancel reminders" -> "Scheduled reminders dekhein aur jis reminder ki zarurat nahi usse cancel karein."
+        label == "Add event to phone calendar" -> "Calendar event ka title, date/time aur details bhar kar phone calendar mein add karein."
+        label == "JARVIS Mobile Control" -> "Phone ke visible controls tap/scroll karne ke liye Accessibility setup aur manual controls. Pehle permission enable karein; details agle page par hain."
+        label == "Open an installed app" -> "Phone mein installed launchable apps ki list se app select karke open karein."
+        label == "Back" -> "Assistant Tools page se pichhle screen par laut jaayein."
+        else -> ""
     }
 
     private fun addMemory() {
@@ -319,6 +424,237 @@ class AssistantToolsActivity : Activity() {
             .setPositiveButton("Close", null).show()
     }
 
+    private fun personalLearningSettings() {
+        val enabled = JarvisPersonalLearning.isEnabled(this)
+        val learned = JarvisPersonalLearning.context(this).ifBlank { "No preferences or activity pattern learned yet." }
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Personal Learning")
+            .setMessage(
+                "Learning: ${if (enabled) "ON" else "OFF"}\n\n" +
+                "JARVIS learns only coarse time-of-day usage and explicit low-risk reply preferences. " +
+                "It does not save raw conversations, audio, contacts, message contents, location or passwords.\n\n" +
+                "Learned context:\n$learned"
+            )
+            .setPositiveButton(if (enabled) "Turn off" else "Turn on") { _, _ ->
+                JarvisPersonalLearning.setEnabled(this, !enabled)
+                Toast.makeText(this, "Personal learning ${if (enabled) "paused" else "enabled"}.", Toast.LENGTH_SHORT).show()
+            }
+            .setNeutralButton("Clear learned data") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setMessage("Clear learned preferences and coarse activity pattern for this account on this device?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        JarvisPersonalLearning.clear(this)
+                        Toast.makeText(this, "Learned data cleared.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun selfImprovementSettings() {
+        val learned = JarvisSelfImprovement.context(this).ifBlank {
+            "No action outcomes or user-approved corrections recorded yet."
+        }
+        val options = arrayOf("Add a correction JARVIS should learn", "Review / edit / delete learned corrections", "Clear all local learning")
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Self-Improvement")
+            .setMessage(
+                "Learning: ON · Local device only\n\n" +
+                "JARVIS records coarse mobile-action outcomes automatically. Durable corrections are saved only when you explicitly enter and confirm them here. " +
+                "It does not automatically save your command text, chat transcript, screen contents, audio or passwords.\n\n" +
+                "Learned context:\n$learned"
+            )
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editSelfImprovementLesson(null)
+                    1 -> manageSelfImprovementLessons()
+                    2 -> AlertDialog.Builder(this)
+                        .setMessage("Clear all local action feedback and learned corrections from this device?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Clear") { _, _ ->
+                            JarvisSelfImprovement.clear(this)
+                            Toast.makeText(this, "Local self-improvement data cleared.", Toast.LENGTH_SHORT).show()
+                        }.show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun manageSelfImprovementLessons() {
+        val lessons = JarvisSelfImprovement.lessons(this)
+        if (lessons.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Learned Corrections")
+                .setMessage("No user-approved corrections saved yet.")
+                .setPositiveButton("Add correction") { _, _ -> editSelfImprovementLesson(null) }
+                .setNegativeButton("Close", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Select a correction")
+            .setItems(lessons.toTypedArray()) { _, index -> editSelfImprovementLesson(index) }
+            .setPositiveButton("Close", null)
+            .show()
+    }
+
+    private fun editSelfImprovementLesson(index: Int?) {
+        val existing = index?.let { JarvisSelfImprovement.lessons(this).getOrNull(it) }.orEmpty()
+        val editor = EditText(this).apply {
+            setText(existing)
+            minLines = 3
+            maxLines = 8
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = "Example: When I say WhatsApp, open WhatsApp Business if that is the only installed version."
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (index == null) "Add a correction JARVIS should learn" else "Edit learned correction")
+            .setMessage("Only save non-sensitive guidance. This correction stays on this phone and is added to future AI context.")
+            .setView(editor)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val saved = if (index == null) JarvisSelfImprovement.addLesson(this, editor.text.toString())
+                    else JarvisSelfImprovement.updateLesson(this, index, editor.text.toString())
+                Toast.makeText(this, if (saved) "Correction saved locally." else "Could not save. Check the text or 30-item limit.", Toast.LENGTH_LONG).show()
+            }
+        if (index != null) {
+            builder.setNeutralButton("Delete") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Delete this learned correction?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        JarvisSelfImprovement.deleteLesson(this, index)
+                        Toast.makeText(this, "Correction deleted.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        builder.show()
+    }
+
+    private fun manageRoleRules() {
+        val options = arrayOf(
+            "Edit JARVIS AI Role / Personality",
+            "Edit My User Role",
+            "View / Edit / Enable / Delete Rules",
+            "Add a new Rule"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Roles & Rules")
+            .setMessage("Roles and rules are stored locally on this device. User rules have priority over the configurable AI persona.")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> editRole("JARVIS AI Role", JarvisRoleRules.aiRole(this), true)
+                    1 -> editRole("My User Role", JarvisRoleRules.userRole(this), false)
+                    2 -> manageRulesList()
+                    3 -> editRule(null)
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun editRole(title: String, current: String, aiRole: Boolean) {
+        val editor = EditText(this).apply {
+            setText(current)
+            minLines = 5
+            maxLines = 12
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = if (aiRole) "Describe JARVIS's role, thinking style and behavior" else "Describe your role, preferences and how JARVIS should assist you"
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(editor)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save Role") { _, _ ->
+                val value = editor.text.toString().trim()
+                if (aiRole) JarvisRoleRules.setAiRole(this, value)
+                else JarvisRoleRules.setUserRole(this, value)
+                Toast.makeText(this, "Role saved locally.", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
+    private fun manageRulesList() {
+        val rules = JarvisRoleRules.listRules(this)
+        if (rules.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("JARVIS Rules")
+                .setMessage("No custom rules yet. Add a rule to define how JARVIS should behave.")
+                .setPositiveButton("Add Rule") { _, _ -> editRule(null) }
+                .setNegativeButton("Close", null).show()
+            return
+        }
+        val labels = rules.mapIndexed { index, rule ->
+            "${index + 1}. [${rule.owner}] ${rule.title} · ${if (rule.enabled) "ON" else "OFF"}"
+        }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("Select a Rule to Edit")
+            .setItems(labels) { _, index -> editRule(rules[index]) }
+            .setNeutralButton("Add Rule") { _, _ -> editRule(null) }
+            .setNegativeButton("Close", null).show()
+    }
+
+    private fun editRule(existing: JarvisRoleRules.Rule?) {
+        val titleInput = EditText(this).apply {
+            hint = "Rule title"
+            setText(existing?.title.orEmpty())
+        }
+        val instructionInput = EditText(this).apply {
+            hint = "Write the exact behavior JARVIS should follow"
+            setText(existing?.instruction.orEmpty())
+            minLines = 4
+            maxLines = 10
+            gravity = android.view.Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        val owner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@AssistantToolsActivity, android.R.layout.simple_spinner_dropdown_item, arrayOf("USER", "AI"))
+            setSelection(if (existing?.owner == "AI") 1 else 0)
+        }
+        val enabled = android.widget.CheckBox(this).apply {
+            text = "Rule enabled"
+            isChecked = existing?.enabled ?: true
+        }
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 8, 28, 8)
+            addView(titleInput)
+            addView(instructionInput)
+            addView(TextView(this@AssistantToolsActivity).apply { text = "Rule owner" })
+            addView(owner)
+            addView(enabled)
+        }
+        val builder = AlertDialog.Builder(this).setTitle(if (existing == null) "Add JARVIS Rule" else "Edit JARVIS Rule")
+            .setView(layout)
+            .setPositiveButton("Save") { _, _ ->
+                val title = titleInput.text.toString().trim()
+                val instruction = instructionInput.text.toString().trim()
+                if (title.isBlank() || instruction.isBlank()) {
+                    Toast.makeText(this, "Enter both a rule title and instruction.", Toast.LENGTH_LONG).show()
+                } else {
+                    val saved = if (existing == null) {
+                        JarvisRoleRules.addRule(this, title, instruction, owner.selectedItem.toString()) != null
+                    } else {
+                        JarvisRoleRules.updateRule(this, existing.id, title, instruction, enabled.isChecked, owner.selectedItem.toString())
+                    }
+                    Toast.makeText(this, if (saved) "Rule saved locally." else "Could not save rule (maximum 100 rules).", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+        if (existing != null) {
+            builder.setNeutralButton("Delete") { _, _ ->
+                AlertDialog.Builder(this).setMessage("Delete rule '${existing.title}'?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete") { _, _ ->
+                        JarvisRoleRules.deleteRule(this, existing.id)
+                        Toast.makeText(this, "Rule deleted.", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+        }
+        builder.show()
+    }
+
     private fun chooseFile() {
         startActivityForResult(
             Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -348,12 +684,13 @@ class AssistantToolsActivity : Activity() {
             .putString("pending_file_context", if (combined.isBlank()) "" else
                 "User-selected local documents. Use relevant documents as sources, distinguish them by filename, and say when information is not present.\n\n" + combined.take(120000))
             .apply()
+        if (JarvisSemanticModelManager.isInstalled(this)) JarvisSemanticIndexWorker.enqueue(this)
     }
 
     private fun manageImportedDocuments() {
         val docs = importedDocuments()
         if (docs.length() == 0) {
-            AlertDialog.Builder(this).setMessage("No imported documents. Choose up to five text files or PDFs.")
+            AlertDialog.Builder(this).setMessage("No imported documents. Choose up to five text files or PDFs. They remain local to this phone.")
                 .setPositiveButton("OK", null).show()
             return
         }
@@ -366,7 +703,7 @@ class AssistantToolsActivity : Activity() {
             .setItems(labels) { _, index ->
                 val item = docs.optJSONObject(index) ?: return@setItems
                 AlertDialog.Builder(this).setTitle(item.optString("name"))
-                    .setMessage("This document is stored locally and included in the next offline AI chat. Remove it?")
+                    .setMessage("This document stays on this phone. JARVIS retrieves only the most relevant excerpts for each question. Remove it?")
                     .setNegativeButton("Keep", null)
                     .setPositiveButton("Remove") { _, _ ->
                         val remaining = org.json.JSONArray()
@@ -401,7 +738,7 @@ class AssistantToolsActivity : Activity() {
                         val number = cursor.getString(cursor.getColumnIndexOrThrow(numberColumn))
                         AlertDialog.Builder(this)
                             .setTitle("Call $name?")
-                            .setMessage("$number\\nJARVIS will open the dialer. You must review and tap Call.")
+                            .setMessage("$number\nJARVIS will open the dialer. You must review and tap Call.")
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Open Dialer") { _, _ ->
                                 startActivity(Intent(Intent.ACTION_DIAL,

@@ -300,6 +300,7 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadOnnxRuntimeAar)
 }
 dependencies {
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.ui:ui")
@@ -312,6 +313,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.4.2")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:object-detection:17.0.2")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
     // Vosk Android offline speech recognition; used only by the wake-word engine.
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
@@ -332,6 +334,9 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Pure JVM tests for routing and task-safety decisions.
+    testImplementation("junit:junit:4.13.2")
 }
 
 

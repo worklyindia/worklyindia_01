@@ -52,6 +52,23 @@ class ChatWorkAgentActivity : Activity() {
             setOnClickListener { createPlan(goal.text.toString()) }
         })
         buttons.addView(Button(this@ChatWorkAgentActivity).apply {
+            text = "Advanced Task Mode"
+            isAllCaps = false
+            setOnClickListener { runAdvancedTask(goal.text.toString()) }
+        })
+        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
+            text = "Task progress"
+            isAllCaps = false
+            setOnClickListener {
+                content.removeAllViews()
+                content.addView(TextView(this@ChatWorkAgentActivity).apply {
+                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                    textSize = 15f
+                    setPadding(0, 16, 0, 16)
+                })
+            }
+        })
+        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
             text = "Safe phone actions"
             isAllCaps = false
             setOnClickListener { showSafeActions() }
@@ -73,6 +90,63 @@ class ChatWorkAgentActivity : Activity() {
         setContentView(root)
     }
 
+    /**
+     * Runs the existing Operations Manager and specialist workflow off the UI thread.
+     * Task state and reports are persisted by JarvisAgentTeamManager; this screen
+     * only reports the result returned by that workflow and never invents completion.
+     */
+    private fun runAdvancedTask(rawGoal: String) {
+        val goal = rawGoal.trim().take(500)
+        if (goal.isBlank()) {
+            AlertDialog.Builder(this).setMessage("Pehle batayein JARVIS ko kaunsa bada kaam karna hai.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        if (plannerRunning) return
+        plannerRunning = true
+        content.removeAllViews()
+        content.addView(TextView(this).apply {
+            text = "JARVIS Operations Manager task ko teams mein divide karke supported work execute kar raha hai…"
+            textSize = 15f
+            setPadding(0, 16, 0, 16)
+        })
+        plannerExecutor.execute {
+            val result = runCatching {
+                JarvisAgentTeamManager.createTask(this, goal, JarvisSettingsStore.read(this))
+            }
+            runOnUiThread {
+                plannerRunning = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                content.removeAllViews()
+                val report = result.getOrElse { error ->
+                    "Task start nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                }
+                content.addView(TextView(this).apply {
+                    text = report
+                    textSize = 15f
+                    setPadding(0, 16, 0, 16)
+                })
+                content.addView(TextView(this).apply {
+                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                    textSize = 13f
+                    setPadding(0, 8, 0, 8)
+                })
+                content.addView(Button(this).apply {
+                    text = "Refresh task progress"
+                    isAllCaps = false
+                    setOnClickListener {
+                        content.removeAllViews()
+                        content.addView(TextView(this@ChatWorkAgentActivity).apply {
+                            text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                            textSize = 15f
+                            setPadding(0, 16, 0, 16)
+                        })
+                    }
+                })
+            }
+        }
+    }
+
     private fun createPlan(rawGoal: String) {
         val goal = rawGoal.trim().take(500)
         if (goal.isBlank()) {
@@ -81,40 +155,21 @@ class ChatWorkAgentActivity : Activity() {
             return
         }
         if (plannerRunning) return
-        val modelManager = QwenModelManager(this)
-        val modelPrefs = getSharedPreferences("workly_qwen_models", MODE_PRIVATE)
-        val selectedModelId = modelPrefs.getString("selected_model_id", null)
-        val readyModel = modelManager.models.firstOrNull {
-            it.id == selectedModelId && modelManager.snapshot(it).state == QwenModelManager.State.READY
-        } ?: modelManager.models.firstOrNull {
-            modelManager.snapshot(it).state == QwenModelManager.State.READY
-        }
-        if (readyModel != null && readyModel.id != selectedModelId) {
-            modelPrefs.edit().putString("selected_model_id", readyModel.id).apply()
-        }
-        if (readyModel == null) {
-            AlertDialog.Builder(this).setTitle("Offline AI model required")
-                .setMessage("Download a Qwen model and complete Test Model first. The AI Agent uses that tested model locally to prepare a task plan.")
-                .setPositiveButton("OK", null).show()
-            return
-        }
-
+        val localModelId = JarvisSettingsStore.selectedLocalQwenModel(this)
+        val localModel = QwenModelManager(this).models.firstOrNull { it.id == localModelId }
+        val plannerLabel = localModel?.title ?: "JARVIS AI API fallback order"
         plannerRunning = true
         pendingGoal = ""
         pendingSteps = emptyList()
         content.removeAllViews()
         content.addView(TextView(this).apply {
-            text = "Preparing a task plan with ${readyModel.title}… Keep ChatWork open."
+            text = "Preparing a task plan with ${plannerLabel}… Keep ChatWork open."
             textSize = 15f
             setPadding(0, 16, 0, 16)
         })
 
         plannerExecutor.execute {
             val result = runCatching {
-                val engine = OfflineAiEngine()
-                check(engine.loadModel(modelManager.file(readyModel))) {
-                    "Could not load the tested offline AI model."
-                }
                 val prompt = """
                     Create a practical, safe task plan for this goal:
                     $goal
@@ -127,7 +182,7 @@ class ChatWorkAgentActivity : Activity() {
                     Do not include shell commands, code execution, or destructive actions.
                     If the goal needs an unsupported capability, clearly mark that step as requiring a supported app or human action.
                 """.trimIndent()
-                engine.generate(prompt)
+                JarvisSettingsStore.generateReply(this, prompt, JarvisSettingsStore.read(this))
             }
             runOnUiThread {
                 plannerRunning = false
@@ -156,7 +211,7 @@ class ChatWorkAgentActivity : Activity() {
                     setPadding(0, 16, 0, 16)
                 })
                 content.addView(TextView(this).apply {
-                    text = "Generated on this phone using ${readyModel.title}. Review every step. Approval saves the plan only; no actions run automatically."
+                    text = "Generated using ${plannerLabel}. Review every step. Approval saves the plan only; no actions run automatically."
                     textSize = 13f
                 })
                 content.addView(Button(this).apply {

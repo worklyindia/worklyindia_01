@@ -42,7 +42,14 @@ object JarvisSettingsStore {
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
   if (savedWakeModel != wakeModel) p.edit().putString(k(c,"wake_word_model"), wakeModel).apply()
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,p.getString(k(c,"wake_word_phrase"),WakeWordEngineFactory.WAKE_PHRASE) ?: WakeWordEngineFactory.WAKE_PHRASE,primary)
+  val storedWakePhrase = p.getString(k(c,"wake_word_phrase"), null).orEmpty().trim()
+  // Earlier builds forced HEY CHATWORK into this setting; migrate that forced default
+  // to JARVIS, while preserving any phrase the user has since chosen explicitly.
+  val savedWakePhrase = if (WakeWordEngineFactory.normalizePhrase(storedWakePhrase) == "hey chatwork" || storedWakePhrase.isBlank()) {
+   p.edit().putString(k(c,"wake_word_phrase"), WakeWordEngineFactory.WAKE_PHRASE).commit()
+   WakeWordEngineFactory.WAKE_PHRASE
+  } else storedWakePhrase
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary)
  }
  fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi") {
   require(provider in setOf("groq","gemini"))
@@ -53,7 +60,7 @@ object JarvisSettingsStore {
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   val old=read(c)
-  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider)) { "Enter a new API key when changing provider." }
+  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded local Qwen model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
@@ -64,17 +71,22 @@ object JarvisSettingsStore {
  }
  fun setWakeWordPhrase(c:Context, phrase:String) {
   val normalized=WakeWordEngineFactory.normalizePhrase(phrase)
-  require(normalized.isNotBlank() && normalized.length in 2..32 && normalized.split(" ").size <= 4) { "Wake phrase must be 1–4 English words (2–32 characters)." }
-  require(normalized.all { it in 'a'..'z' || it==' ' }) { "Use English letters only for the wake phrase." }
-  check(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(k(c,"wake_word_phrase"),normalized).commit()) { "Could not save the wake phrase." }
+  require(normalized.isNotBlank() && normalized.split(" ").size in 1..4 && normalized.all { it.isLetterOrDigit() || it == ' ' }) {
+   "Enter an English wake phrase containing 1 to 4 words, for example JARVIS or Hello JARVIS."
+  }
+  check(c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString(k(c,"wake_word_phrase"),normalized.uppercase(java.util.Locale.ROOT)).commit()) { "Could not save the wake phrase." }
  }
  fun setActive(c:Context,v:Boolean)=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putBoolean(k(c,"active"),v).commit()
 
  /** Live research using Gemini's Google Search grounding. Groq does not expose web search here. */
  fun generateResearchReply(c:Context,prompt:String,cfg:Config):String {
-  check(cfg.provider=="gemini") { "Live web research in JARVIS currently requires Gemini. Select Gemini in JARVIS Setup and save its API key." }
-  check(cfg.apiKey.isNotBlank()) { "Save your Gemini API key in JARVIS Setup before starting live research." }
-  val url="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}"
+  val geminiEntry=JarvisApiStore.entries(c).firstOrNull{it.provider.id=="gemini"}
+  val researchKey=geminiEntry?.apiKey ?: cfg.apiKey
+  val researchModel=geminiEntry?.model ?: "gemini-2.5-flash"
+  val researchEndpoint=geminiEntry?.endpoint ?: "https://generativelanguage.googleapis.com/v1beta/models"
+  check(geminiEntry!=null || cfg.provider=="gemini") { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
+  check(researchKey.isNotBlank()) { "Add a Google Gemini API in JARVIS AI API Manager to use live web research." }
+  val url=researchEndpoint.trimEnd('/')+"/"+researchModel+":generateContent?key="+java.net.URLEncoder.encode(researchKey,"UTF-8")
   val connection=(URL(url).openConnection() as HttpURLConnection).apply {
    requestMethod="POST";connectTimeout=20000;readTimeout=90000;doOutput=true
    setRequestProperty("Content-Type","application/json")
@@ -109,19 +121,59 @@ object JarvisSettingsStore {
     else answer + "\n\nSources:\n" + sources.entries.take(8).joinToString("\n") { "- ${it.value}: ${it.key}" }
   } finally { connection.disconnect() }
  }
+ fun selectedLocalQwenModel(c:Context):String? = c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).getString("selected_qwen_model",null)
+ fun setSelectedLocalQwenModel(c:Context,modelId:String?){
+  if(modelId==null){c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().remove("selected_qwen_model").commit();return}
+  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local Qwen model."}
+  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local Qwen selection."}
+ }
+ @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
+  val localId=selectedLocalQwenModel(c)
+  if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
-  val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
-  val h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
+  val gem=cfg.provider=="gemini"
+  val providerId=if(gem)"gemini" else "groq"
+  val cooldownPrefs=c.getSharedPreferences("chatwork_jarvis_api_manager",Context.MODE_PRIVATE)
+  val cooldownUntil=cooldownPrefs.getLong("cooldown_"+providerId,0L)
+  check(cooldownUntil<=System.currentTimeMillis()) {
+   "${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire."
+  }
+  val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
+  var h:HttpURLConnection?=null
+  var retryAfterHeader:String?=null
   try {
+   val request=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=30000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
+   h=request
    val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow the explicit response-language instructions. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be warm, empathetic and natural.")))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
    else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
-   h.outputStream.use{it.write(body.toString().toByteArray())};val code=h.responseCode
-   val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();val o=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-   check(code in 200..299){o.optJSONObject("error")?.optString("message")?.ifBlank{"AI provider HTTP $code"}?:o.optString("message").ifBlank{"AI provider HTTP $code"}}
+   request.outputStream.use{it.write(body.toString().toByteArray())};val code=request.responseCode
+   retryAfterHeader=request.getHeaderField("Retry-After")
+   val raw=(if(code in 200..299)request.inputStream else request.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();val o=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
+   val providerError = o.optJSONObject("error")?.optString("message")?.ifBlank { null }
+    ?: o.optString("message").ifBlank { "AI provider request failed" }
+   val retryAfter = request.getHeaderField("Retry-After")?.trim()?.takeIf { it.isNotBlank() }
+   check(code in 200..299) {
+    "AI provider HTTP $code: $providerError" +
+     if (retryAfter != null) " (Retry-After: $retryAfter)" else ""
+   }
    val answer=if(gem)o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty() else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
    return answer.trim().also{check(it.isNotBlank()){"Selected AI provider returned an empty reply."}}
-  }finally{h.disconnect()}
+  }catch(error:Exception){
+   val detail=error.message.orEmpty().lowercase(java.util.Locale.ROOT)
+   val cooldownMs=when {
+    "http 429" in detail || "rate_limit" in detail || "rate limit" in detail ||
+     "too many requests" in detail || "resource_exhausted" in detail || "quota exceeded" in detail || "quota" in detail || "resource exhausted" in detail ->
+      if("daily" in detail || "per day" in detail || "quota exceeded" in detail) 6L*60L*60L*1000L else 60_000L
+    "http 503" in detail || "http 502" in detail || "service unavailable" in detail -> 30_000L
+    "timeout" in detail || "timed out" in detail -> 20_000L
+    else -> 0L
+   }
+   val retryAfterSeconds=retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+   val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
+   if(effectiveCooldown>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+effectiveCooldown).apply()
+   throw error
+  }finally{h?.disconnect()}
  }
  private fun encrypt(v:String):String{val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());return Base64.encodeToString(c.iv+c.doFinal(v.toByteArray()),Base64.NO_WRAP)}
  private fun decrypt(v:String):String{val b=Base64.decode(v,Base64.NO_WRAP);require(b.size>12);val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12)));return c.doFinal(b.copyOfRange(12,b.size)).toString(Charsets.UTF_8)}

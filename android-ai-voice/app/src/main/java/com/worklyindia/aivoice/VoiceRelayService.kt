@@ -335,7 +335,7 @@ class VoiceRelayService : Service() {
                 check(modelManager.isSupported(model, memoryInfo.availMem)) {
                     "There is not enough free memory to safely run the assigned Qwen model."
                 }
-                check(engine.loadModel(modelManager.file(model))) { "Qwen could not load the downloaded model." }
+                check(engine.loadModel(modelManager.file(model), this)) { "Qwen could not load the downloaded model." }
                 val userText = payload.optString("text").trim().take(4000)
                 require(userText.isNotBlank()) { "AI request text is empty." }
                 setStatus("Generating AI reply locally with " + model.title + "…")

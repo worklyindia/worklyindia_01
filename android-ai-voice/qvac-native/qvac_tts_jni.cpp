@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,6 +17,10 @@
 namespace fs = std::filesystem;
 
 namespace {
+std::mutex sentencepiece_mutex;
+std::unique_ptr<sentencepiece::SentencePieceProcessor> cached_sentencepiece;
+std::string cached_sentencepiece_path;
+
 enum EngineKind { CHATTERBOX = 0, COSYVOICE = 1 };
 
 struct Instance {
@@ -188,13 +193,18 @@ Java_com_worklyindia_aivoice_NativeSentencePiece_encode(
         if (model.empty() || input.empty()) {
             throw std::runtime_error("SentencePiece model path and text are required.");
         }
-        sentencepiece::SentencePieceProcessor processor;
-        const auto loadStatus = processor.Load(model);
-        if (!loadStatus.ok()) {
-            throw std::runtime_error("Could not load MOSS SentencePiece tokenizer: " + loadStatus.ToString());
+        std::lock_guard<std::mutex> lock(sentencepiece_mutex);
+        if (!cached_sentencepiece || cached_sentencepiece_path != model) {
+            auto processor = std::make_unique<sentencepiece::SentencePieceProcessor>();
+            const auto loadStatus = processor->Load(model);
+            if (!loadStatus.ok()) {
+                throw std::runtime_error("Could not load SentencePiece tokenizer: " + loadStatus.ToString());
+            }
+            cached_sentencepiece = std::move(processor);
+            cached_sentencepiece_path = model;
         }
         std::vector<int> ids;
-        const auto encodeStatus = processor.Encode(input, &ids);
+        const auto encodeStatus = cached_sentencepiece->Encode(input, &ids);
         if (!encodeStatus.ok()) {
             throw std::runtime_error("MOSS text tokenization failed: " + encodeStatus.ToString());
         }

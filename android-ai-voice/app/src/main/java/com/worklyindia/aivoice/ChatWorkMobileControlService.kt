@@ -2,9 +2,16 @@ package com.worklyindia.aivoice
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.graphics.Bitmap
+import android.os.CountDownTimer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
+import android.os.Build
+import android.text.InputType
 import java.util.Locale
 
 /**
@@ -15,6 +22,39 @@ class ChatWorkMobileControlService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         MobileControlServiceRegistry.service = this
+        resumeInterruptedTaskAfterRestart()
+    }
+
+    /**
+     * Resume only a task that was durably marked as interrupted by process restart.
+     * The original spoken goal remains the authorization; the planner re-reads the
+     * current screen and reconciles the pending checkpoint before taking any action.
+     */
+    private fun resumeInterruptedTaskAfterRestart() {
+        val task = runCatching { JarvisAgentTaskManager.current(this) }.getOrNull() ?: return
+        if (task.state != JarvisAgentTaskManager.State.PAUSED ||
+            !task.lastError.startsWith("App restarted;")
+        ) return
+        val config = runCatching { JarvisSettingsStore.read(this) }.getOrNull() ?: return
+        if (!config.active) return
+        val keyguard = getSystemService(android.content.Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        if (keyguard?.isKeyguardLocked == true) return
+
+        val recoveryPrefs = getSharedPreferences("jarvis_task_recovery", MODE_PRIVATE)
+        if (recoveryPrefs.getString("attempted_task_id", "") == task.id) return
+        // Persist the one-shot guard before starting work so service rebinds cannot
+        // launch two agents against the same task.
+        recoveryPrefs.edit().putString("attempted_task_id", task.id).commit()
+        Thread({
+            val latest = runCatching { JarvisAgentTaskManager.current(this) }.getOrNull()
+            if (MobileControlServiceRegistry.service === this &&
+                latest?.id == task.id &&
+                latest.state == JarvisAgentTaskManager.State.PAUSED &&
+                latest.lastError.startsWith("App restarted;")
+            ) {
+                runCatching { MobileActionEngine.execute(this, "continue task", config) }
+            }
+        }, "JARVIS-task-recovery").start()
     }
 
     override fun onDestroy() {
@@ -22,20 +62,158 @@ class ChatWorkMobileControlService : AccessibilityService() {
         super.onDestroy()
     }
 
+    // Keep only minimal event metadata in memory. Screen text is fetched on demand
+    // after a user command; event content is never cached, logged, or transmitted.
+    private val screenshotCallbackExecutor = java.util.concurrent.Executor { command ->
+        Thread(command, "JARVIS-screen-ocr").apply { isDaemon = true }.start()
+    }
+
+    @Volatile private var lastForegroundPackage: String = ""
+    @Volatile private var lastWindowEventAt: Long = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Do not inspect, retain, log, or transmit background accessibility events.
+        if (event == null) return
+        val packageNameFromEvent = event.packageName?.toString().orEmpty()
+        if (packageNameFromEvent.isNotBlank()) lastForegroundPackage = packageNameFromEvent
+        lastWindowEventAt = android.os.SystemClock.elapsedRealtime()
     }
 
     override fun onInterrupt() {}
 
     fun scrollCurrentScreen(forward: Boolean): Boolean {
         val root = rootInActiveWindow ?: return false
-        return try { scrollNode(root, forward) } finally { root.recycle() }
+        val scrolled = try { scrollNode(root, forward) } finally { root.recycle() }
+        if (scrolled) return true
+
+        // Many apps (including video feeds and custom Compose/WebView screens)
+        // expose no node marked scrollable. Fall back to a vertical swipe on the
+        // foreground window, while retaining the gesture safety checks.
+        return dispatchScrollGesture(forward)
+    }
+
+    /** Scroll-only swipe: blocks explicitly sensitive targets but permits ordinary
+     * unlabeled feed/content regions that would otherwise disable scrolling. */
+    private fun dispatchScrollGesture(forward: Boolean): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val bounds = Rect()
+            root.getBoundsInScreen(bounds)
+            if (bounds.width() <= 0 || bounds.height() <= 0) return false
+            val startX = bounds.left + bounds.width() * 0.50f
+            val startY = bounds.top + bounds.height() * if (forward) 0.82f else 0.28f
+            val endX = startX
+            val endY = bounds.top + bounds.height() * if (forward) 0.28f else 0.82f
+            for (sample in 0..4) {
+                val fraction = sample / 4f
+                val x = (startX + (endX - startX) * fraction).toInt()
+                val y = (startY + (endY - startY) * fraction).toInt()
+                if (hasSensitiveControlAt(root, x, y)) return false
+            }
+            val path = android.graphics.Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+            val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 420L)
+            dispatchGesture(
+                android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build(),
+                null,
+                null
+            )
+        } finally { root.recycle() }
     }
 
     fun clickVisibleText(target: String): Boolean {
         val root = rootInActiveWindow ?: return false
         return try { clickMatchingNode(root, normalize(target)) } finally { root.recycle() }
+    }
+
+    /**
+     * Sends only the exact WhatsApp draft requested by the user.
+     * This dedicated path is stricter than generic taps: foreground package,
+     * selected recipient header, and exact composer text must all match first.
+     */
+    fun sendVerifiedWhatsAppDraft(recipientName: String, expectedText: String): Boolean {
+        if (recipientName.isBlank() || expectedText.isBlank()) return false
+        val readyDeadline = android.os.SystemClock.elapsedRealtime() + 12000L
+        var sendClicked = false
+        while (android.os.SystemClock.elapsedRealtime() < readyDeadline && !sendClicked) {
+            val root = rootInActiveWindow
+            if (root == null) {
+                Thread.sleep(300L)
+                continue
+            }
+            try {
+                val packageName = root.packageName?.toString().orEmpty()
+                if (packageName !in setOf("com.whatsapp", "com.whatsapp.w4b")) {
+                    Thread.sleep(300L)
+                    continue
+                }
+                fun exists(predicate: (AccessibilityNodeInfo) -> Boolean): Boolean {
+                    val match = findNode(root, predicate) ?: return false
+                    match.recycle()
+                    return true
+                }
+                // Exact contact title only: a mention in an old message is not enough.
+                val recipientVisible = exists { node ->
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                        .joinToString(" ").trim()
+                    label.equals(recipientName, ignoreCase = true)
+                }
+                val composerMatches = exists { node ->
+                    node.isEditable && !node.isPassword &&
+                        node.text?.toString()?.trim() == expectedText.trim()
+                }
+                if (!recipientVisible || !composerMatches) {
+                    Thread.sleep(300L)
+                    continue
+                }
+                val sendNode = findNode(root) { node ->
+                    val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                        .joinToString(" ").trim().lowercase(Locale.ROOT)
+                    node.isClickable && (label == "send" || label == "send message")
+                }
+                if (sendNode != null) {
+                    try { sendClicked = sendNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+                    finally { sendNode.recycle() }
+                }
+            } finally { root.recycle() }
+            if (!sendClicked) Thread.sleep(300L)
+        }
+        if (!sendClicked) return false
+
+        // Report success only when the exact outgoing message appears and the composer clears.
+        val verifyDeadline = android.os.SystemClock.elapsedRealtime() + 7000L
+        while (android.os.SystemClock.elapsedRealtime() < verifyDeadline) {
+            Thread.sleep(300L)
+            val latest = rootInActiveWindow ?: continue
+            try {
+                if (latest.packageName?.toString() !in setOf("com.whatsapp", "com.whatsapp.w4b")) return false
+                fun exists(predicate: (AccessibilityNodeInfo) -> Boolean): Boolean {
+                    val match = findNode(latest, predicate) ?: return false
+                    match.recycle()
+                    return true
+                }
+                val messageVisible = exists { node ->
+                    !node.isEditable && node.text?.toString()?.trim() == expectedText.trim()
+                }
+                val composerEmpty = exists { node ->
+                    node.isEditable && !node.isPassword && node.text.isNullOrBlank()
+                }
+                if (messageVisible && composerEmpty) return true
+            } finally { latest.recycle() }
+        }
+        return false
+    }
+
+    private fun findNode(root: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (!root.isVisibleToUser) return null
+        if (runCatching { predicate(root) }.getOrDefault(false)) return AccessibilityNodeInfo.obtain(root)
+        for (index in 0 until root.childCount) {
+            val child = root.getChild(index) ?: continue
+            val match = try { findNode(child, predicate) } finally { child.recycle() }
+            if (match != null) return match
+        }
+        return null
     }
 
     fun setTextInFocusedField(value: String): Boolean {
@@ -47,18 +225,143 @@ class ChatWorkMobileControlService : AccessibilityService() {
         dispatchScreenGesture(xRatio, yRatio, xRatio, yRatio, 80L)
 
 
-    /** Returns a bounded, local-only summary of the currently visible UI. */
+    /**
+     * Returns a bounded, local-only summary of the foreground app's accessibility
+     * tree. Prefer the active application window over ChatWork's own window so a
+     * voice command issued while another app is foreground reads that app.
+     */
     fun describeActiveScreen(maxNodes: Int = 90): String {
-        val root = rootInActiveWindow ?: return "No active app window is available."
+        val selected = findForegroundApplicationRoot()
+            ?: return "No active app window is available. Open the app you want JARVIS to inspect and try again."
+        val root = selected.first
+        val sourcePackage = selected.second
         return try {
             val lines = mutableListOf<String>()
             val windowBounds = Rect()
             root.getBoundsInScreen(windowBounds)
+            lines.add("Foreground app: ${sourcePackage.ifBlank { "unknown" }}. Last accessibility event package: ${lastForegroundPackage.ifBlank { "unknown" }}.")
             lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
+            lines.add("Screen labels are accessibility text only; video pixels, protected surfaces, and unlabeled custom views may not be readable.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.size <= 1) "The active screen exposes no readable accessibility labels. " + lines.first()
-            else lines.joinToString("\n").take(9000)
+            if (lines.size <= 3) {
+                val ocr = if (Build.VERSION.SDK_INT >= 30 && !containsSensitiveNode(root)) {
+                    readForegroundScreenshotText()
+                } else null
+                if (!ocr.isNullOrBlank()) {
+                    lines.add("On-demand screen OCR (local, text only): " + ocr.take(5000))
+                } else {
+                    lines.add("The active screen exposes no readable accessibility labels; screenshot OCR was unavailable or skipped for privacy.")
+                }
+            }
+            lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
+    }
+
+    /** Avoid screenshot OCR whenever any visible password or accessibility-sensitive field exists. */
+    private fun containsSensitiveNode(node: AccessibilityNodeInfo, depth: Int = 0): Boolean {
+        if (depth > 20 || !node.isVisibleToUser) return false
+        if (isSensitiveNode(node)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val sensitive = try { containsSensitiveNode(child, depth + 1) } finally { child.recycle() }
+            if (sensitive) return true
+        }
+        return false
+    }
+
+    /**
+     * Capture a screenshot only as an on-demand fallback for a user-requested
+     * screen description. The pixels remain in memory and only OCR text is returned.
+     */
+    @android.annotation.TargetApi(30)
+    private fun readForegroundScreenshotText(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val completed = CountDownLatch(1)
+        val output = AtomicReference<String?>()
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, screenshotCallbackExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        try {
+                            val hardware = screenshot.hardwareBuffer
+                            var bitmap: Bitmap? = null
+                            try {
+                                bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                                if (bitmap != null) {
+                                    val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                                        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+                                    )
+                                    try {
+                                        val result = com.google.android.gms.tasks.Tasks.await(
+                                            recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
+                                            2500, TimeUnit.MILLISECONDS
+                                        )
+                                        output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
+                                    } finally {
+                                        recognizer.close()
+                                        if (!bitmap.isRecycled) bitmap.recycle()
+                                    }
+                                }
+                            } finally {
+                                hardware.close()
+                            }
+                        } catch (_: Exception) {
+                            output.set(null)
+                        } finally { completed.countDown() }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        completed.countDown()
+                    }
+                })
+            completed.await(3, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            return null
+        }
+        return output.get()
+    }
+
+    /** Select a non-ChatWork foreground app window when available. */
+    private fun findForegroundApplicationRoot(): Pair<AccessibilityNodeInfo, String>? {
+        val appWindows = runCatching { windows }.getOrNull().orEmpty()
+            .filter { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION }
+        val ordered = appWindows.sortedByDescending { window ->
+            when {
+                window.isActive -> 2
+                window.isFocused -> 1
+                else -> 0
+            }
+        }
+        for (window in ordered) {
+            val candidate = runCatching { window.root }.getOrNull() ?: continue
+            val sourcePackage = candidate.packageName?.toString().orEmpty()
+            if (sourcePackage.isNotBlank() && sourcePackage != packageName) {
+                return candidate to sourcePackage
+            }
+            candidate.recycle()
+        }
+        val fallback = rootInActiveWindow ?: return null
+        return fallback to fallback.packageName?.toString().orEmpty()
+    }
+
+    /**
+     * Treat password input types and Android 14+ accessibility-sensitive nodes as private,
+     * even when an app forgets to set AccessibilityNodeInfo.isPassword.
+     */
+    private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
+        val inputType = node.inputType
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val passwordInput = when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation in setOf(
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+        return node.isPassword || passwordInput ||
+            (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive)
     }
 
     private fun collectVisibleNodes(
@@ -67,11 +370,18 @@ class ChatWorkMobileControlService : AccessibilityService() {
         depth: Int,
         maxNodes: Int
     ) {
-        if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser) return
-        val label = listOfNotNull(
-            node.text?.toString()?.takeIf { it.isNotBlank() },
-            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
-        ).joinToString(" ").replace(Regex("\\s+"), " ").take(180)
+        if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser || isSensitiveNode(node)) return
+        val labelParts = mutableListOf<String>()
+        node.text?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        if (Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        if (Build.VERSION.SDK_INT >= 28) {
+            node.paneTitle?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+            node.tooltipText?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        }
+        if (Build.VERSION.SDK_INT >= 30) node.stateDescription?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
+        val label = labelParts.distinct().joinToString(" · ")
+            .replace(Regex("\\s+"), " ").take(220)
         if (label.isNotBlank() && !node.isPassword) {
             val bounds = Rect()
             node.getBoundsInScreen(bounds)
@@ -81,6 +391,9 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 if (node.isScrollable) add("scrollable")
                 if (node.isCheckable) add("checkable")
                 if (node.isChecked) add("checked")
+                if (node.isSelected) add("selected")
+                if (node.isFocused) add("focused")
+                node.className?.toString()?.substringAfterLast('.')?.takeIf { it.isNotBlank() }?.let { add(it) }
             }.joinToString(",")
             lines.add("${"  ".repeat(depth.coerceAtMost(8))}${if (flags.isBlank()) "text" else flags}: $label [${bounds.left},${bounds.top},${bounds.right},${bounds.bottom}]")
         }
@@ -208,6 +521,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
             "remove", "confirm", "publish", "post", "share", "install", "uninstall",
             "allow", "grant", "password", "security", "permission", "checkout",
             "withdraw", "place order", "otp", "verification code", "one time password", "pin code",
+            "clear all", "clear memory", "erase", "reset", "cancel reminder",
             "भेजें", "भेजो", "हटाएं", "मिटाएं", "खरीदें", "भुगतान", "पुष्टि", "पासवर्ड", "ओटीपी", "पिन",
             "મોકલો", "કાઢી નાખો", "ચુકવણી", "ખરીદો", "મંજૂરી", "પુષ્ટિ", "પાસવર્ડ", "ઓટીપી", "પિન"
         )
@@ -261,7 +575,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
     }
 
     private fun setTextInNode(node: AccessibilityNodeInfo, value: String): Boolean {
-        if (node.isFocused && node.isEditable && !node.isPassword) {
+        if (node.isFocused && node.isEditable && !isSensitiveNode(node)) {
             val fieldLabel = listOfNotNull(
                 node.text?.toString(),
                 node.contentDescription?.toString(),

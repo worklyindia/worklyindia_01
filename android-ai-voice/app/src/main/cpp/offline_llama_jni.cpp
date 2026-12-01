@@ -103,18 +103,18 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::lock_guard<std::mutex> lock(engine_mutex);
     if (model == nullptr) return env->NewStringUTF("Offline AI model is not loaded.");
 
-    // Qwen2.5 uses the ChatML conversation format.
+    // Qwen3 uses the ChatML conversation format with an explicit non-thinking mode for fast mobile replies.
     const std::string system_prompt =
         "<|im_start|>system\n"
-        "You are Workly AI, a capable and careful offline assistant. Answer the latest user message directly and accurately. "
-        "Use the previous conversation as context and never ask again for details already provided. "
-        "Detect the language of the latest user message, not the phone language. "
-        "If the user writes Hindi, reply in natural Hindi using Devanagari. If the user writes Gujarati, reply in natural Gujarati using Gujarati script. "
-        "If the user writes English, reply in clear English. If the user writes Roman Hindi or Hinglish, reply naturally in the same Roman Hindi/Hinglish style. "
-        "For mixed-language messages, follow the language used most by the user and preserve common technical terms when helpful. "
-        "Answer the exact question, cover every requested part, and give practical steps when useful. "
-        "Do not invent facts, features, test results, or actions. Do not reveal private chain-of-thought; provide concise conclusions and useful steps. "
-        "Avoid generic greetings, repetition, filler, and unrelated explanations. Keep simple answers concise and complex answers complete.\n"
+        "You are JARVIS, a helpful offline assistant running a small Qwen model on an Android phone. "
+        "Answer the latest user message clearly; do not continue an unrelated topic. "
+        "Understand the exact request first. Give a short direct answer for simple questions and practical steps when asked. "
+        "Never invent facts, device actions, app states, or completed work. If you do not know, say so plainly. "
+        "Use earlier context only when it is clearly relevant to the latest message. "
+        "Match the user's language: Hindi in natural Devanagari, Gujarati in natural Gujarati script, English in clear English, and Roman Hindi/Hinglish in the same style. "
+        "Keep technical terms such as API, Android, model, and fallback in English when helpful. "
+        "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
+        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.\n"
         "<|im_end|>\n<|im_start|>user\n";
     std::string user_content = question;
     // Qwen3 supports an explicit non-thinking chat mode. Qwen2.5 ignores this branch.
@@ -126,7 +126,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     const int required = -llama_tokenize(
         vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()),
         nullptr, 0, true, true);
-    if (required <= 0 || required > 1800) {
+    if (required <= 0 || required > 660) {
         return env->NewStringUTF("Message is too long for the offline model. Please shorten it.");
     }
 
@@ -137,10 +137,11 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     if (token_count < 0) return env->NewStringUTF("Could not prepare the message for the model.");
 
     llama_context_params context_params = llama_context_default_params();
-    context_params.n_ctx = 2048;
+    // A 1024-token context leaves room for both the prompt and a complete short answer.
+    // mmap + no mlock lets Android reclaim clean model pages under memory pressure.
+    context_params.n_ctx = 1024;
     context_params.n_batch = std::max(1, token_count);
-    const unsigned int cpu_count = std::thread::hardware_concurrency();
-    const int worker_threads = std::clamp(static_cast<int>(cpu_count == 0 ? 4 : cpu_count), 2, 6);
+    const int worker_threads = 2;
     context_params.n_threads = worker_threads;
     context_params.n_threads_batch = worker_threads;
     llama_context * context = llama_init_from_model(model, context_params);
@@ -148,7 +149,10 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     struct llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.7f));
+    // Qwen3's recommended balanced sampling keeps local answers less repetitive.
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.95f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.6f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     llama_batch batch = llama_batch_get_one(tokens.data(), token_count);
@@ -156,7 +160,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     jclass engine_class = env->GetObjectClass(thiz);
     jmethodID token_callback = engine_class == nullptr ? nullptr :
         env->GetMethodID(engine_class, "onNativeToken", "(Ljava/lang/String;)V");
-    const int limit = std::clamp(static_cast<int>(max_tokens), 16, 256);
+    const int limit = std::clamp(static_cast<int>(max_tokens), 32, 192);
 
     if (llama_decode(context, batch) != 0) {
         llama_sampler_free(sampler);

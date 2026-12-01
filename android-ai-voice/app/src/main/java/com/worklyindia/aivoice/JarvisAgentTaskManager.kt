@@ -33,15 +33,13 @@ object JarvisAgentTaskManager {
     ) {
         val completedSteps: Int get() = steps.count { it.state == StepState.SUCCEEDED }
         val totalSteps: Int get() = steps.size
-        val nextStepIndex: Int get() = steps.indexOfFirst {
-            it.state == StepState.PENDING || it.state == StepState.RUNNING
-        }
+        val nextStepIndex: Int get() = nextRunnableJarvisStep(steps.map { it.state })
     }
 
     private const val PREFS = "jarvis_agent_task_journal"
     private const val ACTIVE_KEY = "active_task"
     private const val HISTORY_KEY = "task_history"
-    private const val MAX_HISTORY = 20
+    private const val MAX_HISTORY = 10
 
     @Synchronized
     fun start(context: Context, request: String, stepTitles: List<String>): Task {
@@ -65,6 +63,25 @@ object JarvisAgentTaskManager {
     fun current(context: Context): Task? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ACTIVE_KEY, null)?.let(::decode)
+
+    /** Remove a stale paused task when a genuinely new request arrives. */
+    @Synchronized
+    fun discardPaused(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = current(context) ?: return false
+        if (active.state != State.PAUSED) return false
+        val old = runCatching { JSONArray(prefs.getString(HISTORY_KEY, "[]") ?: "[]") }
+            .getOrElse { JSONArray() }
+        val kept = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("id") != active.id) kept.put(item)
+        }
+        check(prefs.edit().remove(ACTIVE_KEY).putString(HISTORY_KEY, kept.toString()).commit()) {
+            "Could not clear the superseded paused task."
+        }
+        return true
+    }
 
     @Synchronized
     fun appendSteps(context: Context, stepTitles: List<String>): Task =
@@ -96,8 +113,11 @@ object JarvisAgentTaskManager {
     fun prepareForResume(context: Context): Task = updateTask(context) { task ->
         require(task.state == State.PAUSED) { "Only a paused task can be resumed." }
         val reset = task.steps.map { step ->
-            if (step.state == StepState.RUNNING) step.copy(state = StepState.PENDING, result = "Interrupted; screen must be re-checked.")
-            else step
+            val recoveredState = recoverJarvisStepState(step.state)
+            if (recoveredState != step.state) step.copy(
+                state = recoveredState,
+                result = "Interrupted; screen must be re-checked."
+            ) else step
         }
         task.copy(state = State.RUNNING, steps = reset, lastError = "")
     }
@@ -107,14 +127,13 @@ object JarvisAgentTaskManager {
         updateTask(context) { it.copy(state = State.PAUSED, lastError = reason.take(300)) }
 
     @Synchronized
-    fun resume(context: Context): Task =
-        updateTask(context) { it.copy(state = State.RUNNING, lastError = "") }
+    fun resume(context: Context): Task = prepareForResume(context)
 
     @Synchronized
     fun complete(context: Context): Task =
         updateTask(context) {
-            check(it.steps.all { step -> step.state == StepState.SUCCEEDED || step.state == StepState.SKIPPED }) {
-                "Cannot complete a task while steps remain unfinished."
+            check(canCompleteJarvisTask(it.steps.map { step -> step.state })) {
+                "Cannot complete a task while steps remain unfinished or failed."
             }
             it.copy(state = State.COMPLETED, lastError = "")
         }
@@ -136,6 +155,25 @@ object JarvisAgentTaskManager {
         } else task
     }
 
+
+    /** Atomically recover only the exact journal snapshot the supervisor observed as stale. */
+    @Synchronized
+    fun recoverInterruptedIfStale(
+        context: Context,
+        expectedTaskId: String,
+        expectedUpdatedAt: Long,
+        staleAfterMs: Long,
+        now: Long = System.currentTimeMillis()
+    ): Task? {
+        val current = current(context) ?: return null
+        if (current.id != expectedTaskId || current.updatedAt != expectedUpdatedAt ||
+            current.state != State.RUNNING || now - current.updatedAt < staleAfterMs
+        ) return null
+        return updateTask(context) {
+            it.copy(state = State.PAUSED, lastError = "Background supervisor paused a stale task; review the screen before resuming.")
+        }
+    }
+
     private fun updateStep(context: Context, index: Int, transform: (Step) -> Step): Task =
         updateTask(context) { task ->
             require(index in task.steps.indices) { "Task step index is out of range." }
@@ -153,17 +191,23 @@ object JarvisAgentTaskManager {
     private fun save(context: Context, task: Task) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val old = prefs.getString(HISTORY_KEY, "[]") ?: "[]"
-        var history = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
-        history.put(encode(task))
-        if (history.length() > MAX_HISTORY) {
-            val trimmed = JSONArray()
-            for (i in (history.length() - MAX_HISTORY) until history.length()) {
-                trimmed.put(history.getJSONObject(i))
-            }
-            history = trimmed
+        val previousHistory = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
+        // Keep only the latest snapshot for each task ID, not every checkpoint update.
+        val history = JSONArray()
+        for (i in 0 until previousHistory.length()) {
+            val item = previousHistory.optJSONObject(i) ?: continue
+            if (item.optString("id") != task.id) history.put(item)
         }
+        history.put(encode(task))
+        val trimmedHistory = if (history.length() > MAX_HISTORY) {
+            JSONArray().apply {
+                for (i in (history.length() - MAX_HISTORY) until history.length()) {
+                    put(history.getJSONObject(i))
+                }
+            }
+        } else history
         check(prefs.edit().putString(ACTIVE_KEY, encode(task).toString())
-            .putString(HISTORY_KEY, history.toString()).commit()) {
+            .putString(HISTORY_KEY, trimmedHistory.toString()).commit()) {
             "Could not save JARVIS task progress."
         }
     }

@@ -53,29 +53,31 @@ jobs:
         id: install-native-tools
         run: |
           sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
-          # Ubuntu archive mirrors occasionally return transient 503/connection
-          # errors. Retry metadata refresh and package installation instead of
-          # failing the entire Android build on a temporary mirror outage.
-          for attempt in 1 2 3; do
-            if sudo apt-get update -o Acquire::Retries=5; then
+          # Ubuntu mirrors occasionally drop large .deb downloads. Use longer
+          # timeouts, IPv4, and repair partial dpkg transactions before retrying.
+          APT_OPTS='-o Acquire::Retries=10 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60 -o Acquire::ForceIPv4=true -o DPkg::Lock::Timeout=120'
+          installed=false
+          for attempt in 1 2 3 4 5 6; do
+            echo "Installing host tokenizer tools (attempt $attempt/6)"
+            sudo dpkg --configure -a || true
+            sudo apt-get $APT_OPTS -f install -y || true
+            sudo apt-get clean
+            if ! sudo apt-get $APT_OPTS update; then
+              echo "APT metadata refresh failed on attempt $attempt"
+            elif sudo apt-get $APT_OPTS install -y flatbuffers-compiler unzip curl; then
+              installed=true
               break
+            else
+              echo "Package installation failed on attempt $attempt; repairing APT state before retry"
             fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::APT metadata refresh failed after 3 attempts."
-              exit 1
-            fi
-            sleep $((attempt * 10))
+            if [ "$attempt" -lt 6 ]; then sleep $((attempt * 15)); fi
           done
-          for attempt in 1 2 3; do
-            if sudo apt-get install -y -o Acquire::Retries=5 --fix-missing flatbuffers-compiler unzip curl; then
-              break
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Native tokenizer package installation failed after 3 attempts."
-              exit 1
-            fi
-            sleep $((attempt * 15))
-          done
+          if [ "$installed" != "true" ]; then
+            echo "::error::Could not install flatbuffers-compiler after six repaired APT attempts."
+            sudo dpkg --audit || true
+            sudo apt-get $APT_OPTS -f install -y || true
+            exit 1
+          fi
           # SentencePiece's pinned protobuf runtime is v36.2. APT on Ubuntu
           # 24.04 ships protoc 3.21, which generates incompatible C++ headers.
           PROTOC_ZIP="$RUNNER_TEMP/protoc-36.2-linux-x86_64.zip"
@@ -91,6 +93,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "9.5.1"
+
+      - name: Run JARVIS core JVM unit tests
+        id: jarvis-unit-tests
+        working-directory: android-ai-voice
+        run: gradle --no-daemon testDirectReleaseUnitTest
 
       - name: Check release signing configuration
         id: signing

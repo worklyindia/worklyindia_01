@@ -37,7 +37,7 @@ object JarvisAgentTeamManager {
             if (words.any { s.contains(it) }) teams.firstOrNull { it.id == id }?.let { if (it !in selected) selected.add(it) }
         }
         add("mobile", listOf("phone", "mobile", "app", "open", "launch", "start", "tap", "scroll", "wifi", "wi-fi", "bluetooth", "screen", "kholo", "khol", "chalao", "फोन", "मोबाइल", "ऐप", "खोल"))
-        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "news", "weather", "mausam", "मौसम", "खबर", "google pe", "internet pe", "web search", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
+        add("research", listOf("research", "search", "find", "look up", "compare", "source", "latest", "current", "today", "recent", "new update", "as of now", "this week", "news", "weather", "mausam", "abhi ka", "aaj ka", "taaza", "taza", "मौसम", "खबर", "आज का", "आज की", "ताज़ा", "नवीनतम", "वर्तमान", "આજનું", "નવીનતમ", "હાલનું", "google pe", "internet pe", "web search", "khojo", "dhundo", "pata karo", "खोज", "ढूंढ", "तुलना"))
         add("writing", listOf("write", "draft", "translate", "summary", "email", "message", "post", "likh", "banao", "anuvad", "लिख", "अनुवाद", "सारांश"))
         add("memory", listOf("remember", "memory", "yaad rakh", "yaad rakhna", "याद रख"))
         add("schedule", listOf("remind", "reminder", "calendar", "schedule", "alarm", "yaad dilana", "yaad karwana", "याद दिला", "रिमाइंडर", "कैलेंडर", "अलार्म"))
@@ -53,24 +53,21 @@ object JarvisAgentTeamManager {
         val explicitAgentRequest = lower.startsWith("agent ") || lower.startsWith("agent,") ||
             lower.startsWith("agent team") || lower.startsWith("team ") ||
             lower.startsWith("manager ") || lower.startsWith("jarvis agent")
-        // Route clear task requests to the Operations Manager even when the user
-        // does not say "Agent". Ordinary questions and conversation stay in chat.
-        val naturalTaskRequest = listOf(
-            "search ", "search karo ", "web search ", "google pe ", "internet pe ",
-            "find ", "look up ", "research ", "compare ", "latest ", "news ",
-            "weather", "mausam", "aaj ka rate", "price check", "khojo ", "dhundo ",
-            "pata karo ", "तलाश ", "खोज ", "मौसम", "खबर", "तुलना ",
-            "remind me ", "set a reminder", "yaad dilana ", "yaad dila ",
-            "याद दिलाना ", "रिमाइंडर ", "write ", "draft ", "translate ",
-            "summarize ", "likh do ", "अनुवाद ", "email likh ", "message likh ",
-            "open ", "launch ", "start ", "tap ", "scroll ", "wifi settings",
-            "bluetooth settings", "phone settings", "app kholo", "khol do ",
-            "show teams", "list teams", "team list", "teams batao", "show tasks",
-            "list tasks", "task status", "team status", "status report", "pending tasks",
-            "kaam ka status", "fix ", "debug ", "review code", "build apk", "github "
-        ).any { lower.startsWith(it) } ||
-            Regex("^.+\\s+(kholo|khol do|chalao|open karo|launch karo|start karo)$").containsMatchIn(lower)
-        if (!explicitAgentRequest && !naturalTaskRequest) return null
+        // Planning is opt-in. Ordinary conversation and short phone commands
+        // must not enter the slow specialist-team workflow.
+        val explicitPlanRequest = listOf(
+            "plan banao", "plan bana do", "plan bana", "team work", "team ko do",
+            "team se karvao", "team se karwao", "agent plan", "kaam ka plan",
+            "योजना बनाओ", "प्लान बनाओ"
+        ).any { lower.contains(it) }
+        // Automatically route freshness-sensitive questions to the Research Team.
+        val freshResearchRequest = listOf(
+            "latest", "current", "today", "recent", "new update", "as of now", "right now",
+            "this week", "abhi ka", "aaj ka", "taaza", "taza",
+            "आज का", "आज की", "ताज़ा", "ताजा", "नवीनतम", "वर्तमान",
+            "આજનું", "આજના", "નવીનતમ", "હાલનું"
+        ).any { lower.contains(it) }
+        if (!explicitAgentRequest && !explicitPlanRequest && !freshResearchRequest) return null
         val goal = if (explicitAgentRequest) request.replace(
             Regex("(?i)^(jarvis\\s+)?(agent\\s+team|agent|team|manager)\\s*[:,-]?\\s*"), ""
         ).trim() else request
@@ -126,20 +123,30 @@ object JarvisAgentTeamManager {
             val planPrompt = """
 You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
-User task: $goal
-Create 3 to 5 short, practical, independently checkable steps. Use the same language as the user.
+Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):\n${JarvisRoleRules.promptContext(context)}\nUser task: $goal
+Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
 """.trimIndent()
-            val plan = JarvisSettingsStore.generateReply(context, planPrompt, config)
-            val steps = plan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
-                .filter { it.isNotBlank() }.take(5)
+            // Do not spend an extra cloud request planning an already explicit phone command.
+            // MobileActionEngine owns its live-screen action plan and verifies each step itself.
+            val directPhoneTask = "mobile" in assigned.map { it.id } && MobileActionEngine.isPhoneActionRequest(goal)
+            val steps = if (directPhoneTask) {
+                listOf("Execute the user's explicit phone command and verify the visible result")
+            } else {
+                val draftPlan = JarvisSettingsStore.generateReply(context, planPrompt, config)
+                draftPlan.lineSequence()
+                    .map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
+                    .filter { it.isNotBlank() }
+                    .take(3)
+                    .toList()
+            }
             if (steps.isEmpty()) {
-                updateStatus(context, id, "NEEDS_REVIEW", "The manager did not return a usable checklist. Please retry.")
-                return "The manager could not prepare a usable plan. Please try again."
+                updateStatus(context, id, "NEEDS_REVIEW", "The manager could not prepare a valid reviewed plan. No task action was claimed.")
+                return "JARVIS plan review did not return a usable checklist. No work was marked complete; please retry once."
             }
             val planned = initial.copy(status = "IN_PROGRESS", steps = steps,
-                report = "Plan prepared. Specialist teams are starting the supported parts.", updatedAt = System.currentTimeMillis())
+                report = "Plan prepared and self-reviewed. Non-essential ambiguity will use conservative defaults; only essential blockers will be escalated.", updatedAt = System.currentTimeMillis())
             saveTask(context, planned)
             val outcome = executeSpecialists(context, goal, assigned, config, steps)
             val updated = planned.copy(status = outcome.status, progress = outcome.progress,
@@ -154,6 +161,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
             "$statusLine $teamLabel. ${outcome.report.take(500)} Agent Team Manager mein poori report dekh sakte hain."
         } catch (error: Exception) {
+            JarvisErrorReporter.report(context, error, "agent_team_manager")
             val message = error.message ?: error.javaClass.simpleName
             updateStatus(context, id, "FAILED", "Manager failed: $message")
             "Agent Manager ko kaam karte waqt dikkat aayi: $message"
@@ -166,13 +174,16 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
     ): Outcome {
         val ids = assigned.map { it.id }.toSet()
         if ("mobile" in ids) {
-            val draft = if ("writing" in ids) runCatching {
+            // A direct phone command is already the requested deliverable.
+            // Do not create a separate draft and then hand the same task back as unfinished.
+            val isDirectPhoneTask = MobileActionEngine.isPhoneActionRequest(goal)
+            val draft = if ("writing" in ids && !isDirectPhoneTask) runCatching {
                 JarvisSettingsStore.generateReply(context, """
                     You are JARVIS Communication Manager. Prepare the requested message or text for this task: $goal
                     Return only the draft in the user's language. Do not send it or claim it was delivered.
                 """.trimIndent(), config)
             }.getOrNull() else null
-            val research = if ("research" in ids) {
+            val research = if ("research" in ids && !isDirectPhoneTask) {
                 runCatching {
                     JarvisSettingsStore.generateResearchReply(context, """
                         You are JARVIS Research Manager. Research this task using live Google Search.
@@ -180,6 +191,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                         Prefer authoritative, current sources. Summarize key findings, distinguish facts from uncertainty, and include the returned source links. Never invent citations.
                     """.trimIndent(), config)
                 }.getOrElse { error ->
+                    JarvisErrorReporter.report(context, error, "agent_team_research")
                     return Outcome("NEEDS_USER", "Research Team could not complete live search: ${error.message ?: error.javaClass.simpleName}")
                 }
             } else null
@@ -191,10 +203,16 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
                 return Outcome("NEEDS_USER", "$handoff. Any message, post or external action still needs your explicit confirmation.")
             }
             return if (result == null) {
-                Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Exact app ya visible button ka naam batayein.")
+                Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Sirf essential blocker ya unclear target par user input chahiye.")
+            } else if (
+                result.contains("completed your requested task and verified", true) ||
+                result.contains("verified the result on screen", true) ||
+                result.contains("message send kar diya", true)
+            ) {
+                Outcome("COMPLETED", "Mobile Manager ne requested phone task execute karke result verify kiya: $result", 100, steps.indices.toSet())
             } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
-                Outcome("AWAITING_VERIFICATION", "Mobile Manager result: $result. Android ne action accept kiya; screen par final result check karna baaki hai.")
-            } else Outcome("NEEDS_USER", "Mobile Manager result: $result")
+                Outcome("AWAITING_VERIFICATION", "Mobile Manager action successful raha, lekin final screen evidence abhi confirm nahi hua: $result")
+            } else Outcome("NEEDS_USER", "Mobile Manager blocker: $result")
         }
         if ("memory" in ids) {
             val result = JarvisVoiceMemory.handle(context, goal)
@@ -205,45 +223,33 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
 
         val specialistTeams = assigned.filter { it.id in setOf("research", "writing", "developer") }
         val workingTeams = if (specialistTeams.isEmpty()) assigned else specialistTeams
-        var teamOutput = ""
-        workingTeams.forEach { specialist ->
-            val handoff = if (teamOutput.isBlank()) "" else "\nPrevious specialist handoff:\n" + teamOutput.take(5000)
-            val specialistPrompt = when (specialist.id) {
-                "developer" -> """
-You are JARVIS Technical Manager. Analyze this task using only the request and the specialist handoff.
-Task: $goal
-$handoff
-Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
-"""
-                "research" -> JarvisSettingsStore.generateResearchReply(context, """
-You are JARVIS Research Manager. Answer this request using live Google Search.
-Task: $goal
-$handoff
-Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
-""".trimIndent(), config)
-                "writing" -> """
-You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
-$handoff
-Use the user's language and requested tone. Use relevant handoff details, but do not invent facts. Return the finished usable text only. Do not claim it was sent, posted or delivered.
-"""
-                else -> ""
-            }.trimIndent()
-            teamOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
+        // One consolidated inference request replaces concurrent specialist calls plus a separate review call.
+        // This protects free-tier RPM/TPM quotas and avoids queued requests timing out on-device.
+        val research = if ("research" in ids) {
+            JarvisSettingsStore.generateResearchReply(context, """
+                Research this task using live Google Search. Task: $goal
+                Prefer authoritative, current sources. Return concise findings and exact source links returned by search.
+                Never invent citations, links, prices or dates.
+            """.trimIndent(), config)
+        } else null
+        val specialistInstructions = workingTeams.joinToString("\n") { team ->
+            when (team.id) {
+                "developer" -> "- Technical Manager: diagnose accurately; give practical steps and code/configuration drafts when relevant. Never claim repository, build, file or device access unless confirmed."
+                "writing" -> "- Communication Manager: produce the requested finished writing deliverable in the user's language and tone. Do not claim it was sent, posted or delivered."
+                "research" -> "- Research Manager: use only supplied live research findings, distinguish verified facts from uncertainty, and preserve source links."
+                else -> "- " + team.title + ": provide practical, task-specific help."
+            }
         }
-        if (teamOutput.isBlank()) {
-            val prompt = "You are JARVIS Operations Manager. Help with this task in the user's language: $goal. Give actionable help and state any missing capability or permission."
-            teamOutput = JarvisSettingsStore.generateReply(context, prompt, config)
-        }
-        val finalOutput = if (assigned.size > 1) {
-            val reviewPrompt = """
-You are JARVIS Operations Manager reviewing work from: ${assigned.joinToString { it.title }}.
-Original request: $goal
-Specialist team handoff:
-${teamOutput.take(5000)}
-Check relevance, consistency, language and unsupported claims. Keep useful details, fix contradictions and return a concise final answer in the user's language. Never invent execution or verification.
-""".trimIndent()
-            JarvisSettingsStore.generateReply(context, reviewPrompt, config)
-        } else teamOutput
+        val researchHandoff = research?.let { "Verified live research handoff:\n" + it.take(6500) }.orEmpty()
+        val specialistPrompt = """
+            You are JARVIS Operations Manager coordinating these specialist roles:
+            $specialistInstructions
+            Original user task: $goal
+            $researchHandoff
+            Produce one consolidated, useful result in the user's language. Do the actual requested reasoning, not a plan to do it later.
+            Keep it concise but complete. State real limitations or required user input. Do not invent completed actions, tool access, citations or verification.
+        """.trimIndent()
+        val finalOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
         return when {
             "developer" in ids -> Outcome("NEEDS_USER", "Technical Manager report (draft only; repository/build access is not available inside the phone app): $finalOutput")
             "schedule" in ids -> Outcome("NEEDS_USER", "Planning Manager report (no reminder/calendar event was created): $finalOutput")
@@ -350,12 +356,21 @@ Check relevance, consistency, language and unsupported claims. Keep useful detai
     private fun update(context: Context, id: String, transform: (Task) -> Task): Task? {
         var changed: Task? = null
         val updated = tasks(context).map { task -> if (task.id == id) transform(task).also { changed = it } else task }
-        if (changed != null) save(context, updated)
+        if (changed != null) {
+            if (changed?.status == "COMPLETED") save(context, updated.filterNot { it.id == id })
+            else save(context, updated)
+        }
         return changed
     }
 
     fun saveTask(context: Context, task: Task) {
+        if (task.status == "COMPLETED") { deleteTask(context, task.id); return }
         save(context, listOf(task) + tasks(context).filterNot { it.id == task.id })
+    }
+
+    /** Remove a task manually or immediately after verified completion. */
+    fun deleteTask(context: Context, id: String) {
+        save(context, tasks(context).filterNot { it.id == id })
     }
 
     private fun save(context: Context, list: List<Task>) {

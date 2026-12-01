@@ -44,12 +44,12 @@ class SpeechDownloadsActivity : Activity() {
     private var availableRam = 0L
     private var activeMossPlayer: MediaPlayer? = null
     private var pendingWakeWordTest = false
-    private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val refresh: () -> Unit)
+    private data class DownloadRow(val status: TextView, val progress: ProgressBar, val action: Button, val updateStatus: TextView? = null, val refresh: () -> Unit)
     private val bg get() = if (dark) 0xFF101827.toInt() else 0xFFF4F7FB.toInt()
     private val surface get() = if (dark) 0xFF1B293B.toInt() else 0xFFFFFFFF.toInt()
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
-    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") }) handler.postDelayed(this, 1000L) } }
+    private val poll = object : Runnable { override fun run() { rows.forEach { it.refresh() }; if (rows.any { it.status.text.contains("Downloading") || it.status.text.contains("Waiting") || it.status.text.contains("Paused") || it.updateStatus?.text?.contains("Downloading AI update") == true || it.updateStatus?.text?.contains("queued") == true || it.updateStatus?.text?.contains("paused") == true }) handler.postDelayed(this, 1000L) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,12 +57,20 @@ class SpeechDownloadsActivity : Activity() {
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         availableRam = info.availMem
+        // Remove only the exact legacy Qwen GGUF files; keep all speech packs and user files.
+        runCatching { qwenManager.removeLegacyModels() }
         window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
         window.statusBarColor = bg; window.navigationBarColor = bg
         if (android.os.Build.VERSION.SDK_INT >= 23) { @Suppress("DEPRECATION") window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
         buildUi()
         refreshAll()
+        // Check immediately when the user opens Downloads; daily background checks
+        // also run automatically over unmetered Wi-Fi.
+        ttsExecutor.execute {
+            runCatching { qwenManager.checkAndQueueUpdates() }
+            runOnUiThread { refreshAll() }
+        }
     }
 
     private fun buildUi() {
@@ -160,7 +168,7 @@ class SpeechDownloadsActivity : Activity() {
         })
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", "")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 768-token context")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -171,26 +179,54 @@ class SpeechDownloadsActivity : Activity() {
         }
         val action = Button(this).apply { isAllCaps = false; minHeight = dp(46) }
         val test = Button(this).apply { text = "Test Model"; isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
+        val updateStatus = label("", 12, secondary, false).apply { visibility = View.GONE; maxLines = 2 }
+        val updateAction = Button(this).apply { isAllCaps = false; minHeight = dp(42); visibility = View.GONE }
         modelCard.addView(status)
         modelCard.addView(progress)
         modelCard.addView(action)
         modelCard.addView(test)
-        val row = DownloadRow(status, progress, action) {
+        modelCard.addView(updateStatus)
+        modelCard.addView(updateAction)
+        val row = DownloadRow(status, progress, action, updateStatus) {
             val snapshot = runCatching { qwenManager.snapshot(model) }.getOrNull() ?: return@DownloadRow
             val storageOk = availableStorageBytes() >= model.size + 512L * 1024L * 1024L
-            val ramOk = qwenManager.isSupported(model, availableRam)
-            val supported = storageOk && ramOk
+            val supported = storageOk
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
             test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
+            val updateText = qwenManager.updateStatus(model)
+            updateStatus.text = updateText
+            updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily on Wi-Fi.") View.VISIBLE else View.GONE
+            val updateDownloaded = qwenManager.updateDownloadComplete(model)
+            val updateTested = qwenManager.updateTested(model)
+            updateAction.visibility = if (snapshot.state == QwenModelManager.State.READY && updateDownloaded) View.VISIBLE else View.GONE
+            updateAction.text = if (updateTested) "Install Update" else "Test Update"
+            updateAction.setOnClickListener {
+                if (updateTested) {
+                    if (WakeWordAssistantService.isRunning) {
+                        Toast.makeText(this, "Stop Hey ChatWork before installing a model update.", Toast.LENGTH_LONG).show()
+                        return@setOnClickListener
+                    }
+                    AlertDialog.Builder(this).setTitle("Install verified AI update?")
+                        .setMessage("The new model passed its checksum and local inference test. JARVIS will preserve the current model until the replacement is installed. Continue?")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Install Update") { _, _ ->
+                            runCatching { qwenManager.installVerifiedUpdate(model); ModelUsageTracker.clear(this, "qwen-" + model.id) }
+                                .onSuccess { Toast.makeText(this, "AI model updated successfully.", Toast.LENGTH_LONG).show(); refreshAll() }
+                                .onFailure { Toast.makeText(this, it.message ?: "Could not install update.", Toast.LENGTH_LONG).show() }
+                        }.show()
+                } else {
+                    runQwenModelTest(model, updateStatus, updateAction, action, isUpdate = true)
+                }
+            }
             when (snapshot.state) {
                 QwenModelManager.State.READY -> {
                     status.visibility = View.GONE
                     action.text = "Delete"
                     action.isEnabled = true
                     action.setOnClickListener {
-                        if (WakeWordAssistantService.isRunning) {
-                            Toast.makeText(this, "Stop Hey ChatWork before deleting an AI model.", Toast.LENGTH_LONG).show()
+                        if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
+                            Toast.makeText(this, "Close JARVIS and Offline AI Chat before deleting the Qwen model.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         AlertDialog.Builder(this).setTitle("Delete ${model.title}?")
@@ -226,7 +262,6 @@ class SpeechDownloadsActivity : Activity() {
                     status.visibility = View.VISIBLE
                     status.text = when {
                         !storageOk -> "Not supported on this phone · Requires ${formatModelSize(model.size + 512L * 1024L * 1024L)} free storage; available ${formatModelSize(availableStorageBytes())}."
-                        !ramOk -> "Not supported on this phone · Requires ${formatModelSize(model.minFreeRam)} free RAM; available ${formatModelSize(availableRam)}."
                         snapshot.state == QwenModelManager.State.FAILED -> "Download failed · Check internet and retry."
                         else -> ""
                     }
@@ -235,7 +270,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (!supported) {
-                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Close background apps to free at least ${formatModelSize(model.minFreeRam)} RAM, then reopen Download Models."
+                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B uses memory-mapped weights and a compact 768-token context. Download is unlocked; actual loading still depends on Android memory availability."
                             AlertDialog.Builder(this).setTitle("Unlock ${model.title}").setMessage(guidance).setPositiveButton("OK", null).show()
                             return@setOnClickListener
                         }
@@ -251,9 +286,9 @@ class SpeechDownloadsActivity : Activity() {
         row.refresh()
     }
 
-    private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button) {
-        if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
-            Toast.makeText(this, "Stop Hey ChatWork before testing another AI model.", Toast.LENGTH_LONG).show()
+    private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button, isUpdate: Boolean = false) {
+        if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
+            Toast.makeText(this, "Close JARVIS and Offline AI Chat before testing or replacing the Qwen model.", Toast.LENGTH_LONG).show()
             return
         }
         trigger.isEnabled = false
@@ -263,18 +298,20 @@ class SpeechDownloadsActivity : Activity() {
         ttsExecutor.execute {
             val engine = OfflineAiEngine()
             val result = runCatching {
-                check(engine.loadModel(qwenManager.file(model))) { "Native engine could not load this model." }
+                val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
+                if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
+                check(engine.loadModel(candidateFile, this)) { "Native engine could not load this model." }
                 engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
             runCatching { engine.unload() }
             if (result.isSuccess && !result.getOrNull().isNullOrBlank()) {
-                qwenManager.markTested(model, true)
+                if (isUpdate) qwenManager.markUpdateTested(model, true) else qwenManager.markTested(model, true)
                 runOnUiThread {
-                    status.text = "Test passed · Local model load and inference succeeded."
+                    status.text = if (isUpdate) "Update passed · checksum, GGUF and local inference verified. Tap Install Update." else "Test passed · Local model load and inference succeeded."
                     refreshAll()
                 }
             } else {
-                qwenManager.markTested(model, false)
+                if (isUpdate) qwenManager.markUpdateTested(model, false) else qwenManager.markTested(model, false)
                 runOnUiThread {
                     status.text = "Test failed · ${result.exceptionOrNull()?.message ?: "The model returned an empty response."}"
                     trigger.isEnabled = true
@@ -1011,7 +1048,7 @@ class SpeechDownloadsActivity : Activity() {
         if(prefs.contains("allow_mobile_data")) { action(prefs.getBoolean("allow_mobile_data",false)); return }
         if(choiceShowing) return
         choiceShowing=true
-        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("AI models can use 0.5–2.1 GB each. Wi-Fi only avoids mobile data charges.")
+        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("Qwen3-4B is about 2.5 GB. Wi-Fi only avoids mobile data charges.")
             .setNegativeButton("Wi-Fi only") { _,_-> prefs.edit().putBoolean("allow_mobile_data",false).apply();choiceShowing=false;action(false) }
             .setPositiveButton("Allow mobile data") { _,_-> prefs.edit().putBoolean("allow_mobile_data",true).apply();choiceShowing=false;action(true) }
             .setOnCancelListener { choiceShowing=false }.show()
@@ -1042,6 +1079,7 @@ class SpeechDownloadsActivity : Activity() {
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         availableRam = info.availMem
+        runCatching { qwenManager.removeLegacyModels() }
         refreshAll()
     }
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);ttsExecutor.shutdownNow();activeMossPlayer?.release();activeMossPlayer=null;super.onDestroy()}
