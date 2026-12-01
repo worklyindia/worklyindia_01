@@ -114,16 +114,10 @@ object JarvisSemanticModelManager {
 
     fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
 
-    internal fun downloadAssets(context: Context, progress: (Int) -> Unit) {
+    internal fun downloadAssets(context: Context) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L) {
-            progress(0)
-        }
-        progress(80)
-        downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) {
-            progress(80)
-        }
-        progress(100)
+        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L)
+        downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L)
     }
 
     private fun downloadVerified(
@@ -131,8 +125,7 @@ object JarvisSemanticModelManager {
         url: String,
         expectedSha: String,
         minBytes: Long,
-        maxBytes: Long,
-        onProgress: () -> Unit
+        maxBytes: Long
     ) {
         if (isValid(target, expectedSha)) return
         val partial = File(target.parentFile, target.name + ".part")
@@ -164,7 +157,6 @@ object JarvisSemanticModelManager {
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             check(actual.equals(expectedSha, true)) { "Semantic model asset SHA-256 verification failed." }
             check(partial.renameTo(target)) { "Could not finalize semantic model asset." }
-            onProgress()
         } finally {
             connection.disconnect()
             if (partial.exists()) partial.delete()
