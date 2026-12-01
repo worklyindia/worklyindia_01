@@ -147,7 +147,10 @@ class JarvisHomeAssistantSettingsActivity : Activity() {
         val serviceName = service.text.toString().trim()
         val data = runCatching { JSONObject(payload.text.toString()) }.getOrNull()
         if (data == null) { status.text = "Service data must be a valid JSON object."; return }
-        val sensitive = domainName in setOf("lock", "alarm_control_panel", "cover", "garage_door")
+        val sensitive = domainName in setOf(
+            "lock", "alarm_control_panel", "cover", "garage_door", "valve",
+            "lawn_mower", "water_heater", "remote", "automation", "script", "button"
+        )
         AlertDialog.Builder(this)
             .setTitle(if (sensitive) "Confirm sensitive device action" else "Confirm device action")
             .setMessage(
