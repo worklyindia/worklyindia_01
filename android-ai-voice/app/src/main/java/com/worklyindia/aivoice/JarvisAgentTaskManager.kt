@@ -223,7 +223,7 @@ object JarvisAgentTaskManager {
             .putString(HISTORY_KEY, trimmedHistory.toString()).commit()) {
             "Could not save JARVIS task progress."
         }
-        JarvisTaskUpdateNotifier.publish(context, previousTask, task)
+        runCatching { JarvisTaskUpdateNotifier.publish(context, previousTask, task) }
     }
 
     private fun encode(task: Task) = JSONObject()
