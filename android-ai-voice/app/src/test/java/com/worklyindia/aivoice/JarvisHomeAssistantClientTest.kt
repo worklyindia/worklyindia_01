@@ -9,10 +9,14 @@ import org.junit.Test
 
 class JarvisHomeAssistantClientTest {
     @Test
-    fun acceptsHttpsAndPrivateLanHttpOnly() {
+    fun requiresHttpsForEveryHomeAssistantEndpoint() {
         assertEquals("https", JarvisHomeAssistantClient.validateBaseEndpoint("https://ha.example.com").scheme)
-        assertEquals("http", JarvisHomeAssistantClient.validateBaseEndpoint("http://192.168.1.20:8123").scheme)
-        assertEquals("http", JarvisHomeAssistantClient.validateBaseEndpoint("http://homeassistant.local:8123").scheme)
+        assertThrows(IllegalArgumentException::class.java) {
+            JarvisHomeAssistantClient.validateBaseEndpoint("http://192.168.1.20:8123")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            JarvisHomeAssistantClient.validateBaseEndpoint("http://homeassistant.local:8123")
+        }
     }
 
     @Test
