@@ -137,7 +137,7 @@ object JarvisSemanticModelManager {
         downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
         downloadVerified(File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
-        verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
+        verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + SENTENCEPIECE_SHA256)
         progress(100)
     }
 
