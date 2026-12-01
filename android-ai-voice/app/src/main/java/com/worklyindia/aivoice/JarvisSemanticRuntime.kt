@@ -32,6 +32,8 @@ object JarvisSemanticRuntime {
         return try {
             val store = JarvisSemanticMemory(context, model)
             val eligible = chunks.take(MAX_INDEXED_CHUNKS)
+            val validIds = eligible.map(::chunkId).toSet()
+            store.retainIds(validIds)
             var indexed = 0
             for (chunk in eligible) {
                 val id = chunkId(chunk)
