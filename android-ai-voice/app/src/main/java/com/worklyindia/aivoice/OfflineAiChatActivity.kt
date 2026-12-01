@@ -353,7 +353,7 @@ class OfflineAiChatActivity : Activity() {
             }
             menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
                 val profiles = JarvisCompanionProfile.profiles
-                val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this).id }.coerceAtLeast(0)
+                val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this@OfflineAiChatActivity).id }.coerceAtLeast(0)
                 AlertDialog.Builder(this@OfflineAiChatActivity)
                     .setTitle("Choose JARVIS personality")
                     .setSingleChoiceItems(profiles.map { it.label }.toTypedArray(), selected) { dialog, which ->
@@ -365,8 +365,8 @@ class OfflineAiChatActivity : Activity() {
                     .show()
                 true
             }
-            menu.add("Conversation memory · ${if (JarvisConversationMemory.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
-                val enabled = JarvisConversationMemory.isEnabled(this)
+            menu.add("Conversation memory · ${if (JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity)
                 if (enabled) {
                     AlertDialog.Builder(this@OfflineAiChatActivity)
                         .setTitle("Pause conversation memory?")
