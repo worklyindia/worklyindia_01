@@ -81,7 +81,6 @@ class MobileControlActivity : Activity() {
         if (help.isNotBlank()) root.addView(TextView(this).apply {
             text = help
             textSize = 12f
-            setTextColor(0xFF666666.toInt())
             setPadding(12, 0, 12, 12)
         })
     }
