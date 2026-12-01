@@ -24,6 +24,10 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.objects.ObjectDetection
 import com.google.mlkit.vision.objects.ObjectDetector
 import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions as MlObjectDetectorOptions
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +44,7 @@ class JarvisAiVisionActivity : ComponentActivity() {
     private var cameraProvider: ProcessCameraProvider? = null
     private var objectDetector: ObjectDetector? = null
     private var faceDetector: FaceDetector? = null
+    private var textRecognizer: TextRecognizer? = null
     private var active = false
     private var frontCamera = true
     private var lastAnalysisAt = 0L
@@ -213,15 +218,29 @@ class JarvisAiVisionActivity : ComponentActivity() {
                 }
                 .addOnCompleteListener(cameraExecutor) { analyzing.set(false); proxy.close() }
         } else {
-            getObjectDetector().process(input)
-                .addOnSuccessListener(cameraExecutor) { objects ->
-                    if (!active) return@addOnSuccessListener
+            // Run object detection and on-device OCR on the same user-started frame.
+            // No camera frame or extracted text is uploaded or persisted automatically.
+            val objectTask = getObjectDetector().process(input)
+            val textTask = getTextRecognizer().process(input)
+            Tasks.whenAllComplete(objectTask, textTask).addOnCompleteListener(cameraExecutor) {
+                try {
+                    if (!active) return@addOnCompleteListener
+                    val objects = if (objectTask.isSuccessful) objectTask.result.orEmpty() else emptyList()
                     val labels = objects.flatMap { it.labels }.map { it.text }.distinct().take(5)
-                    val summary = when {
-                        objects.isEmpty() -> "No clear objects detected. Point the camera at an object."
-                        labels.isEmpty() -> "${objects.size} object(s) detected · labels unavailable"
-                        else -> "Detected: ${labels.joinToString(", ")}"
+                    val recognizedText = if (textTask.isSuccessful) {
+                        textTask.result?.text.orEmpty()
+                            .replace(Regex("\\s+"), " ")
+                            .trim()
+                            .take(500)
+                    } else ""
+                    val details = buildList {
+                        if (labels.isNotEmpty()) add("Objects: ${labels.joinToString(", ")}")
+                        if (recognizedText.isNotBlank()) add("Readable text: $recognizedText")
                     }
+                    val summary = details.joinToString(" · ").ifBlank {
+                        if (objects.isEmpty()) "No clear objects or readable text detected. Try pointing at a well-lit subject."
+                        else "${objects.size} object(s) detected; labels and readable text were unavailable."
+                    }.take(900)
                     runOnUiThread {
                         if (active && !isFinishing) {
                             lastVisionSummary = summary
@@ -229,12 +248,11 @@ class JarvisAiVisionActivity : ComponentActivity() {
                             askJarvisButton.isEnabled = true
                         }
                     }
+                } finally {
+                    analyzing.set(false)
+                    proxy.close()
                 }
-                .addOnFailureListener(cameraExecutor) { error ->
-                    runOnUiThread { if (active && !isFinishing) statusView.text =
-                        "Object analysis error: ${error.message ?: "Please try again"}" }
-                }
-                .addOnCompleteListener(cameraExecutor) { analyzing.set(false); proxy.close() }
+            }
         }
     }
 
@@ -247,6 +265,13 @@ class JarvisAiVisionActivity : ComponentActivity() {
             faceDetector = FaceDetection.getClient(options)
         }
         return faceDetector!!
+    }
+
+    private fun getTextRecognizer(): TextRecognizer {
+        if (textRecognizer == null) {
+            textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        }
+        return textRecognizer!!
     }
 
     private fun getObjectDetector(): ObjectDetector {
@@ -277,6 +302,7 @@ class JarvisAiVisionActivity : ComponentActivity() {
     override fun onDestroy() {
         active = false; cameraProvider?.unbindAll()
         runCatching { faceDetector?.close() }; runCatching { objectDetector?.close() }
+        runCatching { textRecognizer?.close() }
         cameraExecutor.shutdown(); super.onDestroy()
     }
 
