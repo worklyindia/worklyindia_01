@@ -136,7 +136,7 @@ class JarvisApiManagerActivity:Activity(){
   val initial=providers.firstOrNull{it.id==existingId}?:providers.first()
   model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
   showMode()
-  val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+  val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    if(provider.selectedItemPosition>=providers.size){
     val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
@@ -147,14 +147,19 @@ class JarvisApiManagerActivity:Activity(){
     Toast.makeText(this,chosen.title+" selected for local JARVIS. No API key needed.",Toast.LENGTH_LONG).show()
     return@setOnClickListener
    }
-   val p=providers[provider.selectedItemPosition];val secret=key.text?.toString().orEmpty()
+   val p=providers[provider.selectedItemPosition]
+   val secret=key.text?.toString().orEmpty().trim().ifBlank { JarvisApiStore.entries(this).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty() }
    if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
-   dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=false
+   if(secret.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+   val saveButton=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+   saveButton.isEnabled=false;saveButton.text="Testing API…"
    Thread { runCatching {
+    val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),endpoint.text.toString())
     JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
-   }.onSuccess {
-    runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,p.label+" securely saved to your Workly account.",Toast.LENGTH_SHORT).show()}
-   }.onFailure{e->runOnUiThread{dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled=true;Toast.makeText(this,e.message?:"Could not save API.",Toast.LENGTH_LONG).show()}}
+    result
+   }.onSuccess { result ->
+    runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,result+" · Saved securely.",Toast.LENGTH_LONG).show()}
+   }.onFailure{e->runOnUiThread{saveButton.isEnabled=true;saveButton.text="Test & Save";Toast.makeText(this,e.message?:"API test failed. Nothing was saved.",Toast.LENGTH_LONG).show()}}
    }.start()
   }}
   dialog.show()
