@@ -104,13 +104,19 @@ object JarvisSemanticModelManager {
     private const val TOKENIZER_NAME = "tokenizer.json"
     private const val MODEL_SHA256 = "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
     private const val TOKENIZER_SHA256 = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
-    private const val MODEL_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/5697a65b0a002a92fe8c4fc9d495303ffff9c7d2/onnx/model.onnx"
+    private const val MODEL_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/model.onnx"
     private const val TOKENIZER_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/5697a65b0a002a92fe8c4fc9d495303ffff9c7d2/onnx/tokenizer.json"
 
     fun modelFile(context: Context) = File(File(context.filesDir, DIRECTORY), MODEL_NAME)
     fun tokenizerFile(context: Context) = File(File(context.filesDir, DIRECTORY), TOKENIZER_NAME)
-    fun isInstalled(context: Context): Boolean =
-        isValid(modelFile(context), MODEL_SHA256) && isValid(tokenizerFile(context), TOKENIZER_SHA256)
+    private fun verifiedMarker(context: Context) = File(File(context.filesDir, DIRECTORY), ".verified")
+
+    fun isInstalled(context: Context): Boolean {
+        val marker = verifiedMarker(context)
+        return modelFile(context).length() in 470_000_000L..500_000_000L &&
+            tokenizerFile(context).length() in 15_000_000L..20_000_000L &&
+            runCatching { marker.readText() == MODEL_SHA256 + "\\n" + TOKENIZER_SHA256 }.getOrDefault(false)
+    }
 
     fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
 
@@ -118,6 +124,7 @@ object JarvisSemanticModelManager {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
         downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L)
         downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L)
+        verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
     }
 
     private fun downloadVerified(
