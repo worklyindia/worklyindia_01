@@ -58,7 +58,7 @@ object JarvisSemanticRuntime {
 
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
         if (items.isEmpty()) {
-            JarvisSemanticMemory(context, JarvisLocalEmbedder { floatArrayOf(1f) }, "saved_memories")
+            JarvisSemanticMemory(context, namespace = "saved_memories")
                 .retainIds(emptySet())
             return emptyList()
         }
