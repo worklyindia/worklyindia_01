@@ -543,10 +543,19 @@ class JarvisCallActivity : ComponentActivity() {
     private fun startBargeInMonitoring() {
         stopBargeInMonitoring()
         if (ended.get() || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
-        bargeInMonitor = JarvisBargeInMonitor {
-            JarvisInterruptionSignal.request()
-            MobileSpeechBridge.stopAll()
-            runOnUiThread {
+        val config = JarvisSettingsStore.read(this)
+        val wakeSession = runCatching {
+            WakeWordEngineFactory.open(this, config.wakeWordModel, config.wakeWordPhrase)
+        }.getOrElse {
+            status.text = "Wake-word monitor unavailable: ${it.message ?: "model not ready"}"
+            return
+        }
+        bargeInMonitor = JarvisBargeInMonitor(
+            wakeSession,
+            onWakeDetected = {
+                JarvisInterruptionSignal.request()
+                MobileSpeechBridge.stopAll()
+                runOnUiThread {
                 if (!ended.get()) {
                     status.text = "I heard you. Pausing JARVIS…"
                     val currentPlayer = player
@@ -564,7 +573,9 @@ class JarvisCallActivity : ComponentActivity() {
                     }
                 }
             }
-        }.also { it.start() }
+            },
+            onCommandCaptured = { /* The normal listening turn captures and transcribes after playback is paused. */ }
+        ).also { it.start() }
     }
 
     private fun stopBargeInMonitoring() {
