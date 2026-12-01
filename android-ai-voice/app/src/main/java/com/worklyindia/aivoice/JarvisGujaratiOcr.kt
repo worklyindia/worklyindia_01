@@ -7,6 +7,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import javax.net.ssl.HttpsURLConnection
 
 /** Chooses a local OCR backend by the configured speech/UI language. */
 internal object JarvisOcrLanguagePolicy {
