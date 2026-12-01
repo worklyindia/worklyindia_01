@@ -1122,37 +1122,37 @@ ${afterScreen.take(4500)}
      */
     private fun executeHomeAssistantVoiceCommand(context: Context, request: String): String? {
         val value = request.trim().lowercase(Locale.ROOT)
-            .removePrefix("please ")
-            .removePrefix("home assistant ")
-            .removePrefix("smart home ")
-            .trim()
-        val entityPattern = "([a-z][a-z0-9_]{0,63}\\\\.[a-z0-9_]{1,128})"
-        val command = Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\\\s+$entityPattern$")
-            .matchEntire(value)
-            ?.let { it.groupValues[1] to "turn_on" }
-            ?: Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\\\s+$entityPattern$")
-                .matchEntire(value)?.let { it.groupValues[1] to "turn_off" }
-            ?: Regex("^toggle\\\\s+$entityPattern$")
-                .matchEntire(value)?.let { it.groupValues[1] to "toggle" }
-            ?: Regex("^$entityPattern\\\\s+(?:on|chalu|ચાલુ)$")
-                .matchEntire(value)?.let { it.groupValues[1] to "turn_on" }
-            ?: Regex("^$entityPattern\\\\s+(?:off|band|બંધ)$")
-                .matchEntire(value)?.let { it.groupValues[1] to "turn_off" }
-            ?: return null
+            .removePrefix("please ").removePrefix("home assistant ").removePrefix("smart home ").trim()
+        val commands = listOf(
+            Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\\\s+(.+)$") to "turn_on",
+            Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\\\s+(.+)$") to "turn_off",
+            Regex("^(?:toggle)\\\\s+(.+)$") to "toggle",
+            Regex("^(.+?)\\\\s+(?:on|chalu|ચાલુ)$") to "turn_on",
+            Regex("^(.+?)\\\\s+(?:off|band|બંધ)$") to "turn_off",
+            Regex("^(?:lock|लॉक करो|લૉક કરો)\\\\s+(.+)$") to "lock",
+            Regex("^(?:unlock|अनलॉक करो|અનલૉક કરો)\\\\s+(.+)$") to "unlock",
+            Regex("^(?:open|खोलो|ખોલો)\\\\s+(.+)$") to "open",
+            Regex("^(?:close|बंद करो|બંધ કરો)\\\\s+(.+)$") to "close",
+            Regex("^(?:pause|रोक दो|થોભાવો)\\\\s+(.+)$") to "pause",
+            Regex("^(?:play|चलाओ|ચાલુ કરો)\\\\s+(.+)$") to "play"
+        )
+        val parsed = commands.firstNotNullOfOrNull { (pattern, operation) ->
+            pattern.matchEntire(value)?.groupValues?.getOrNull(1)?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= 120 }
+                ?.let { it to operation }
+        } ?: return null
 
-        val (entityId, service) = command
-        val domain = entityId.substringBefore('.')
+        val (target, operation) = parsed
         if (!JarvisHomeAssistantStore.isConfigured(context)) {
             return "Home Assistant is not paired. Open Assistant Tools → Home Assistant and connect your own instance first."
         }
         return runCatching {
             context.startActivity(Intent(context, JarvisHomeAssistantVoiceActivity::class.java).apply {
-                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_DOMAIN, domain)
-                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_SERVICE, service)
-                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_ENTITY, entityId)
+                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_OPERATION, operation)
+                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_ENTITY, target)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
-            "Smart Home action ready. Review and confirm the exact $service action for $entityId."
+            "Smart Home device lookup started for '$target'. JARVIS will show the exact device and ask before changing it."
         }.getOrElse { "Could not open Smart Home confirmation: " + (it.message ?: "Android blocked the action") }
     }
 
