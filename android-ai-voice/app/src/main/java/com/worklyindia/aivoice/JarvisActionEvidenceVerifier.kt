@@ -53,16 +53,26 @@ internal object JarvisActionEvidenceVerifier {
 
     fun verifyCallInProgress(screen: String): Boolean? {
         val foreground = JarvisAppStateVerifier.foregroundPackage(screen) ?: return null
-        if (foreground !in dialerPackages) return false
+        if (foreground !in dialerPackages && foreground !in whatsappPackages) return false
         val visible = normalize(screen)
         val active = listOf("end call", "hang up", "mute", "speaker", "ongoing call", "call duration")
             .any { visible.contains(it) }
-        val notStarted = listOf("dial", "call", "contacts").any { visible == it }
+        val notStarted = listOf("dial", "call", "contacts", "voice call", "video call")
+            .any { visible == it }
         return when {
             active -> true
             notStarted -> false
             else -> null
         }
+    }
+
+    /** A text-entry action is verified only when its exact value is visible in the active app. */
+    fun verifyTypedText(expectedText: String, screen: String): Boolean? {
+        if (JarvisAppStateVerifier.foregroundPackage(screen).isNullOrBlank()) return null
+        if (expectedText.isBlank()) return null
+        val expected = normalize(expectedText)
+        if (expected.length < 2) return null
+        return normalize(screen).contains(expected).takeIf { it }
     }
 
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
