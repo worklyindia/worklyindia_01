@@ -346,7 +346,7 @@ class AssistantToolsActivity : Activity() {
     }
 
     private fun chooseAssistantLanguage() {
-        val labels = arrayOf("Hindi · हिन्दी", "Gujarati · ગુજરાતી", "English · India")
+        val labels = arrayOf("Hindi", "Gujarati", "English (India)")
         val codes = arrayOf("hi", "gu", "en")
         val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         var selected = codes.indexOf(prefs.getString(WakeWordAssistantService.KEY_LANGUAGE, "hi")).coerceAtLeast(0)
@@ -457,26 +457,26 @@ class AssistantToolsActivity : Activity() {
     private fun assistantToolHelp(label: String): String = when {
         label.startsWith("Download Semantic Memory") || label.startsWith("Semantic Memory Model") ->
             "Optional multilingual embedding model (~475 MB). Download on Wi-Fi; semantic search stays on-device and falls back to lexical retrieval when the model is unavailable or RAM is low."
-        label.startsWith("AI Active") -> "JARVIS voice listening ko ON/OFF karein. Enable karte waqt language chunein aur required voice models, microphone aur notification permission complete karein."
-        label == "AI Settings / Model Downloads" -> "Voice-to-text, text-to-voice, wake-word aur offline Qwen models download, test aur manage karein. Model status READY hone ke baad hi assistant activate karein."
-        label == "Test AI Connection" -> "Configured AI providers ki API connectivity test karein. 401 aaye to API key galat/expired hai; quota ya tool error aaye to provider/model settings check karein."
-        label == "Add memory" -> "JARVIS ko yaad rakhne ke liye non-sensitive preference ya short fact save karein. Password, OTP ya private details save na karein."
-        label == "Review / edit / delete / clear memory" -> "Saved local memories kholein. Kisi item ko select karke edit/delete karein, ya Clear all se sab local memories hata dein."
-        label.startsWith("JARVIS Personal Learning") -> "Low-risk usage preferences aur coarse activity pattern learning ON/OFF karein; learned data dekhein ya clear karein."
-        label.startsWith("JARVIS Self-Improvement") -> "Action feedback dekhein aur apni correction add karein. Galat action par sahi behavior likhein; JARVIS us correction ko future actions ke liye use karega."
-        label.startsWith("JARVIS AI Roles") -> "JARVIS ke role, tone aur user-defined rules add/edit/delete karein. Rules ko clear aur specific rakhein."
-        label.startsWith("Import multiple") -> "Text files ya PDFs (maximum 5) select karein. JARVIS unke imported text ko relevant questions aur tasks ke context mein use kar sakta hai."
-        label == "Manage imported documents" -> "Imported files ki list dekhein; available options se document review ya remove karein."
-        label == "JARVIS Notification Intelligence" -> "Notifications ko inspect/manage karne wale JARVIS workflow ko kholein. Android notification access ki permission zarurat par enable karein."
-        label.startsWith("JARVIS Call Manager") -> "Phone dialer kholein. Number check karne ke baad call aap dialer se start karein."
-        label == "Choose contact to call" -> "Contacts picker se ek contact select karein; JARVIS us contact ke number ke saath dialer kholega."
-        label == "JARVIS Agent Team Manager" -> "Available agents aur unke roles/configuration manage karein; task ke liye suitable agent choose karein."
+        label.startsWith("AI Active") -> "Turn JARVIS voice listening on or off. During setup, choose a language and complete the required voice model, microphone, and notification permissions."
+        label == "AI Settings / Model Downloads" -> "Download, test, and manage speech-to-text, text-to-speech, wake-word, and offline Qwen models. Activate the assistant only after the required models show READY."
+        label == "Test AI Connection" -> "Test connectivity for configured AI providers. A 401 error usually means the API key is invalid or expired. For quota or tool errors, review the provider and model settings."
+        label == "Add memory" -> "Save a non-sensitive preference or short fact for JARVIS to remember. Do not save passwords, one-time codes, or private credentials."
+        label == "Review / edit / delete / clear memory" -> "Review locally saved memories. Select an item to edit or delete it, or use Clear all to remove every local memory."
+        label.startsWith("JARVIS Personal Learning") -> "Turn low-risk preference and coarse activity-pattern learning on or off. Review or clear learned data."
+        label.startsWith("JARVIS Self-Improvement") -> "Review action feedback and add corrections. Describe the correct behavior when an action is wrong; JARVIS can use that correction in future actions."
+        label.startsWith("JARVIS AI Roles") -> "Add, edit, or delete JARVIS roles, tone settings, and user-defined rules. Keep each rule clear and specific."
+        label.startsWith("Import multiple") -> "Select up to five text files or PDFs. JARVIS can use their imported text as context for relevant questions and tasks."
+        label == "Manage imported documents" -> "Review the list of imported files and use the available options to inspect or remove a document."
+        label == "JARVIS Notification Intelligence" -> "Open JARVIS notification inspection and management tools. Enable Android notification access if the workflow requests it."
+        label.startsWith("JARVIS Call Manager") -> "Open the phone dialer. Review the number and start the call yourself from the dialer."
+        label == "Choose contact to call" -> "Choose a contact from the contact picker. JARVIS opens the dialer with that contact’s number."
+        label == "JARVIS Agent Team Manager" -> "Manage available agents, their roles, and configuration. Choose the agent best suited to a task."
         label == "AI Agent - Plan & Approval History" -> "AI agent ke task plans, progress aur approval history dekhein; pending ya paused task ka status samjhein."
-        label == "Schedule phone reminder" -> "Reminder ka title, date aur time set karke phone par schedule karein. Android alarm/reminder permission ki zarurat ho sakti hai."
-        label == "Manage / cancel reminders" -> "Scheduled reminders dekhein aur jis reminder ki zarurat nahi usse cancel karein."
-        label == "Add event to phone calendar" -> "Calendar event ka title, date/time aur details bhar kar phone calendar mein add karein."
-        label == "JARVIS Mobile Control" -> "Phone ke visible controls tap/scroll karne ke liye Accessibility setup aur manual controls. Pehle permission enable karein; details agle page par hain."
-        label == "Open an installed app" -> "Phone mein installed launchable apps ki list se app select karke open karein."
+        label == "Schedule phone reminder" -> "Set a reminder title, date, and time. Android alarm or notification permissions may be required."
+        label == "Manage / cancel reminders" -> "Review scheduled reminders and cancel any reminder you no longer need."
+        label == "Add event to phone calendar" -> "Enter a calendar event title, date, time, and details, then add it to your phone calendar."
+        label == "JARVIS Mobile Control" -> "Configure Accessibility and use manual controls to tap or scroll visible phone controls. Enable the permission first; setup instructions are on the next page."
+        label == "Open an installed app" -> "Choose an app from the list of installed launchable apps to open it."
         label == "Back" -> "Assistant Tools page se pichhle screen par laut jaayein."
         else -> ""
     }
