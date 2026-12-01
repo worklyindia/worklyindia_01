@@ -241,6 +241,9 @@ object JarvisApiStore {
   require(model.isNotBlank()){"Enter the model ID."}
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
+  if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) {
+   "Replace YOUR_ACCOUNT_ID in the endpoint with your Cloudflare Account ID before saving."
+  }
   val old=entries(c).toMutableList()
   val existing=old.indexOfFirst{it.provider.id==providerId}
   val id=if(existing>=0)old[existing].id else providerId+"_"+System.currentTimeMillis()
