@@ -120,11 +120,13 @@ object JarvisSemanticModelManager {
 
     fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
 
-    internal fun downloadAssets(context: Context) {
+    internal fun downloadAssets(context: Context, progress: (Int) -> Unit = {}) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L)
-        downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L)
+        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
+        progress(80)
+        downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
+        progress(100)
     }
 
     private fun downloadVerified(
@@ -132,9 +134,10 @@ object JarvisSemanticModelManager {
         url: String,
         expectedSha: String,
         minBytes: Long,
-        maxBytes: Long
+        maxBytes: Long,
+        onProgress: (Float) -> Unit
     ) {
-        if (isValid(target, expectedSha)) return
+        if (isValid(target, expectedSha)) { onProgress(1f); return }
         val partial = File(target.parentFile, target.name + ".part")
         partial.delete()
         val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
@@ -147,6 +150,8 @@ object JarvisSemanticModelManager {
             check(connection.responseCode in 200..299) { "Semantic model download HTTP ${connection.responseCode}" }
             val digest = MessageDigest.getInstance("SHA-256")
             var total = 0L
+            var lastReported = -1
+            val expectedLength = connection.contentLengthLong.takeIf { it > 0L } ?: maxBytes
             connection.inputStream.use { input ->
                 partial.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -157,6 +162,8 @@ object JarvisSemanticModelManager {
                         check(total <= maxBytes) { "Semantic model asset exceeded its size limit." }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
+                        val percent = ((total.toDouble() / expectedLength).coerceIn(0.0, 1.0) * 100).toInt()
+                        if (percent != lastReported) { lastReported = percent; onProgress(percent / 100f) }
                     }
                 }
             }
