@@ -32,10 +32,12 @@ object JarvisMcpServerStore {
         require(allowedTools.all { it.matches(Regex("[A-Za-z0-9_.-]{1,128}")) })
         require(bearerToken == null || bearerToken.length <= 7_000 && !bearerToken.contains('\n'))
         val all = readRaw(context)
+        val existingCredential = all.optJSONObject(normalized)?.optString("credential")?.takeIf { it.isNotBlank() }
+        val credential = bearerToken?.takeIf { it.isNotBlank() }?.let(::encrypt) ?: existingCredential
         val record = JSONObject()
             .put("endpoint", normalized)
             .put("tools", JSONArray().apply { allowedTools.sorted().forEach { put(it) } })
-            .put("credential", bearerToken?.takeIf { it.isNotBlank() }?.let(::encrypt))
+            .put("credential", credential)
         all.put(normalized, record)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(SERVERS, all.toString()).commit()) { "Could not save MCP server settings." }
@@ -60,6 +62,19 @@ object JarvisMcpServerStore {
         if (encrypted.isBlank()) return null
         val token = decrypt(encrypted)
         return "Bearer $token"
+    }
+
+
+    @Synchronized
+    fun removeCredential(context: Context, endpoint: String): Boolean {
+        val normalized = normalizeEndpoint(endpoint)
+        val all = readRaw(context)
+        val record = all.optJSONObject(normalized) ?: return false
+        if (record.isNull("credential")) return false
+        record.put("credential", JSONObject.NULL)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(SERVERS, all.toString()).commit())
+        return true
     }
 
     @Synchronized
