@@ -445,6 +445,9 @@ IMPORTANT:
 - Split multi-action sequences into separate checkpoints.
 - Use the same language as the user's request.
 - Include all actions needed for the stated goal; do not add unrelated setup.
+- WhatsApp call routing is strict: when the goal names WhatsApp and asks to call someone, every checkpoint must use WhatsApp/WhatsApp Business, search the person in that app, open the chat and use its visible voice/video call control. Never include Android Phone/Dialer, call_manager, dial_number, tel: links, or SIM calling in a WhatsApp-call plan. Only use cellular calling when the user explicitly asks for a normal phone/SIM call.
+- A WhatsApp-only request without a call verb must not create a call step. A WhatsApp message request must use the dedicated WhatsApp message flow and must not be routed to the dialer.
+- If a requested in-app call cannot be completed because WhatsApp UI or contact identity is unavailable, stop at that exact blocker; do not silently substitute a different calling app.
 - Do not include purchases, payments, transfers, deletion, publishing, installing/uninstalling apps, credentials, or permission/security changes as automatic actions. If the user explicitly dictated one exact message to one clearly identified recipient, include the dedicated verified WhatsApp message workflow; ask only if recipient or message is ambiguous.
 - Do not claim any action has already been performed.
 """.trimIndent()
