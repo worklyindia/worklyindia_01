@@ -21,6 +21,7 @@ class JarvisBackgroundSupervisor(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         return try {
+            if (!isEnabled(applicationContext)) return Result.success()
             val task = JarvisAgentTaskManager.current(applicationContext)
                 ?: return Result.success()
             val staleAfterMs = TimeUnit.MINUTES.toMillis(20)
@@ -45,7 +46,21 @@ class JarvisBackgroundSupervisor(
         private const val PREFS = "jarvis_background_supervisor"
         private const val UNIQUE_WORK = "jarvis_task_journal_supervisor"
 
+        private fun preferences(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        fun isEnabled(context: Context): Boolean = preferences(context).getBoolean("enabled", true)
+
+        fun ensureScheduled(context: Context) {
+            if (isEnabled(context)) enqueuePeriodic(context)
+        }
+
         fun schedule(context: Context) {
+            preferences(context).edit().putBoolean("enabled", true).apply()
+            enqueuePeriodic(context)
+        }
+
+        private fun enqueuePeriodic(context: Context) {
             val request = PeriodicWorkRequestBuilder<JarvisBackgroundSupervisor>(15, TimeUnit.MINUTES)
                 .setInitialDelay(15, TimeUnit.MINUTES)
                 .build()
@@ -57,6 +72,7 @@ class JarvisBackgroundSupervisor(
         }
 
         fun stop(context: Context) {
+            preferences(context).edit().putBoolean("enabled", false).apply()
             WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK)
         }
     }
