@@ -17,6 +17,7 @@ internal class JarvisBargeInMonitor(
     private val onCommandCaptured: (FloatArray) -> Unit
 ) {
     private val running = AtomicBoolean(false)
+    private val speechDetected = AtomicBoolean(false)
     private val recorderRef = AtomicReference<AudioRecord?>(null)
     private var worker: Thread? = null
 
@@ -29,11 +30,20 @@ internal class JarvisBargeInMonitor(
     }
 
     fun stop() {
-        running.set(false)
-        runCatching { recorderRef.get()?.stop() }
+        // If the user already started speaking, let the monitor finish that utterance
+        // even when the AI response itself finishes first.
+        if (!speechDetected.get()) {
+            running.set(false)
+            runCatching { recorderRef.get()?.stop() }
+        }
         val activeWorker = worker
         if (activeWorker != null && activeWorker !== Thread.currentThread()) {
-            runCatching { activeWorker.join(900L) }
+            runCatching { activeWorker.join(if (speechDetected.get()) 15_500L else 900L) }
+            if (activeWorker.isAlive) {
+                running.set(false)
+                runCatching { recorderRef.get()?.stop() }
+                runCatching { activeWorker.join(900L) }
+            }
         }
     }
 
@@ -84,7 +94,10 @@ internal class JarvisBargeInMonitor(
                 if (rms >= 700.0) {
                     loudFrames++
                     lastVoiceAt = now
-                    if (loudFrames >= 3) voiceStarted = true
+                    if (loudFrames >= 3) {
+                        voiceStarted = true
+                        speechDetected.set(true)
+                    }
                 } else if (!voiceStarted) {
                     loudFrames = 0
                 }
