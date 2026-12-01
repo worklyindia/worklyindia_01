@@ -172,6 +172,17 @@ object WakeWordEngineFactory {
         if (!Regex("(?im)^JARVIS\\s").containsMatchIn(dictionaryText)) {
             dictionary.appendText("JARVIS JH AA R V IH S\\n", Charsets.UTF_8)
         }
+        // PocketSphinx's SWIG-generated Decoder JNI methods are not self-loading.
+        // Load the AAR's native bridge explicitly before the first native call.
+        try {
+            System.loadLibrary("pocketsphinx_jni")
+        } catch (error: UnsatisfiedLinkError) {
+            throw IllegalStateException(
+                "PocketSphinx native runtime is missing for ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "this device"}. " +
+                    "Reinstall the latest ChatWork build with the PocketSphinx ARM64 runtime.",
+                error
+            )
+        }
         val config = Decoder.defaultConfig()
         config.setString("-hmm", acoustic.absolutePath)
         config.setString("-dict", dictionary.absolutePath)
