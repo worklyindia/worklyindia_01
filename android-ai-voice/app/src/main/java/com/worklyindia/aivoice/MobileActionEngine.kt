@@ -235,51 +235,51 @@ object MobileActionEngine {
                 )
             }
         }
-        val executor = object : JarvisSkillExecutor {
-            override fun hasCapabilities(skill: JarvisSkillDescriptor): Boolean =
-                MobileControlServiceRegistry.service != null
-
-            override fun execute(
-                skill: JarvisSkillDescriptor,
-                input: String,
-                idempotencyKey: String
-            ): JarvisActionResult {
+        val confirmation = object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }
+        val handlerRegistry = JarvisSkillHandlerRegistry(
+            registry = registry,
+            grantedCapabilities = {
+                if (MobileControlServiceRegistry.service != null) setOf("accessibility.connected") else emptySet()
+            },
+            confirmationGate = confirmation
+        )
+        handlerRegistry.bind("mobile.adaptive_task", object : JarvisSkillHandlerRegistry.Handler {
+            override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
                 val previous = JarvisAgentTaskManager.current(context)
                 previousTaskId = previous?.id
                 previousTaskUpdatedAt = previous?.updatedAt ?: 0L
                 actionResponse = executeAdaptiveLegacy(context, input, config)
-                return JarvisActionResult(
+                return JarvisSkillHandlerRegistry.Execution(
                     accepted = !actionResponse.isNullOrBlank(),
                     detail = actionResponse.orEmpty().take(800)
                 )
             }
 
             override fun verify(
-                skill: JarvisSkillDescriptor,
                 input: String,
-                result: JarvisActionResult
-            ): JarvisVerification {
+                execution: JarvisSkillHandlerRegistry.Execution
+            ): JarvisSkillHandlerRegistry.Evidence {
                 val task = JarvisAgentTaskManager.current(context)
                 val completed = task?.state == JarvisAgentTaskManager.State.COMPLETED &&
                     (task.id != previousTaskId || task.updatedAt > previousTaskUpdatedAt)
-                return JarvisVerification(
+                return JarvisSkillHandlerRegistry.Evidence(
                     verified = completed,
-                    evidence = if (completed) {
-                        "Existing JARVIS task journal records COMPLETED after its final screen verification."
+                    detail = if (completed) {
+                        "Task journal records COMPLETED after independent final-screen verification."
                     } else {
-                        "The existing Android agent did not verify its final goal; task state is ${task?.state ?: "not recorded"}. " +
+                        "Android task did not verify its final goal; state is ${task?.state ?: "not recorded"}. " +
                             actionResponse.orEmpty().take(250)
                     }
                 )
             }
-        }
+        })
         val loop = JarvisAgentLoop(
             registry = registry,
             planner = planner,
-            executor = executor,
-            confirmation = object : JarvisConfirmationGate {
-                override fun isConfirmed(action: JarvisPlannedAction) = false
-            },
+            executor = handlerRegistry,
+            confirmation = confirmation,
             maxActions = 1
         )
         val report = loop.run(spokenRequest)
