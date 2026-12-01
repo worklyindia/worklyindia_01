@@ -170,7 +170,7 @@ class JarvisMcpClient(
         require(uri.userInfo == null && uri.query == null && uri.fragment == null)
         val host = uri.host.lowercase()
         val port = if (uri.port == 443) -1 else uri.port
-        val path = uri.rawPath.orEmpty().trimEnd('/')
+        val path = uri.path.orEmpty().trimEnd('/')
         return URI("https", null, host, port, path.ifBlank { "/" }, null, null).toASCIIString().trimEnd('/')
     }
 
