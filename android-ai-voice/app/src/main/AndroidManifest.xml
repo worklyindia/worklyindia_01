@@ -129,6 +129,7 @@
         <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
         <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
         <activity android:name=".ChatWorkAgentActivity" android:exported="false" />
+        <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
         <service android:name=".ChatWorkMobileControlService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
