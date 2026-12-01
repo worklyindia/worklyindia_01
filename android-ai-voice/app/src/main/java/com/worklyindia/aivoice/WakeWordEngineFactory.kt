@@ -20,7 +20,7 @@ import java.util.zip.ZipInputStream
 object WakeWordEngineFactory {
     const val DEFAULT_MODEL_ID = "chatwork-wake-word-vosk-en"
     const val SAMPLE_RATE = 16_000
-    const val WAKE_PHRASE = "HEY CHATWORK"
+    const val WAKE_PHRASE = "JARVIS"
 
     private const val ARCHIVE_NAME = "vosk-model-small-en-us-0.15.zip"
     private const val MODEL_FOLDER = "model"
