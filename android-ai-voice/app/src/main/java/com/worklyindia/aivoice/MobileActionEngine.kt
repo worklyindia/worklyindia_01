@@ -8,6 +8,17 @@ import android.accessibilityservice.AccessibilityService
 import org.json.JSONObject
 import java.util.Locale
 
+/** Retry only failures that may recover without changing credentials or task input. */
+internal fun isRetryableJarvisProviderFailure(message: String): Boolean {
+    val text = message.lowercase(Locale.ROOT)
+    return listOf(
+        "timeout", "timed out", "sockettimeoutexception", "connectexception",
+        "unknownhostexception", "connection reset", "connection refused",
+        "network is unreachable", "http 500", "http 502", "http 503", "http 504",
+        "temporarily unavailable"
+    ).any(text::contains)
+}
+
 /** AI-planned, allow-listed on-device phone actions. */
 object MobileActionEngine {
     private data class Action(val type: String, val target: String = "", val value: String = "")
@@ -603,15 +614,23 @@ IMPORTANT:
         config: JarvisSettingsStore.Config
     ): String {
         var lastFailure: Exception? = null
+        var attempts = 0
         for (attempt in 1..3) {
+            attempts = attempt
             try {
                 return JarvisSettingsStore.generateReply(context, prompt, config)
                     .also { check(it.isNotBlank()) { "AI provider returned an empty planner response." } }
             } catch (failure: Exception) {
                 lastFailure = failure
-                // HTTP 429 / provider quota exhaustion will not recover by sending
-                // the identical prompt again. Stop immediately and preserve the task.
-                if (isRateLimitFailure(failure) || attempt == 3) break
+                // The provider store already tried the configured fallback chain.
+                // Retry only transient network/server failures; credentials, invalid
+                // requests, missing models and quota failures cannot be fixed by replay.
+                val chainMessages = generateSequence(failure as Throwable?) { it.cause }
+                    .joinToString("\n") { it.message.orEmpty() }
+                if (isRateLimitFailure(failure) ||
+                    !isRetryableJarvisProviderFailure(chainMessages) ||
+                    attempt == 3
+                ) break
                 try {
                     Thread.sleep(900L * attempt)
                 } catch (interrupted: InterruptedException) {
@@ -621,7 +640,7 @@ IMPORTANT:
             }
         }
         throw IllegalStateException(
-            "Planner request failed after 3 attempts: ${lastFailure?.message ?: "unknown provider error"}",
+            "Planner request failed after $attempts attempt(s): ${lastFailure?.message ?: "unknown provider error"}",
             lastFailure
         )
     }
