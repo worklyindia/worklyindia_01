@@ -18,6 +18,7 @@ object JarvisRuntimeArbiter {
         val thermalStatus: Int,
         val embeddingSessionActive: Boolean,
         val speechModelActive: Boolean,
+        val ocrActive: Boolean,
         val localLlmActive: Boolean
     ) {
         val totalRamMb: Long get() = totalRamBytes / MB
@@ -28,6 +29,7 @@ object JarvisRuntimeArbiter {
     private val lock = Any()
     private var embeddingActive = false
     private var speechActive = false
+    private var ocrActive = false
     private var llmLoading = false
     private var llmActive = false
 
@@ -42,12 +44,12 @@ object JarvisRuntimeArbiter {
         } else 0
         return synchronized(lock) {
             DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
-                embeddingActive, speechActive, llmActive || llmLoading)
+                embeddingActive, speechActive, ocrActive, llmActive || llmLoading)
         }
     }
 
     fun acquireEmbedding(context: Context): Boolean = synchronized(lock) {
-        if (embeddingActive || speechActive || llmLoading || llmActive) return false
+        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
         val profile = profileOutsideLock(context)
         if (!profileAllowsEmbedding(profile)) return false
         embeddingActive = true
@@ -68,6 +70,19 @@ object JarvisRuntimeArbiter {
     }
 
     fun releaseSpeech() = synchronized(lock) { speechActive = false }
+
+    /** Reserve the shared inference slot while Gujarati/Hindi/Latin OCR runs. */
+    fun acquireOcr(context: Context): Boolean = synchronized(lock) {
+        if (embeddingActive || speechActive || ocrActive || llmLoading || llmActive) return false
+        val profile = profileOutsideLock(context)
+        if (profile.lowMemory || profile.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE ||
+            profile.availableRamBytes < 768L * MB
+        ) return false
+        ocrActive = true
+        true
+    }
+
+    fun releaseOcr() = synchronized(lock) { ocrActive = false }
 
     /** Reserve exclusive access before loading a multi-GB local LLM. */
     fun acquireLocalLlm(context: Context): Boolean = synchronized(lock) {
@@ -96,6 +111,7 @@ object JarvisRuntimeArbiter {
             p.availableRamBytes < 1_500L * MB -> "Semantic inference needs at least 1536 MB available RAM."
             p.localLlmActive -> "Semantic inference is paused while the local LLM is loaded."
             p.speechModelActive -> "Semantic inference is paused while a speech model is loaded."
+            p.ocrActive -> "Semantic inference is paused while OCR is running."
             else -> null
         }
     }
@@ -109,18 +125,19 @@ object JarvisRuntimeArbiter {
             p.availableRamBytes < minimum -> "Local LLM needs at least ${minimum / MB} MB available RAM."
             p.embeddingSessionActive -> "Close the semantic embedding session before loading the local LLM."
             p.speechModelActive -> "Close the active speech model before loading the local LLM."
+            p.ocrActive -> "Wait for screen OCR to finish before loading the local LLM."
             else -> null
         }
     }
 
     private fun profileAllowsEmbedding(p: DeviceProfile): Boolean =
         !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
-            p.availableRamBytes >= 1_500L * MB && !p.localLlmActive && !p.speechModelActive
+            p.availableRamBytes >= 1_500L * MB && !p.localLlmActive && !p.speechModelActive && !p.ocrActive
 
     private fun profileAllowsLocalLlm(p: DeviceProfile): Boolean =
         !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
             p.availableRamBytes >= (if (p.totalRamBytes in 5L * 1024L * MB..7L * 1024L * MB) 1_280L * MB else 768L * MB) &&
-            !p.embeddingSessionActive && !p.speechModelActive
+            !p.embeddingSessionActive && !p.speechModelActive && !p.ocrActive
 
     // Caller already owns lock; avoid reacquiring it through profile().
     private fun profileOutsideLock(context: Context): DeviceProfile {
