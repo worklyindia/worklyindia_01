@@ -309,6 +309,40 @@ class OfflineAiChatActivity : Activity() {
                 else "Proactive follow-ups disabled. Reminders you created and task notifications remain available."
                 true
             }
+            menu.add("Daily JARVIS briefing · ${if (JarvisDailyAwareness.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = !JarvisDailyAwareness.isEnabled(this)
+                if (JarvisDailyAwareness.setEnabled(this, enabled)) {
+                    if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this)
+                    status.text = if (enabled)
+                        "Daily briefing enabled. JARVIS checks between 8–10 AM, respects 10 PM–8 AM quiet hours, and only reads calendar after you grant access. No actions are taken."
+                    else "Daily briefing and calendar event alerts disabled."
+                } else status.text = "Could not save the daily briefing setting."
+                true
+            }
+            menu.add("Calendar access · ${if (JarvisDailyAwareness.hasCalendarPermission(this)) "Connected (read-only)" else "Not connected"}").setOnMenuItemClickListener {
+                if (JarvisDailyAwareness.hasCalendarPermission(this)) {
+                    status.text = "Calendar is connected read-only. JARVIS does not edit or delete events."
+                } else {
+                    AlertDialog.Builder(this@OfflineAiChatActivity)
+                        .setTitle("Allow calendar awareness?")
+                        .setMessage("ChatWork will read event titles, start/end times and locations only to prepare your briefing and upcoming-event alerts. It will not create, edit, delete, or share calendar events. You can revoke access in Android Settings.")
+                        .setNegativeButton("Not now", null)
+                        .setPositiveButton("Allow calendar access") { _, _ ->
+                            requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR), REQUEST_CALENDAR)
+                        }.show()
+                }
+                true
+            }
+            menu.add("Test JARVIS notifications").setOnMenuItemClickListener {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_TEST)
+                } else {
+                    status.text = if (JarvisDailyAwareness.sendTestNotification(this))
+                        "Test notification submitted. Check the Android notification shade and tap the alert."
+                    else "Notification could not be posted. Check app notification permission and channel settings."
+                }
+                true
+            }
             menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
                 val profiles = JarvisCompanionProfile.profiles
                 val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this).id }.coerceAtLeast(0)
@@ -1006,6 +1040,16 @@ class OfflineAiChatActivity : Activity() {
             startWakeWordService()
         } else if (requestCode == REQUEST_WAKE_ASSISTANT) {
             status.text = "JARVIS needs microphone and notification permissions to show its active listening status."
+        } else if (requestCode == REQUEST_CALENDAR) {
+            status.text = if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                JarvisBackgroundSupervisor.ensureScheduled(this)
+                "Calendar access granted. Read-only event awareness is available when Daily JARVIS briefing is enabled."
+            } else "Calendar access not granted. Daily briefing can still use your saved reminders and task status."
+        } else if (requestCode == REQUEST_NOTIFICATION_TEST) {
+            status.text = if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED &&
+                JarvisDailyAwareness.sendTestNotification(this)) {
+                "Test notification submitted. Check the Android notification shade."
+            } else "Notification permission was not granted or Android blocked the notification."
         }
     }
 
@@ -1044,5 +1088,7 @@ class OfflineAiChatActivity : Activity() {
         private const val REQUEST_WAKE_ASSISTANT = 5103
         private const val REQUEST_EXPORT_CONVERSATION = 5105
         private const val REQUEST_ATTACH_DOCUMENT = 5106
+        private const val REQUEST_CALENDAR = 5107
+        private const val REQUEST_NOTIFICATION_TEST = 5108
     }
 }
