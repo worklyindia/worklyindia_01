@@ -42,7 +42,7 @@ class JarvisHomeAssistantSettingsActivity : Activity() {
         domain = field("Service domain (e.g. light)")
         service = field("Service name (e.g. turn_on)")
         payload = field("JSON service data (e.g. {\"entity_id\":\"light.living_room\"})")
-        listOf(endpoint, token, services, entity, domain, service, payload).forEach(root::addView)
+        listOf(endpoint, token, services, entity, domain, service, payload).forEach { root.addView(it) }
         root.addView(button("Save encrypted pairing") { savePairing() })
         root.addView(button("Test connection / read entity") { readEntity() })
         root.addView(button("Review and run one service action") { confirmServiceAction() })
