@@ -108,6 +108,73 @@ object JarvisSemanticRuntime {
         }
     }
 
+    /**
+     * Persist a user-approved personal memory using the real local multilingual
+     * E5 model and the existing SQLite vector index. No remote embedding call
+     * is made. The caller must obtain explicit consent before invoking this.
+     */
+    @Synchronized
+    fun rememberApprovedText(context: Context, content: String, explicitConsent: Boolean): String? {
+        require(explicitConsent) { "Explicit user consent is required to save a personal memory." }
+        val safe = content.trim()
+        require(safe.isNotEmpty() && safe.length <= 2_000) { "Memory text is empty or too long." }
+        if (isThermalPressureHigh(context) || OfflineAiEngine().isLoaded ||
+            !JarvisSemanticModelManager.isInstalled(context)
+        ) return null
+        val model = try {
+            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+        } catch (_: Exception) {
+            return null
+        } catch (_: OutOfMemoryError) {
+            close()
+            return null
+        }
+        return try {
+            val id = java.util.UUID.randomUUID().toString()
+            JarvisSemanticMemory(context, model, "saved_memories")
+                .upsert(id, "user-approved-memory", safe)
+            id
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            close()
+            null
+        }
+    }
+
+    /** Retrieve actual E5 nearest-neighbour memories; null means model unavailable. */
+    @Synchronized
+    fun searchApprovedMemories(context: Context, query: String, limit: Int = 5): List<JarvisSemanticHit>? {
+        require(query.isNotBlank() && query.length <= 2_000)
+        require(limit in 1..20)
+        if (isThermalPressureHigh(context) || OfflineAiEngine().isLoaded ||
+            !JarvisSemanticModelManager.isInstalled(context)
+        ) return null
+        val model = try {
+            embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
+        } catch (_: Exception) {
+            return null
+        } catch (_: OutOfMemoryError) {
+            close()
+            return null
+        }
+        return try {
+            JarvisSemanticMemory(context, model, "saved_memories").search(query, limit)
+                .filter { it.source == "user-approved-memory" }
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            close()
+            null
+        }
+    }
+
+    /** Delete one explicitly identified personal-memory vector. */
+    fun forgetApprovedMemory(context: Context, id: String): Boolean {
+        require(id.matches(Regex("[A-Fa-f0-9-]{36}"))) { "Invalid memory identifier." }
+        return JarvisSemanticMemory(context, namespace = "saved_memories").delete(id)
+    }
+
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
         if (items.isEmpty()) {
             JarvisSemanticMemory(context, namespace = "saved_memories").retainIds(emptySet())
