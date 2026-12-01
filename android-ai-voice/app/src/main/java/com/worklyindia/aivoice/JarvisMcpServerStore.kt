@@ -28,7 +28,7 @@ object JarvisMcpServerStore {
     @Synchronized
     fun save(context: Context, endpoint: String, allowedTools: Set<String>, bearerToken: String?) {
         val normalized = normalizeEndpoint(endpoint)
-        require(allowedTools.isNotEmpty() && allowedTools.size <= 100)
+        require(allowedTools.size <= 100)
         require(allowedTools.all { it.matches(Regex("[A-Za-z0-9_.-]{1,128}")) })
         require(bearerToken == null || bearerToken.length <= 7_000 && !bearerToken.contains('\n'))
         val all = readRaw(context)
@@ -39,6 +39,7 @@ object JarvisMcpServerStore {
         val record = JSONObject()
             .put("endpoint", normalized)
             .put("tools", JSONArray().apply { allowedTools.sorted().forEach { put(it) } })
+            .put("discovered_tools", existingRecord?.optJSONArray("discovered_tools") ?: JSONArray())
             .put("credential", credential)
         all.put(normalized, record)
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -68,6 +69,46 @@ object JarvisMcpServerStore {
         return "Bearer $token"
     }
 
+
+
+    @Synchronized
+    fun cacheTools(context: Context, endpoint: String, tools: List<JarvisMcpClient.Tool>) {
+        val normalized = normalizeEndpoint(endpoint)
+        val all = readRaw(context)
+        val record = all.optJSONObject(normalized) ?: error("MCP server must be saved and trusted before discovery.")
+        val cached = JSONArray()
+        tools.take(100).forEach { tool ->
+            cached.put(JSONObject()
+                .put("name", tool.name)
+                .put("description", tool.description.take(500))
+                .put("inputSchema", tool.inputSchema)
+                .put("readOnlyHint", tool.readOnlyHint)
+                .put("destructiveHint", tool.destructiveHint)
+                .put("idempotentHint", tool.idempotentHint))
+        }
+        record.put("discovered_tools", cached)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(SERVERS, all.toString()).commit())
+    }
+
+    fun cachedTools(context: Context, endpoint: String): List<JarvisMcpClient.Tool> {
+        val normalized = normalizeEndpoint(endpoint)
+        val record = readRaw(context).optJSONObject(normalized) ?: return emptyList()
+        val tools = record.optJSONArray("discovered_tools") ?: return emptyList()
+        return (0 until tools.length()).mapNotNull { index ->
+            val item = tools.optJSONObject(index) ?: return@mapNotNull null
+            val name = item.optString("name")
+            if (!name.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) return@mapNotNull null
+            JarvisMcpClient.Tool(
+                name,
+                item.optString("description").take(500),
+                item.optJSONObject("inputSchema") ?: JSONObject(),
+                item.optBoolean("readOnlyHint", false),
+                item.optBoolean("destructiveHint", false),
+                item.optBoolean("idempotentHint", false)
+            )
+        }
+    }
 
     @Synchronized
     fun removeCredential(context: Context, endpoint: String): Boolean {
