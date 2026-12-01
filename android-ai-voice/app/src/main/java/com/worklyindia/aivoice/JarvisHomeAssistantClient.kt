@@ -58,7 +58,9 @@ class JarvisHomeAssistantClient(
         require(token.isNotBlank() && token.length <= 8_192 && token.none { it.isISOControl() }) {
             "Home Assistant access token is unavailable or invalid."
         }
-        val uri = base.resolve(path)
+        val basePath = base.path.orEmpty().trimEnd('/') + "/"
+        val baseDirectory = URI(base.scheme, null, base.host, base.port, basePath, null, null)
+        val uri = baseDirectory.resolve(path.removePrefix("/"))
         val connection = connectionFactory(URL(uri.toASCIIString()))
         try {
             connection.connectTimeout = connectTimeoutMs
