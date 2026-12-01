@@ -15,7 +15,7 @@ import java.io.FileOutputStream
  * Every skill still requires a separately registered, trusted executor and
  * the capability checks in JarvisSkillRegistry.
  */
-class JarvisPersistentSkillRegistry(context: Context) {
+class JarvisPersistentSkillRegistry(context: Context) : JarvisSkillCatalog {
     private val lock = Any()
     private val file = AtomicFile(File(context.noBackupFilesDir, FILE_NAME))
     private val registry = JarvisSkillRegistry()
@@ -34,15 +34,15 @@ class JarvisPersistentSkillRegistry(context: Context) {
         persist()
     }
 
-    fun find(id: String): JarvisSkillDescriptor? = synchronized(lock) {
+    override fun find(id: String): JarvisSkillDescriptor? = synchronized(lock) {
         registry.find(id)
     }
 
-    fun list(): List<JarvisSkillDescriptor> = synchronized(lock) {
+    override fun list(): List<JarvisSkillDescriptor> = synchronized(lock) {
         registry.list()
     }
 
-    fun allowed(id: String, grantedCapabilities: Set<String>): Boolean = synchronized(lock) {
+    override fun allowed(id: String, grantedCapabilities: Set<String>): Boolean = synchronized(lock) {
         registry.allowed(id, grantedCapabilities)
     }
 
