@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Restricted MCP Streamable HTTP client.
@@ -25,7 +26,7 @@ class JarvisMcpClient(
 
     private val trustedEndpoints = trustedServers.map { canonicalEndpoint(it) }.toSet()
     private val ids = AtomicInteger(1)
-    private val sessions = mutableMapOf<String, String>()
+    private val sessions = ConcurrentHashMap<String, String>()
 
     init {
         require(connectTimeoutMs in 1_000..30_000)
@@ -149,10 +150,10 @@ class JarvisMcpClient(
     }
 
     private fun requestNotification(server: Server, method: String, params: JSONObject) {
-        post(server, JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params))
+        post(server, JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params), expectResponse = false)
     }
 
-    private fun post(server: Server, payload: JSONObject): JSONObject {
+    private fun post(server: Server, payload: JSONObject, expectResponse: Boolean = true): JSONObject {
         val connection = (URL(server.endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             instanceFollowRedirects = false
@@ -169,6 +170,7 @@ class JarvisMcpClient(
             val session = connection.getHeaderField("Mcp-Session-Id")
             if (!session.isNullOrBlank()) synchronized(sessions) { sessions[server.endpoint] = session }
             require(status in 200..299) { "MCP HTTP $status" }
+            if (!expectResponse && (status == 202 || status == 204 || connection.contentLengthLong == 0L)) return JSONObject()
             val stream = connection.inputStream
             val bytes = stream.use { input ->
                 val output = java.io.ByteArrayOutputStream()
@@ -184,8 +186,12 @@ class JarvisMcpClient(
                 output.toByteArray()
             }
             val raw = String(bytes, Charsets.UTF_8).trim()
-            val jsonText = if (raw.startsWith("data:")) {
-                raw.lineSequence().filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trim() }
+            val jsonText = if (connection.contentType.orEmpty().contains("text/event-stream", true) || raw.contains("data:")) {
+                raw.split("\n\n").asReversed().firstNotNullOfOrNull { block ->
+                    val data = block.lineSequence().filter { it.startsWith("data:") }
+                        .joinToString("\n") { it.removePrefix("data:").trim() }
+                    data.takeIf { it.isNotBlank() && it != "[DONE]" }
+                } ?: error("MCP event stream did not contain a JSON-RPC message.")
             } else raw
             return JSONObject(jsonText)
         } finally {
