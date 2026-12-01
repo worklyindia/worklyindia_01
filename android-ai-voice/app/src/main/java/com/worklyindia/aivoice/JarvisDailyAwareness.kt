@@ -131,12 +131,12 @@ object JarvisDailyAwareness {
 
     private fun notifyUpcomingEvent(context: Context, event: Event, now: Long) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val key = "event_notified_${event.id}"
+        val key = "event_notified_${event.id}_${event.start}"
         if (prefs.getBoolean(key, false)) return
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.start))
         val prompt = "My calendar event '${event.title}' starts at $time. Help me prepare and suggest a next step. Do not send messages or change calendar events without asking."
         if (postNotification(context, EVENT_ID_BASE + (event.id % 800_000L).toInt(), "Upcoming: ${event.title}", "Starts at $time. Tap for a preparation suggestion.", prompt)) {
-            prefs.edit().putBoolean(key, true).putLong("event_notified_at_${event.id}", now).apply()
+            prefs.edit().putBoolean(key, true).putLong("event_notified_at_${event.id}_${event.start}", now).apply()
         }
     }
 
