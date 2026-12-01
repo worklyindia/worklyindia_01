@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
-import android.os.Debug
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -28,8 +27,9 @@ class JarvisRuntimeProfiler(private val context: Context) {
     private data class Sample(
         val elapsedMs: Long, val totalRamMb: Long, val availableRamMb: Long,
         val pssMb: Long, val heapMb: Long, val thermal: Int,
-        val batteryPercent: Int, val batteryTempC: Float,
-        val e5: Boolean, val speech: Boolean, val qwen: Boolean
+        val batteryPercent: Int, val batteryTempC: Float, val batteryCurrentMa: Int,
+        val processCpuMs: Long,
+        val e5: Boolean, val speech: Boolean, val ocr: Boolean, val qwen: Boolean
     )
 
     private val handler = Handler(Looper.getMainLooper())
@@ -55,7 +55,9 @@ class JarvisRuntimeProfiler(private val context: Context) {
         intervalMs: Long = 5_000L,
         onComplete: (Report) -> Unit
     ): Boolean {
-        if (running || durationMs !in 60_000L..1_800_000L || intervalMs !in 1_000L..30_000L) return false
+        if (running || durationMs !in 60_000L..1_800_000L || intervalMs !in 1_000L..30_000L ||
+            (durationMs + intervalMs - 1L) / intervalMs > 400L
+        ) return false
         this.durationMs = durationMs
         this.intervalMs = intervalMs
         this.completion = onComplete
@@ -93,16 +95,22 @@ class JarvisRuntimeProfiler(private val context: Context) {
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else -1
-        val temp = (battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10f
+        val rawTemp = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val temp = if (rawTemp >= 0) rawTemp / 10f else -1f
+        val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val currentMicroAmps = batteryManager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: Int.MIN_VALUE
+        val currentMa = if (currentMicroAmps == Int.MIN_VALUE) -1 else currentMicroAmps / 1000
+        val processCpuMs = Process.getElapsedCpuTime()
         val profile = runCatching { JarvisRuntimeArbiter.profile(context) }.getOrNull()
         synchronized(this) {
             if (!running) return
             if (samples.size < 400) samples += Sample(
                 android.os.SystemClock.elapsedRealtime() - startedAt,
                 memory.totalMem / MB, memory.availMem / MB, pssKb / 1024L, heapMb,
-                thermal, percent, temp,
+                thermal, percent, temp, currentMa, processCpuMs,
                 profile?.embeddingSessionActive == true,
                 profile?.speechModelActive == true,
+                profile?.ocrActive == true,
                 profile?.localLlmActive == true
             )
         }
@@ -124,11 +132,11 @@ class JarvisRuntimeProfiler(private val context: Context) {
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             val file = File(directory, "jarvis-runtime-profile-$stamp.csv")
             file.bufferedWriter().use { out ->
-                out.appendLine("elapsed_ms,total_ram_mb,available_ram_mb,process_pss_mb,java_heap_mb,thermal_status,battery_percent,battery_temp_c,e5_active,speech_active,qwen_active")
+                out.appendLine("elapsed_ms,total_ram_mb,available_ram_mb,process_pss_mb,java_heap_mb,thermal_status,battery_percent,battery_temp_c,battery_current_ma,process_cpu_ms,e5_active,speech_active,ocr_active,qwen_active")
                 snapshot.forEach { s ->
                     out.appendLine(listOf(s.elapsedMs, s.totalRamMb, s.availableRamMb, s.pssMb,
-                        s.heapMb, s.thermal, s.batteryPercent, s.batteryTempC,
-                        s.e5, s.speech, s.qwen).joinToString(","))
+                        s.heapMb, s.thermal, s.batteryPercent, s.batteryTempC, s.batteryCurrentMa, s.processCpuMs,
+                        s.e5, s.speech, s.ocr, s.qwen).joinToString(","))
                 }
             }
             val report = Report(
