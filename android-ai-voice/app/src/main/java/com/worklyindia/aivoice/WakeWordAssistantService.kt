@@ -40,6 +40,7 @@ class WakeWordAssistantService : Service() {
     @Volatile private var stopRequested = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var pendingBargeInSamples: FloatArray? = null
+    @Volatile private var bargeInWakeDetected = false
 
     override fun onCreate() {
         super.onCreate()
@@ -150,10 +151,16 @@ class WakeWordAssistantService : Service() {
             history.append("System: You are JARVIS, an independent AI assistant. Your general intelligence, language understanding, reasoning and command execution must never depend on Personal Memory. Think carefully and privately: understand intent, relevant context, constraints and likely outcomes before acting; give concise conclusions without exposing hidden chain-of-thought. If memory is empty, disabled or unavailable, use only the current request and conversation; never invent personal facts. You are the assistant itself, not a separate person. Speak naturally in first person (I / main); never repeatedly announce 'JARVIS stopped' or describe yourself as an outside service. Understand Hindi, Hinglish, Gujarati and English and keep spoken answers clear. For freshness-sensitive questions mentioning latest, current, today, recent or new updates, automatically use the live Research Team; if live Google Search is unavailable, say so and never guess. Treat research as a sourced answer, not as a silent update to model weights. Keep simple commands fast; do not create an Agent Team Plan for simple app open, search or navigation. When a phone task starts, stay focused on that exact goal until it is completed or a genuine blocker requires the user's choice. Do not switch topics or abandon the task after one action. Use JARVIS Mobile Control for installed apps, navigation, scrolling, visible non-sensitive controls, focused text entry, and supported Settings pages. Re-plan from the live screen after each action. Never claim success unless verified. Ask before consequential actions. If a task is paused and the user gives a different request, focus only on the new request and never bring up the old task unless asked. Report a technical blocker once, briefly; do not repeat the same error on later turns.\\n")
             val buffer = ShortArray(1600)
             val session = activeWakeSession
-            // Hands-free follow-up window after the first wake-word activation.
-            var conversationUntil = 0L
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
             while (running.get()) {
+                if (pendingBargeInSamples == null && bargeInWakeDetected) {
+                    // The wake phrase interrupted the previous operation, but no command followed.
+                    bargeInWakeDetected = false
+                    JarvisInterruptionSignal.clear()
+                    session.reset()
+                    publishStatus(STATUS_LISTENING, "Wake phrase detected · waiting for your command")
+                    continue
+                }
                 val queuedBargeIn = pendingBargeInSamples
                 val count = if (queuedBargeIn == null) activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) else 0
                 if (queuedBargeIn == null && count < 0) {
@@ -185,23 +192,9 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 if (queuedBargeIn == null && count == 0) continue
-                // For 60 seconds after a reply, ordinary speech starts the next turn
-                // without requiring the user to repeat the wake phrase.
-                var energy = 0.0
-                for (i in 0 until count) {
-                    val sample = buffer[i] / 32768.0
-                    energy += sample * sample
-                }
-                val rms = if (count > 0) sqrt(energy / count) else 0.0
-                // Captured barge-in speech has priority over ambient wake-word detection.
+                // Only the fixed English wake phrase can open a command turn.
                 val wakeDetected = if (queuedBargeIn == null) session.accept(buffer, count).orEmpty() else ""
-                val detected = when {
-                    queuedBargeIn != null -> "BARGE_IN"
-                    wakeDetected.isBlank() &&
-                        conversationUntil > SystemClock.elapsedRealtime() &&
-                        rms >= FOLLOW_UP_RMS_THRESHOLD -> "FOLLOW_UP"
-                    else -> wakeDetected
-                }
+                val detected = if (queuedBargeIn != null) "BARGE_IN" else wakeDetected
                 if (detected.isNotBlank()) {
                         session.reset()
                         wakeDisplayForWakeWord()
@@ -239,7 +232,7 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "FOLLOW_UP") count else 0)
+                            val commandSamples = captureCommand(activeAudio, buffer, 0)
                             if (commandSamples.isEmpty()) "" to sttLanguage else {
                                 updateNotification("Converting your speech offline…")
                                 transcribeSelectedLanguages(commandSamples, sttLanguages)
@@ -248,6 +241,7 @@ class WakeWordAssistantService : Service() {
                         JarvisInterruptionSignal.clear()
                         val userText = recognized.first
                         val recognizedLanguage = recognized.second
+                        if (detected == "BARGE_IN") bargeInWakeDetected = false
                         if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
                         if (userText.isNotBlank()) {
                             val diagnosticsTurnStartedAt = SystemClock.elapsedRealtime()
@@ -298,7 +292,7 @@ class WakeWordAssistantService : Service() {
                             // for non-phone tasks that genuinely need multi-step orchestration.
                             val actionStartedAt = SystemClock.elapsedRealtime()
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
-                                withBargeInMonitor(activeAudio) {
+                                withBargeInMonitor(activeAudio, session) {
                                     MobileActionEngine.execute(this, userText, jarvisConfig)
                                 }
                             } else null
@@ -311,7 +305,7 @@ class WakeWordAssistantService : Service() {
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
                                 actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
                             ) {
-                                withBargeInMonitor(activeAudio) {
+                                withBargeInMonitor(activeAudio, session) {
                                     JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
                                 }
                             } else null
@@ -342,7 +336,7 @@ class WakeWordAssistantService : Service() {
                                         "Conversation:\n$history",
                                     responseLanguage
                                 )
-                                withBargeInMonitor(activeAudio) {
+                                withBargeInMonitor(activeAudio, session) {
                                     runCatching { JarvisSettingsStore.generateResearchReply(this, researchPrompt, jarvisConfig) }
                                         .getOrElse { "Live research is unavailable. Please check the Gemini connection and try again." }
                                 }
@@ -360,7 +354,7 @@ class WakeWordAssistantService : Service() {
                                 val allMemoryContext = listOf(memoryContext, learnedContext, improvementContext, roleAndRules).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
-                                withBargeInMonitor(activeAudio) {
+                                withBargeInMonitor(activeAudio, session) {
                                     JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
                                 }
                             }
@@ -387,7 +381,7 @@ class WakeWordAssistantService : Service() {
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
                             updateNotification(if (actionResult != null || awayModeResult != null) "JARVIS action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
-                            withBargeInMonitor(activeAudio) {
+                            withBargeInMonitor(activeAudio, session) {
                                 speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
                             }
                             if (pendingBargeInSamples != null) {
@@ -395,9 +389,7 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-                            // Return to wake-word mode after 60 seconds of silence.
-                            conversationUntil = SystemClock.elapsedRealtime() + FOLLOW_UP_WINDOW_MS
-                        } else {
+remove window set                        } else {
                             updateNotification("No speech recognized · Listening for JARVIS")
                         }
                         session.reset()
@@ -659,17 +651,25 @@ class WakeWordAssistantService : Service() {
      * Temporarily hands the microphone to a lightweight VAD while JARVIS is busy.
      * A captured utterance interrupts the current operation and is queued for STT.
      */
-    private fun <T> withBargeInMonitor(audio: AudioRecord, block: () -> T): T {
+    private fun <T> withBargeInMonitor(
+        audio: AudioRecord,
+        wakeSession: WakeWordEngineFactory.Session,
+        block: () -> T
+    ): T {
         if (!running.get() || pendingBargeInSamples != null ||
             checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return block()
         val wasRecording = audio.recordingState == AudioRecord.RECORDSTATE_RECORDING
         if (wasRecording) runCatching { audio.stop() }
-        val monitor = JarvisBargeInMonitor { samples ->
-            pendingBargeInSamples = samples
-            JarvisInterruptionSignal.request()
-            MobileSpeechBridge.stopAll()
-        }
+        val monitor = JarvisBargeInMonitor(
+            wakeSession = wakeSession,
+            onWakeDetected = {
+                bargeInWakeDetected = true
+                JarvisInterruptionSignal.request()
+                MobileSpeechBridge.stopAll()
+            },
+            onCommandCaptured = { samples -> pendingBargeInSamples = samples }
+        )
         monitor.start()
         try {
             return block()
@@ -831,9 +831,7 @@ class WakeWordAssistantService : Service() {
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
         private const val COMMAND_MAX_MS = 12_000L
-        private const val FOLLOW_UP_WINDOW_MS = 60_000L
-        private const val FOLLOW_UP_RMS_THRESHOLD = 0.012
-        private const val WAIT_FOR_COMMAND_MS = 5_000L
+remove constants        private const val WAIT_FOR_COMMAND_MS = 5_000L
         private const val SILENCE_AFTER_SPEECH_MS = 1_200L
         private const val VOICE_RMS_THRESHOLD = 0.012
         private const val PLAYBACK_COOLDOWN_MS = 700L
