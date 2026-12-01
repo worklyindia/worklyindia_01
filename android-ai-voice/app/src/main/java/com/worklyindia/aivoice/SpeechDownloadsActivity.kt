@@ -372,9 +372,17 @@ class SpeechDownloadsActivity : Activity() {
                 action.text = "Delete"
                 action.isEnabled = true
                 action.setOnClickListener {
-                    if (isWakeWord && JarvisSettingsStore.read(this).wakeWordModel == pack.id) {
-                        Toast.makeText(this, "Select the other wake-word engine before deleting this model.", Toast.LENGTH_LONG).show()
-                        return@setOnClickListener
+                    if (isWakeWord) {
+                        val selectedId = JarvisSettingsStore.read(this).wakeWordModel
+                        if (selectedId == pack.id) {
+                            Toast.makeText(this, "Select the other wake-word engine before deleting this model.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        val selectedPack = WakeWordEngineFactory.modelPack(selectedId)
+                        if (!WakeWordEngineFactory.isReady(this, selectedId) || !speechManager.isModelTested(selectedPack)) {
+                            Toast.makeText(this, "Download and successfully test the selected replacement engine before deleting the old model.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
                     }
                     if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
                         Toast.makeText(this, "Stop Hey ChatWork before deleting a speech model.", Toast.LENGTH_LONG).show()
