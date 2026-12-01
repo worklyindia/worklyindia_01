@@ -51,9 +51,9 @@ class JarvisMcpClient(
         return result
     }
 
-    fun listTools(server: Server): List<Tool> {
+    fun listTools(server: Server, cancellationId: String = UUID.randomUUID().toString()): List<Tool> {
         validate(server)
-        val response = request(server, "tools/list", JSONObject())
+        val response = request(server, "tools/list", JSONObject(), cancellationId)
         val items = response.optJSONObject("result")?.optJSONArray("tools")
             ?: error("MCP tools/list response is malformed.")
         return (0 until items.length()).map { index ->
@@ -76,7 +76,7 @@ class JarvisMcpClient(
         validate(server)
         require(toolName in server.allowedTools) { "MCP tool is not allow-listed: $toolName" }
         require(arguments.toString().length <= 32_000) { "MCP tool arguments are too large." }
-        val descriptor = listTools(server).firstOrNull { it.name == toolName }
+        val descriptor = listTools(server, cancellationId).firstOrNull { it.name == toolName }
             ?: error("MCP server did not advertise the allow-listed tool.")
         validateArguments(descriptor.inputSchema, arguments)
         val response = request(server, "tools/call", JSONObject()
