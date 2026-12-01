@@ -47,9 +47,13 @@ class QwenModelManager(context: Context) {
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
     fun recommendedModel(availableRam: Long): Model = models.first()
-    // mmap keeps the GGUF weights file-backed; a compact 768-token context limits KV-cache
-    // use. Still require a minimum safety margin so Android is not forced into OOM.
-    fun isSupported(model: Model, availableRam: Long) = availableRam >= model.minFreeRam
+    // The old 512 MiB threshold was unsafe for a multi-gigabyte 4B model. mmap reduces
+    // eager loading, but inference still needs resident weight pages, KV cache and runtime
+    // memory. Require model file size plus a 1 GiB headroom, or the catalog minimum if larger.
+    fun requiredAvailableRam(model: Model): Long =
+        requiredQwenAvailableRam(model.size, model.minFreeRam)
+
+    fun isSupported(model: Model, availableRam: Long) = availableRam >= requiredAvailableRam(model)
 
     fun snapshot(model: Model): Snapshot {
         val f=file(model)
