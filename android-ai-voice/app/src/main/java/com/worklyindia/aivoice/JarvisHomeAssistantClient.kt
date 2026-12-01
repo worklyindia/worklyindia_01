@@ -75,9 +75,17 @@ class JarvisHomeAssistantClient(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.use { input ->
-                val bytes = input.readNBytes(maxResponseBytes + 1)
-                require(bytes.size <= maxResponseBytes) { "Home Assistant response exceeded the size limit." }
-                String(bytes, Charsets.UTF_8)
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= maxResponseBytes) { "Home Assistant response exceeded the size limit." }
+                    output.write(buffer, 0, count)
+                }
+                String(output.toByteArray(), Charsets.UTF_8)
             }.orEmpty()
             require(status in 200..299) { "Home Assistant returned HTTP $status: ${body.take(300)}" }
             return Result(status, body)
