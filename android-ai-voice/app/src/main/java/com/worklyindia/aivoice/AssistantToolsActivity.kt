@@ -330,6 +330,7 @@ class AssistantToolsActivity : Activity() {
         val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         if (WakeWordAssistantService.isRunning || prefs.getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
             prefs.edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE, false).apply()
+            JarvisSettingsStore.setActive(this, false)
             val stop = Intent(this, WakeWordAssistantService::class.java).setAction(WakeWordAssistantService.ACTION_STOP)
             runCatching { startService(stop) }.onFailure {
                 stopService(Intent(this, WakeWordAssistantService::class.java))
@@ -396,6 +397,10 @@ class AssistantToolsActivity : Activity() {
 
     private fun startWakeAssistant() {
         val pref = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
+        // Keep the two persisted activation stores in sync. The foreground service
+        // checks JarvisSettingsStore.active when Android recreates a sticky service.
+        // Without this write, the toggle can say ON while a recreated service exits.
+        JarvisSettingsStore.setActive(this, true)
         pref.edit()
             .putBoolean(WakeWordAssistantService.KEY_ACTIVE, true)
             .putString(WakeWordAssistantService.KEY_ERROR, "")
@@ -426,6 +431,7 @@ class AssistantToolsActivity : Activity() {
                 }
             }, 2500)
         } catch (e: Exception) {
+            JarvisSettingsStore.setActive(this, false)
             pref.edit().putBoolean(WakeWordAssistantService.KEY_ACTIVE, false)
                 .putString(WakeWordAssistantService.KEY_ERROR, e.message ?: "Could not start the foreground service.")
                 .apply()
