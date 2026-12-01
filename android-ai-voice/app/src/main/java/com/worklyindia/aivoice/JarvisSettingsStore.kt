@@ -154,13 +154,15 @@ object JarvisSettingsStore {
    val detail=error.message.orEmpty().lowercase(java.util.Locale.ROOT)
    val cooldownMs=when {
     "http 429" in detail || "rate_limit" in detail || "rate limit" in detail ||
-     "too many requests" in detail || "resource_exhausted" in detail || "quota exceeded" in detail ->
+     "too many requests" in detail || "resource_exhausted" in detail || "quota exceeded" in detail || "quota" in detail || "resource exhausted" in detail ->
       if("daily" in detail || "per day" in detail || "quota exceeded" in detail) 6L*60L*60L*1000L else 60_000L
     "http 503" in detail || "http 502" in detail || "service unavailable" in detail -> 30_000L
     "timeout" in detail || "timed out" in detail -> 20_000L
     else -> 0L
    }
-   if(cooldownMs>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+cooldownMs).apply()
+   val retryAfterSeconds=request.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+   val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
+   if(effectiveCooldown>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+effectiveCooldown).apply()
    throw error
   }finally{h?.disconnect()}
  }
