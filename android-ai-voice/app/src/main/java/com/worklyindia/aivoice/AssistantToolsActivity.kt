@@ -637,7 +637,7 @@ class AssistantToolsActivity : Activity() {
     private fun manageImportedDocuments() {
         val docs = importedDocuments()
         if (docs.length() == 0) {
-            AlertDialog.Builder(this).setMessage("No imported documents. Choose up to five text files or PDFs.")
+            AlertDialog.Builder(this).setMessage("No imported documents. Choose up to five text files or PDFs. They remain local to this phone.")
                 .setPositiveButton("OK", null).show()
             return
         }
@@ -650,7 +650,7 @@ class AssistantToolsActivity : Activity() {
             .setItems(labels) { _, index ->
                 val item = docs.optJSONObject(index) ?: return@setItems
                 AlertDialog.Builder(this).setTitle(item.optString("name"))
-                    .setMessage("This document is stored locally and included in the next offline AI chat. Remove it?")
+                    .setMessage("This document stays on this phone. JARVIS retrieves only the most relevant excerpts for each question. Remove it?")
                     .setNegativeButton("Keep", null)
                     .setPositiveButton("Remove") { _, _ ->
                         val remaining = org.json.JSONArray()
