@@ -309,6 +309,14 @@ class OfflineAiChatActivity : Activity() {
                 else "Proactive follow-ups disabled. Reminders you created and task notifications remain available."
                 true
             }
+            menu.add("My phone status · Time / Battery / RAM").setOnMenuItemClickListener {
+                AlertDialog.Builder(this@OfflineAiChatActivity)
+                    .setTitle("JARVIS · Live device status")
+                    .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity))
+                    .setPositiveButton("OK", null)
+                    .show()
+                true
+            }
             menu.add("Daily JARVIS briefing · ${if (JarvisDailyAwareness.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
                 val enabled = !JarvisDailyAwareness.isEnabled(this)
                 if (JarvisDailyAwareness.setEnabled(this, enabled)) {
