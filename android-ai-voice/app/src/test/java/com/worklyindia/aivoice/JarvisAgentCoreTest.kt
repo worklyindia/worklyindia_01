@@ -72,4 +72,21 @@ class JarvisAgentCoreTest {
         }).run("delete x")
         assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
     }
+    @Test fun emptyPlanCannotBeReportedAsCompleted() {
+        val registry = JarvisSkillRegistry()
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>) = null
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = false
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) = error("no action expected")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) = error("no action expected")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("do something")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(0, report.completedActions)
+    }
+
 }
