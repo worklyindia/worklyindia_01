@@ -32,6 +32,7 @@ class JarvisCallActivity : ComponentActivity() {
     @Volatile private var activeRecorder: AudioRecord? = null
     @Volatile private var bargeInMonitor: JarvisBargeInMonitor? = null
     private var player: MediaPlayer? = null
+    @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var waitingForManualStep = false
     private lateinit var status: TextView
     private lateinit var transcript: TextView
@@ -281,11 +282,15 @@ class JarvisCallActivity : ComponentActivity() {
         hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
         executor.execute {
             try {
-                val spoken = if (cfg.sttEngine == "mobile") {
+                val queuedBargeIn = pendingBargeInSamples.also { pendingBargeInSamples = null }
+                val spoken = if (queuedBargeIn != null && queuedBargeIn.isNotEmpty() && cfg.sttEngine != "mobile") {
+                    val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
+                    try { recognizer.transcribe(queuedBargeIn) } finally { recognizer.close() }
+                } else if (cfg.sttEngine == "mobile") {
                     runOnUiThread { status.text = "Mobile Google Mic · Speak now…" }
                     MobileSpeechBridge.recognize(this, cfg.sttLanguage)
                 } else {
-                    val samples = captureUntilSilence()
+                    val samples = queuedBargeIn ?: captureUntilSilence()
                     if (samples.isEmpty()) "" else {
                         val recognizer = OfflineSpeechEngineFactory.openIndicConformer(this, cfg.sttLanguage)
                         try { recognizer.transcribe(samples) } finally { recognizer.close() }
@@ -551,30 +556,42 @@ class JarvisCallActivity : ComponentActivity() {
             return
         }
         bargeInMonitor = JarvisBargeInMonitor(
-            wakeSession,
+            wakeSession = wakeSession,
             onWakeDetected = {
                 JarvisInterruptionSignal.request()
                 MobileSpeechBridge.stopAll()
                 runOnUiThread {
-                if (!ended.get()) {
-                    status.text = "I heard you. Pausing JARVIS…"
-                    val currentPlayer = player
-                    val wasPlaying = runCatching { currentPlayer?.isPlaying == true }.getOrDefault(false)
-                    if (wasPlaying && currentPlayer != null) {
-                        runCatching { currentPlayer.stop() }
-                        runCatching { currentPlayer.release() }
-                        if (player === currentPlayer) player = null
-                        hologram.stopSpeech()
+                    if (!ended.get()) {
+                        status.text = "I heard you. Pausing JARVIS…"
+                        val currentPlayer = player
+                        val wasPlaying = runCatching { currentPlayer?.isPlaying == true }.getOrDefault(false)
+                        if (wasPlaying && currentPlayer != null) {
+                            runCatching { currentPlayer.stop() }
+                            runCatching { currentPlayer.release() }
+                            if (player === currentPlayer) player = null
+                            hologram.stopSpeech()
+                            hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
+                            status.text = "I heard you. Capturing your instruction…"
+                        }
+                        // If the wake phrase is not followed by a command, resume normal
+                        // listening after the monitor's six-second command window expires.
+                        status.postDelayed({
+                            if (!ended.get() && !turnRunning.get()) startListening()
+                        }, 6_500L)
+                    }
+                }
+            },
+            onCommandCaptured = { samples ->
+                pendingBargeInSamples = samples
+                runOnUiThread {
+                    if (!ended.get()) {
                         stopBargeInMonitoring()
-                        JarvisInterruptionSignal.consume()
-                        hologram.setMode(Jarvis3DAvatarView.Mode.LISTENING)
-                        status.text = "I heard you. Finish your new instruction now…"
-                        status.postDelayed({ startListening() }, 180L)
+                        turnRunning.set(false)
+                        status.text = "I heard your instruction. Processing…"
+                        startListening()
                     }
                 }
             }
-            },
-            onCommandCaptured = { /* The normal listening turn captures and transcribes after playback is paused. */ }
         ).also { it.start() }
     }
 
