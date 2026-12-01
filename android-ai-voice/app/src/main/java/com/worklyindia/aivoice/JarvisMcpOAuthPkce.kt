@@ -87,13 +87,13 @@ object JarvisMcpOAuthPkce {
         if (returnedState.isBlank() || returnedState.length > 256) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val encrypted = prefs.getString(PENDING, null) ?: return null
-        check(prefs.edit().remove(PENDING).commit()) { "Could not consume the pending OAuth state." }
         val data = runCatching { JSONObject(decrypt(encrypted)) }.getOrNull() ?: return null
         if (!MessageDigest.isEqual(
                 data.optString("state").toByteArray(Charsets.UTF_8),
                 returnedState.toByteArray(Charsets.UTF_8)
             )
         ) return null
+        check(prefs.edit().remove(PENDING).commit()) { "Could not consume the pending OAuth state." }
         return Pending(
             serverEndpoint = data.optString("server"),
             tokenEndpoint = data.optString("token_endpoint"),
@@ -140,6 +140,9 @@ object JarvisMcpOAuthPkce {
             ?.let { runCatching { JSONObject(decrypt(it)).optString("access_token") }.getOrNull() }
             ?.takeIf { it.isNotBlank() }
     }
+
+    fun hasStoredAccessToken(context: Context, serverEndpoint: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(tokenKey(serverEndpoint))
 
     fun clear(context: Context, serverEndpoint: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(tokenKey(serverEndpoint)).apply()
