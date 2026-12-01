@@ -389,7 +389,7 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-remove window set                        } else {
+                        } else {
                             updateNotification("No speech recognized · Listening for JARVIS")
                         }
                         session.reset()
