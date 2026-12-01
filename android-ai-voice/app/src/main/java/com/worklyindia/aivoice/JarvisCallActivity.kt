@@ -56,8 +56,10 @@ class JarvisCallActivity : ComponentActivity() {
         }
 
         val cfg = JarvisSettingsStore.read(this)
-        if (cfg.apiKey.isBlank()) {
-            status.text = "JARVIS Setup incomplete. Save your AI provider API key first."
+        if (cfg.apiKey.isBlank() && JarvisApiStore.entries(this).isEmpty() &&
+            JarvisSettingsStore.selectedLocalQwenModel(this) == null
+        ) {
+            status.text = "JARVIS Setup incomplete. Save an AI provider in AI API Manager or select a downloaded Local Qwen model first."
             return
         }
         status.text = "Preparing selected speech models…"
