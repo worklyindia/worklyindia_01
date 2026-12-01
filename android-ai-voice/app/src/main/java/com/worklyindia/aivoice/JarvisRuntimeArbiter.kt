@@ -6,9 +6,9 @@ import android.os.Build
 import android.os.PowerManager
 
 /**
- * Process-wide admission controller for the two memory-heavy local runtimes.
- * It prevents E5 ONNX sessions and the multi-GB Qwen llama.cpp model from
- * being resident together and exposes a live device budget snapshot.
+ * Process-wide admission controller for E5, Qwen, Indic ASR/TTS and OCR.
+ * It prevents heavyweight inference sessions from overlapping on constrained
+ * devices and exposes a live device budget snapshot.
  */
 object JarvisRuntimeArbiter {
     data class DeviceProfile(
