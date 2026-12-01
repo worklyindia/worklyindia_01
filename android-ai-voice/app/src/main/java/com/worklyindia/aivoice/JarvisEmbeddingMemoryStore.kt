@@ -29,6 +29,9 @@ class JarvisEmbeddingMemoryStore(context: Context) {
         require(explicitConsent) { "Explicit user consent is required to save semantic memory." }
         val safeContent = content.trim()
         require(safeContent.isNotEmpty() && safeContent.length <= MAX_CONTENT_CHARS)
+        require(JarvisAdvancedCorePolicy.isMemoryContentAllowed(safeContent)) {
+            "Credentials, authentication codes and payment-card data cannot be saved as JARVIS memory."
+        }
         validateVector(embedding)
         val id = java.util.UUID.randomUUID().toString()
         records[id] = Record(id, safeContent, embedding.copyOf(), System.currentTimeMillis())
