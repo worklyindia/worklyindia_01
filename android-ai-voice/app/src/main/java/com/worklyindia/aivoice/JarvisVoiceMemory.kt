@@ -98,6 +98,8 @@ object JarvisVoiceMemory {
         return result.toString()
     }
 
+    fun allItems(context: Context): List<String> = readItems(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+
     private fun readItems(prefs: android.content.SharedPreferences): List<String> =
         prefs.getString(ITEMS, "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
 }
