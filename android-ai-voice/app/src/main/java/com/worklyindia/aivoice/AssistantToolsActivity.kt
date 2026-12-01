@@ -71,6 +71,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Manage / cancel reminders") { manageReminders() }
         addButton("Add event to phone calendar") { addCalendarEvent() }
         addButton("JARVIS MCP Connections · Servers & Tools") { startActivity(Intent(this, JarvisMcpSettingsActivity::class.java)) }
+        addButton("JARVIS Smart Home · Home Assistant") { startActivity(Intent(this, JarvisHomeAssistantSettingsActivity::class.java)) }
         addButton("JARVIS Background Tasks · Status & Controls") { showBackgroundTaskControls() }
         addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
