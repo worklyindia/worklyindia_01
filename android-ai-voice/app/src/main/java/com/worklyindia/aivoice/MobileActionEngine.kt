@@ -174,11 +174,19 @@ object MobileActionEngine {
             context,
             owner = spokenRequest.trim().take(120).ifBlank { "phone-task" }
         ) ?: return "JARVIS is already executing another phone task. Wait for it to finish or stop it before starting a new task."
+        val heartbeat = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "JARVIS-agent-heartbeat").apply { isDaemon = true }
+        }
+        heartbeat.scheduleAtFixedRate({
+            val taskIsRunning = runCatching { JarvisAgentTaskManager.heartbeat(context) }.getOrDefault(false)
+            if (taskIsRunning) runCatching { lease.renew() }
+        }, 30L, 30L, java.util.concurrent.TimeUnit.SECONDS)
         try {
             val result = executeInternal(context, spokenRequest, config)
             JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
             return result
         } finally {
+            heartbeat.shutdownNow()
             lease.release()
         }
     }
