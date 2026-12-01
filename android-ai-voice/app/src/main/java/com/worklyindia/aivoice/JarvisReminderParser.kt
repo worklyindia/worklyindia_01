@@ -13,7 +13,7 @@ object JarvisReminderParser {
     }
 
     private val reminderIntent = Regex(
-        "(?i)\\b(remind me|reminder|yaad dila|yaad dilana|yaad rakhna|yaad karana|याद दिला|याद दिलाना|याद रखना|યાદ અપાવ|યાદ કરાવ)\\b"
+        "(?i)(remind me|reminder|yaad dila|yaad dilana|yaad rakhna|yaad karana|याद दिला|याद दिलाना|याद रखना|યાદ અપાવ|યાદ કરાવ)"
     )
 
     fun parse(text: String, nowMillis: Long = System.currentTimeMillis()): Result {
@@ -110,6 +110,7 @@ object JarvisReminderParser {
         val removals = listOf(
             Regex("(?i)\\b(jarvis|chatwork|please|boss|mujhe|mere liye|remind me|reminder|yaad dila dena|yaad dila do|yaad dilana|yaad dila|yaad rakhna|yaad karana|set kar do|set kar dena|set a reminder|set reminder|remind)\\b"),
             Regex("(?i)\\b(kal|tomorrow|aaj|today|parso|day after tomorrow|subah|morning|dopahar|afternoon|shaam|evening|raat|night)\\b"),
+            Regex("(याद दिला देना|याद दिला दो|याद दिलाना|याद रखना|याद दिला|યાદ અપાવી દેજો|યાદ અપાવજો|યાદ કરાવજો)"),
             Regex("(?i)\\b(\\d{1,2})(?::\\d{2})?\\s*(am|pm)?\\s*(baje|vaj[e]?|o'?clock)?\\b"),
             Regex("[,;.!?]+")
         )
