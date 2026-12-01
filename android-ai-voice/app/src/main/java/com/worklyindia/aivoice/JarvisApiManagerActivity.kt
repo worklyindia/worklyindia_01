@@ -113,16 +113,22 @@ class JarvisApiManagerActivity:Activity(){
   }
   val model=EditText(this).apply{hint="Model ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
   val endpoint=EditText(this).apply{hint="API endpoint (HTTPS)";setSingleLine(true);setTextColor(ink);setHintTextColor(muted)}
-  val key=EditText(this).apply{hint=if(existingId==null)"API key" else "New API key (leave blank to keep saved key)";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
+  val accountIdLabel=TextView(this).apply{text="Cloudflare Account ID";setTextColor(ink);textSize=14f}
+  val accountId=EditText(this).apply{hint="Enter Cloudflare Account ID";setSingleLine(true);setTextColor(ink);setHintTextColor(muted);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD}
+  val key=EditText(this).apply{hint=if(existingId==null)"API token / key" else "New API token (leave blank to keep saved token)";setSingleLine(true);inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;setTextColor(ink);setHintTextColor(muted)}
   val eye=Button(this).apply{text="Show API key";isAllCaps=false;setOnClickListener{val visible=key.inputType==(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD);key.inputType=if(visible)InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD;text=if(visible)"Hide API key" else "Show API key";key.setSelection(key.text.length)}}
   val localHint=TextView(this).apply{textSize=12f;setTextColor(muted);setPadding(0,dp(6),0,dp(6))}
   val localDownload=Button(this).apply{text="＋ Download Models";isAllCaps=false;visibility=View.GONE}
   box.addView(TextView(this).apply{text="Platform";setTextColor(ink)});box.addView(provider)
-  box.addView(model);box.addView(endpoint);box.addView(key);box.addView(eye)
+  box.addView(model);box.addView(accountIdLabel);box.addView(accountId);box.addView(endpoint);box.addView(key);box.addView(eye)
   box.addView(localHint);box.addView(localDownload)
   fun showMode(){
    val isLocal=provider.selectedItemPosition>=providers.size
-   listOf(model,endpoint,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
+   val isCloudflare=provider.selectedItemPosition<providers.size && providers[provider.selectedItemPosition].id=="cloudflare"
+   listOf(model,key,eye).forEach{it.visibility=if(isLocal)View.GONE else View.VISIBLE}
+   endpoint.visibility=if(isLocal||isCloudflare)View.GONE else View.VISIBLE
+   accountIdLabel.visibility=if(isCloudflare)View.VISIBLE else View.GONE
+   accountId.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
    localDownload.visibility=View.GONE
    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
@@ -135,6 +141,10 @@ class JarvisApiManagerActivity:Activity(){
   }
   val initial=providers.firstOrNull{it.id==existingId}?:providers.first()
   model.setText(modelValue?:initial.model);endpoint.setText(endpointValue?:initial.endpoint)
+  if(existingId=="cloudflare"){
+   val savedAccount=endpointValue.orEmpty().substringAfter("/accounts/","").substringBefore("/").takeIf{it.isNotBlank()&&it!="YOUR_ACCOUNT_ID"}.orEmpty()
+   accountId.setText(savedAccount)
+  }
   showMode()
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -148,14 +158,19 @@ class JarvisApiManagerActivity:Activity(){
     return@setOnClickListener
    }
    val p=providers[provider.selectedItemPosition]
+   val resolvedEndpoint=if(p.id=="cloudflare"){
+    val id=accountId.text?.toString().orEmpty().trim()
+    if(id.isBlank()){Toast.makeText(this,"Enter your Cloudflare Account ID.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    "https://api.cloudflare.com/client/v4/accounts/"+id+"/ai/v1/chat/completions"
+   } else endpoint.text.toString().trim()
    val secret=key.text?.toString().orEmpty().trim().ifBlank { JarvisApiStore.entries(this).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty() }
    if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
    if(secret.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
    val saveButton=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
    saveButton.isEnabled=false;saveButton.text="Testing API…"
    Thread { runCatching {
-    val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),endpoint.text.toString())
-    JarvisApiCloudSync.save(this,p.id,model.text.toString(),endpoint.text.toString(),secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
+    val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),resolvedEndpoint)
+    JarvisApiCloudSync.save(this,p.id,model.text.toString(),resolvedEndpoint,secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
     result
    }.onSuccess { result ->
     runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,result+" · Saved securely.",Toast.LENGTH_LONG).show()}
