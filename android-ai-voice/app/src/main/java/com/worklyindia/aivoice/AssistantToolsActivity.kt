@@ -465,7 +465,7 @@ class AssistantToolsActivity : Activity() {
 
     private fun saveApprovedMemory(value: String) {
         val old = prefs.getString("items", "").orEmpty()
-        val existing = old.split("\\n").filter { it.isNotBlank() }
+        val existing = old.split("\n").filter { it.isNotBlank() }
         if (value !in existing) {
             prefs.edit().putString("items", if (old.isBlank()) value else old + "\n" + value).apply()
         }
