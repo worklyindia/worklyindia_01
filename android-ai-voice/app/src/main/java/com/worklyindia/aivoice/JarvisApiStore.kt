@@ -173,6 +173,37 @@ object JarvisApiStore {
   }
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
  }
+ /** Test this exact provider configuration before it is persisted. */
+ fun testConnection(providerId:String,apiKey:String,model:String,endpoint:String):String {
+  val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
+  require(apiKey.isNotBlank()){"Enter the API key."}
+  require(model.isNotBlank()){"Enter the model ID."}
+  val url=(endpoint.ifBlank{p.endpoint}).trim()
+  require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
+  val target=if(p.format=="gemini") url.trimEnd()+"/"+model.trim()+":generateContent?key="+java.net.URLEncoder.encode(apiKey.trim(),"UTF-8") else url
+  val h=(URL(target).openConnection() as java.net.HttpURLConnection)
+  try {
+   h.requestMethod="POST";h.connectTimeout=10000;h.readTimeout=20000;h.doOutput=true;h.setRequestProperty("Content-Type","application/json")
+   val body=when(p.format){
+    "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text","Reply with exactly WORKLY_API_OK"))))).put("generationConfig",JSONObject().put("maxOutputTokens",24))
+    "anthropic"->JSONObject().put("model",model.trim()).put("max_tokens",24).put("messages",JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK")))
+    else->JSONObject().put("model",model.trim()).put("messages",JSONArray().put(JSONObject().put("role","user").put("content","Reply with exactly WORKLY_API_OK"))).put("max_tokens",24)
+   }
+   if(p.format=="anthropic"){h.setRequestProperty("x-api-key",apiKey.trim());h.setRequestProperty("anthropic-version","2023-06-01")} else if(p.format!="gemini") h.setRequestProperty("Authorization","Bearer "+apiKey.trim())
+   h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
+   val code=h.responseCode
+   val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+   val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
+   check(code in 200..299){"API test failed · HTTP "+code+": "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","Provider rejected the request.")).take(300)}
+   val reply=when(p.format){
+    "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
+    "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
+    else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
+   }
+   check(reply.isNotBlank()){"API connected but returned no usable response. Check the model ID and permissions."}
+   return "Connection successful · "+p.label+" · "+model.trim()
+  } finally {h.disconnect()}
+ }
  fun save(c:Context,providerId:String,key:String,model:String,endpoint:String) {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
   
