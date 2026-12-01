@@ -587,6 +587,9 @@ ${afterScreen.take(4500)}
     private fun normalizeQuickAppSpeech(value: String): String = value.lowercase(Locale.ROOT)
         .replace("व्हाट्सएप बिजनेस", "whatsapp business")
         .replace("व्हाट्स ऐप बिजनेस", "whatsapp business")
+        .replace("व्हेत्सप्प", "whatsapp")
+        .replace("व्हाट्सप", "whatsapp")
+        .replace("व्हाट्सएप्प", "whatsapp")
         .replace("व्हाट्सएप", "whatsapp")
         .replace("व्हाट्स ऐप", "whatsapp")
         .replace("वॉट्सऐप", "whatsapp")
@@ -594,6 +597,9 @@ ${afterScreen.take(4500)}
         .replace("व्हाट्स अप", "whatsapp")
         .replace("यू ट्यूब", "youtube")
         .replace("यूट्यूब", "youtube")
+        .replace("युतुबे", "youtube")
+        .replace("युटुबे", "youtube")
+        .replace("यूटुब", "youtube")
         .replace("फेस बुक", "facebook")
         .replace("फेसबुक", "facebook")
         .replace("इंस्टा ग्राम", "instagram")
@@ -643,6 +649,9 @@ ${afterScreen.take(4500)}
     private fun normalizeWhatsAppSpeech(value: String): String =
         value.lowercase(Locale.ROOT)
             .replace("व्हाट्सएप", "whatsapp")
+            .replace("व्हेत्सप्प", "whatsapp")
+            .replace("व्हाट्सप", "whatsapp")
+            .replace("व्हाट्सएप्प", "whatsapp")
             .replace("व्हाट्स ऐप", "whatsapp")
             .replace("वॉट्सऐप", "whatsapp")
             .replace("व्हाट्सऐप", "whatsapp")
@@ -651,6 +660,11 @@ ${afterScreen.take(4500)}
             .replace("खोजो", "search")
             .replace("ढूंढो", "search")
             .replace("हेलो", "hello")
+            .replace("हैलो", "hello")
+            .replace("हॅलो", "hello")
+            .replace("मेसान", "message")
+            .replace("मेसज", "message")
+            .replace("मेस्सेज", "message")
             .replace("एक", "ek")
             .replace("कम मैसेज", "ka message")
             .replace("का", "ka")
@@ -694,14 +708,21 @@ ${afterScreen.take(4500)}
      */
     private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
         val normalized = normalizeQuickAppSpeech(request)
+            .replace("युतुबे", "youtube")
+            .replace("युटुबे", "youtube")
+            .replace("यूटुब", "youtube")
             .replace("tuub", "youtube")
             .replace("tube", "youtube")
             .replace("openpen", "open")
             .replace("such", "search")
             .replace("cur", "kar")
             .replace("innd", "and")
+            .replace("सोंग", "song")
             .replace("गाना", "song")
             .replace("गाने", "song")
+            .replace("प्ले", "play")
+            .replace("खोलो", "kholo")
+            .replace("खोल", "kholo")
             .replace("खोजो", "search")
             .replace("ढूंढो", "search")
             .replace("सर्च", "search")
@@ -710,15 +731,24 @@ ${afterScreen.take(4500)}
         if (!normalized.contains("youtube")) return null
         val searchMatch = Regex("(?i)\\b(search|find|play|watch|such)\\b").find(normalized)
             ?: return null
-        // A search followed by an explicit play/watch request is a multi-step
-        // task. Let the adaptive accessibility agent open the result and verify
-        // playback instead of stopping after opening the search page.
+        // A search followed by an explicit play/watch request is multi-step.
+        // Let the adaptive agent open a result and verify playback.
         val afterSearchForPlayback = normalized.substring(searchMatch.range.last + 1)
         if (Regex("(?i)\\b(play|watch)\\b").containsMatchIn(afterSearchForPlayback)) return null
-        val query = normalized.substring(searchMatch.range.last + 1)
-            .replace(Regex("(?i)\\b(the|a|an|song|songs|gaana|gana|music|video|videos|please|kar|karo|kare|do|den|dijiye|on|youtube|open|and)\\b"), " ")
-            .replace(Regex("[,.:;!?]+"), " ")
+        // Preserve the requested category before "search"; don't search the
+        // trailing instruction ("aur ek gana play karo").
+        val beforeSearch = normalized.substring(0, searchMatch.range.first)
+            .substringAfter("youtube", "")
+            .replace(Regex("(?i)\\b(open|launch|start|kholo|khol|khol do|karo|kare|kar|please|and|aur|par|pe|mein|me)\\b"), " ")
             .replace(Regex("\\s+"), " ")
+            .trim()
+        val tail = normalized.substring(searchMatch.range.last + 1)
+        val afterSearch = tail.substringBefore(Regex("(?i)\\b(play|watch)\\b").find(tail)?.value ?: "\u0000")
+            .replace(Regex("(?i)\\b(the|a|an|ek|song|songs|gaana|gana|music|video|videos|please|kar|karo|kare|do|den|dijiye|on|youtube|open|and|aur|search)\\b"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val query = (beforeSearch.ifBlank { afterSearch })
+            .replace(Regex("(?i)\\bsong\\b"), "songs")
             .trim()
         if (query.isBlank()) return "YouTube khol diya. Search karne ke liye gaane ya video ka naam boliye."
         val uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
@@ -731,8 +761,8 @@ ${afterScreen.take(4500)}
             } catch (_: Exception) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            "Done: YouTube par '$query' search khol diya."
-        }.getOrElse { "YouTube search open nahi ho saka: ${it.message ?: "Android blocked the action"}." }
+            "Done: YouTube par '" + query + "' search khol diya."
+        }.getOrElse { "YouTube search open nahi ho saka: " + (it.message ?: "Android blocked the action") + "." }
     }
 
     private fun executeGoogleSearchCommand(context: Context, request: String): String? {
