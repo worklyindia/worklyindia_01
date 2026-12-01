@@ -291,24 +291,36 @@ class ChatWorkMobileControlService : AccessibilityService() {
                                     val preferredOcrLanguage = runCatching {
                                         JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
                                     }.getOrDefault("en")
-                                    val recognizer = if (preferredOcrLanguage.startsWith("hi", ignoreCase = true)) {
-                                        com.google.mlkit.vision.text.TextRecognition.getClient(
-                                            com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build()
-                                        )
-                                    } else {
-                                        com.google.mlkit.vision.text.TextRecognition.getClient(
-                                            com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
-                                        )
-                                    }
-                                    try {
-                                        val result = com.google.android.gms.tasks.Tasks.await(
-                                            recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
-                                            2500, TimeUnit.MILLISECONDS
-                                        )
-                                        output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
-                                    } finally {
-                                        recognizer.close()
-                                        if (!bitmap.isRecycled) bitmap.recycle()
+                                    when (JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage)) {
+                                        JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT -> {
+                                            output.set(JarvisGujaratiOcr.recognize(this@ChatWorkMobileControlService, bitmap))
+                                            if (!bitmap.isRecycled) bitmap.recycle()
+                                        }
+                                        JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT,
+                                        JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT -> {
+                                            val recognizer = if (
+                                                JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage) ==
+                                                JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT
+                                            ) {
+                                                com.google.mlkit.vision.text.TextRecognition.getClient(
+                                                    com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build()
+                                                )
+                                            } else {
+                                                com.google.mlkit.vision.text.TextRecognition.getClient(
+                                                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+                                                )
+                                            }
+                                            try {
+                                                val result = com.google.android.gms.tasks.Tasks.await(
+                                                    recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
+                                                    2500, TimeUnit.MILLISECONDS
+                                                )
+                                                output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
+                                            } finally {
+                                                recognizer.close()
+                                                if (!bitmap.isRecycled) bitmap.recycle()
+                                            }
+                                        }
                                     }
                                 }
                             } finally {
