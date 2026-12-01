@@ -77,6 +77,39 @@ class MobileControlActivity : Activity() {
             isAllCaps = false
             setOnClickListener { action() }
         })
+        val help = mobileControlHelp(label)
+        if (help.isNotBlank()) root.addView(TextView(this).apply {
+            text = help
+            textSize = 12f
+            setTextColor(0xFF666666.toInt())
+            setPadding(12, 0, 12, 12)
+        })
+    }
+
+    /** Explain each manual control in plain language, directly below its button. */
+    private fun mobileControlHelp(label: String): String = when (label) {
+        "Enable / Review Accessibility permission" -> "Zaroori first step: Android Accessibility settings kholein, Installed apps/Downloaded apps mein ChatWork ya JARVIS Mobile Control chunein, service ON karein aur system warning ko review karke allow karein. Wapas aakar status connected check karein."
+        "Back" -> "Current app/page se ek screen pichhe jaata hai. Voice: “Back jao”."
+        "Home" -> "Phone ki Home screen kholta hai. Voice: “Home kholo”."
+        "Recent apps" -> "Recent apps overview kholta hai, jahan app switch kar sakte hain."
+        "Scroll screen down" -> "Current page ko neeche ki taraf scroll karta hai. Voice: “Neeche scroll karo”."
+        "Scroll screen up" -> "Current page ko upar ki taraf scroll karta hai. Voice: “Upar scroll karo”."
+        "Scroll screen left" -> "Horizontal list/page ko left taraf swipe karta hai."
+        "Scroll screen right" -> "Horizontal list/page ko right taraf swipe karta hai."
+        "Read visible screen labels" -> "Foreground app ke Accessibility labels padhta hai. Ye video ke pixels ya unlabeled images ko nahi dekh sakta."
+        "Tap a visible button or link" -> "Screen par dikh rahe button/link ka exact label type karein; JARVIS us visible control ko tap karne ki koshish karega."
+        "Enter text in focused field" -> "Pehle target app mein text box par tap karke focus karein. Yahan text likhein; JARVIS us focused field mein enter karega."
+        "Wi-Fi settings" -> "Android Wi-Fi settings kholta hai; network select/connect aap control karte hain."
+        "Bluetooth settings" -> "Bluetooth settings kholta hai; device pairing aap confirm karte hain."
+        "Display settings" -> "Brightness, display size aur screen-related Android settings kholta hai."
+        "Sound settings" -> "Ringtone, media aur notification volume ki Android settings kholta hai."
+        "Location settings" -> "Android Location settings kholta hai; location toggle aur app permissions yahan manage karein."
+        "Notification settings" -> "ChatWork ki Android notification settings kholta hai; notification categories aur permission yahan manage karein."
+        "Accessibility settings" -> "Android Accessibility settings par wapas jaakar JARVIS service ON/OFF ya review karein."
+        "ChatWork app settings" -> "ChatWork ki Android App Info screen kholta hai; permissions, battery aur app details yahan milti hain."
+        "Launch an installed app" -> "Installed apps ki list kholein; kisi app ko select karne par woh launch hoga."
+        "Back to Assistant Tools" -> "Assistant Tools page par wapas jaata hai."
+        else -> ""
     }
 
     private fun showInstalledApps() {
