@@ -92,7 +92,7 @@ class SpeechDownloadsActivity : Activity() {
         scroll.addView(list)
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
-        addSpeechPack(list,"JARVIS · English Wake Word","Vosk offline English model · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
+        addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
         addSpeechPack(list,"JARVIS · PocketSphinx English Wake Word","Hark-based offline English engine · separate download · only the selected engine runs",SpeechModelCatalog.pocketSphinxWakeWord())
         list.addView(label("OFFLINE AI CHAT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
         qwenManager.models.forEach { addQwenCard(list,it) }
