@@ -126,6 +126,48 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun documentChunkingProducesBoundedOverlappingChunks() {
+        val text = (1..40).joinToString(" ") { "Paragraph$it contains useful job information." }
+        val chunks = JarvisKnowledgeRetrieval.chunkDocument("jobs.txt", text, 220)
+        assertEquals(true, chunks.size > 1)
+        assertEquals(true, chunks.all { it.text.length <= 220 && it.text.isNotBlank() })
+    }
+
+    @Test
+    fun localRagRanksRelevantDocumentChunksAheadOfUnrelatedContent() {
+        val chunks = listOf(
+            JarvisKnowledgeChunk("jobs.pdf", 1, "The job posting requires Kotlin Android development experience."),
+            JarvisKnowledgeChunk("travel.txt", 1, "A travel guide describes beaches and hotel bookings.")
+        )
+        val ranked = JarvisKnowledgeRetrieval.rank("Android job requirements", chunks, 2)
+        assertEquals("jobs.pdf", ranked.first().chunk.source)
+        assertEquals(1, ranked.first().chunk.index)
+    }
+
+    @Test
+    fun localRagExpandsHindiAndGujaratiJobSearchAliases() {
+        val chunks = listOf(
+            JarvisKnowledgeChunk("career.txt", 1, "Workly lists job vacancies and employment opportunities."),
+            JarvisKnowledgeChunk("food.txt", 1, "Recipes for dinner and breakfast.")
+        )
+        assertEquals("career.txt", JarvisKnowledgeRetrieval.rank("नौकरी", chunks, 1).first().chunk.source)
+        assertEquals("career.txt", JarvisKnowledgeRetrieval.rank("નોકરી", chunks, 1).first().chunk.source)
+    }
+
+    @Test
+    fun localRagDoesNotReturnUnrelatedChunks() {
+        val chunks = listOf(JarvisKnowledgeChunk("notes.txt", 1, "A recipe for tomato soup and pasta."))
+        assertEquals(0, JarvisKnowledgeRetrieval.rank("Android accessibility service", chunks).size)
+    }
+
+    @Test
+    fun localRagReturnsNoContextForEmptyQuery() {
+        assertEquals(0, JarvisKnowledgeRetrieval.rank(" ", listOf(
+            JarvisKnowledgeChunk("notes.txt", 1, "Some stored text.")
+        )).size)
+    }
+
+    @Test
     fun qwenBudgetIncludesModelSizeAndRuntimeHeadroom() {
         assertEquals(
             3_573_741_824L,
