@@ -25,7 +25,7 @@ internal fun buildE5InputIds(sentencePieceIds: IntArray, maxTokens: Int = 512): 
 
 class JarvisE5OnnxEmbedder(
     context: Context,
-    private val minimumAvailableRamBytes: Long = 1_200_000_000L
+    private val minimumAvailableRamBytes: Long = 1_500_000_000L
 ) : JarvisLocalEmbedder, AutoCloseable {
     private val appContext = context.applicationContext
     private val modelFile = JarvisSemanticModelManager.modelFile(appContext)
@@ -35,6 +35,9 @@ class JarvisE5OnnxEmbedder(
 
     init {
         require(modelFile.isFile && sentencePieceFile.isFile) { "Download the on-device semantic model and SentencePiece tokenizer first." }
+        check(!OfflineAiEngine().isLoaded) {
+            "Semantic search is paused while the local Qwen model is loaded. Unload Qwen first to protect device RAM."
+        }
         val memory = ActivityManager.MemoryInfo()
         (appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         require(memory.availMem >= minimumAvailableRamBytes) {
