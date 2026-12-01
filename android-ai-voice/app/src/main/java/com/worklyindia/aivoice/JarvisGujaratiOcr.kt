@@ -47,7 +47,7 @@ internal object JarvisGujaratiOcr {
                 return@synchronized null
             }
             api.setImage(bitmap)
-            api.utF8Text
+            api.getUTF8Text()
                 ?.replace(Regex("\\s+"), " ")
                 ?.trim()
                 ?.take(5_000)
@@ -55,8 +55,7 @@ internal object JarvisGujaratiOcr {
         } catch (_: Exception) {
             null
         } finally {
-            runCatching { api.clear() }
-            runCatching { api.end() }
+            runCatching { api.recycle() }
         }
     }
 
