@@ -22,7 +22,7 @@ class MobileControlActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 24, 24, 24)
+            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS Mobile Control"
@@ -30,7 +30,7 @@ class MobileControlActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "Enable this service to let JARVIS open apps, find and tap visible controls, enter text in a focused field, and scroll. Screen content is inspected locally only when you give a command. You can turn this permission off anytime."
-            setPadding(0, 16, 0, 16)
+            setPadding(0, JarvisUiStyle.dp(this@MobileControlActivity, 16), 0, JarvisUiStyle.dp(this@MobileControlActivity, 16))
         })
         status = TextView(this).apply { setPadding(0, 8, 0, 16) }
         root.addView(status)
@@ -59,10 +59,7 @@ class MobileControlActivity : Activity() {
         }
         button(root, "Launch an installed app") { showInstalledApps() }
         button(root, "Back to Assistant Tools") { finish() }
-        setContentView(android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        })
+        setContentView(JarvisUiStyle.scrollView(this, root))
         refreshStatus()
     }
 
@@ -72,16 +69,16 @@ class MobileControlActivity : Activity() {
     }
 
     private fun button(root: LinearLayout, label: String, action: () -> Unit) {
-        root.addView(Button(this).apply {
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = label
-            isAllCaps = false
             setOnClickListener { action() }
-        })
+        }), JarvisUiStyle.buttonParams(this))
         val help = mobileControlHelp(label)
         if (help.isNotBlank()) root.addView(TextView(this).apply {
             text = help
-            textSize = 12f
-            setPadding(12, 0, 12, 12)
+            textSize = 14f
+            setLineSpacing(JarvisUiStyle.dp(this@MobileControlActivity, 2).toFloat(), 1f)
+            setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 12), 0, JarvisUiStyle.dp(this@MobileControlActivity, 12), JarvisUiStyle.dp(this@MobileControlActivity, 12))
         })
     }
 
@@ -163,9 +160,9 @@ class MobileControlActivity : Activity() {
         val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse {
             "Could not inspect the active screen: ${it.message ?: "accessibility read failed"}"
         }
-        val body = TextView(this).apply { text = snapshot; setPadding(20, 16, 20, 16) }
+        val body = JarvisUiStyle.styleBody(this, TextView(this).apply { text = snapshot; setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16)) })
         AlertDialog.Builder(this).setTitle("Visible screen labels")
-            .setView(ScrollView(this).apply { addView(body) })
+            .setView(JarvisUiStyle.scrollView(this, LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(body) }))
             .setPositiveButton("Close", null).show()
     }
 
