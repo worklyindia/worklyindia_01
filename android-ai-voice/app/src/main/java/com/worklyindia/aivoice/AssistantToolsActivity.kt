@@ -1131,7 +1131,6 @@ class AssistantToolsActivity : Activity() {
                     Toast.makeText(this, "Choose a future time.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
                 val reminderTitle = title.text.toString().ifBlank { "ChatWork reminder" }
                 val repeatMode = when (repeat.selectedItemPosition) { 1 -> "daily"; 2 -> "weekly"; else -> "none" }
                 val result = ChatWorkReminderScheduler.schedule(
