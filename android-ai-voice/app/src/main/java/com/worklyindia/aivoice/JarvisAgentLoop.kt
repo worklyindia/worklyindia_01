@@ -95,13 +95,13 @@ class JarvisAgentLoop(
                 planner.nextAction(userRequest, evidence.toList())
             } catch (error: Exception) {
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.javaClass.simpleName}")
-            } ?: return if (completed > 0) {
+            }
+            stoppedReport()?.let { return it }
+            if (action == null) return if (completed > 0) {
                 JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
             } else {
                 JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
             }
-
-            stoppedReport()?.let { return it }
             if (action.skillId.isBlank() || action.input.length > 4_000 ||
                 action.idempotencyKey.isBlank() || action.idempotencyKey.length > 160 ||
                 action.idempotencyKey.any { it.isISOControl() }) {
