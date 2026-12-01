@@ -285,7 +285,7 @@ class MainActivity : Activity() {
             view.text = ""
             return
         }
-        view.text = (if (stage == "INPUT") "🎙 Aapne bola · AI input\\n" else "🤖 JARVIS reply\\n") + content
+        view.text = (if (stage == "INPUT") "🎙 Aapne bola · AI input\n" else "🤖 JARVIS reply\n") + content
         view.visibility = android.view.View.VISIBLE
     }
 
