@@ -284,7 +284,7 @@ class OfflineAiChatActivity : Activity() {
     }
 
     private fun showChatOptions(anchor: View) {
-        PopupMenu(this, anchor).apply {
+        PopupMenu(this@OfflineAiChatActivity, anchor).apply {
             menu.add(if (thinkMode) "✓ Think harder · On" else "Think harder · Off").setOnMenuItemClickListener {
                 thinkMode = !thinkMode
                 composerHint.text = if (thinkMode) "✦ Think harder enabled  ·  On-device AI" else "●  On-device AI  ·  Fast & private"
@@ -300,38 +300,38 @@ class OfflineAiChatActivity : Activity() {
                 else "Voice replies disabled. Microphone stays off until you tap it."
                 true
             }
-            menu.add("Proactive task follow-ups · ${if (JarvisProactiveAwareness.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
-                val enabled = !JarvisProactiveAwareness.isEnabled(this)
-                JarvisProactiveAwareness.setEnabled(this, enabled)
-                if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this)
+            menu.add("Proactive task follow-ups · ${if (JarvisProactiveAwareness.isEnabled(this@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = !JarvisProactiveAwareness.isEnabled(this@OfflineAiChatActivity)
+                JarvisProactiveAwareness.setEnabled(this@OfflineAiChatActivity, enabled)
+                if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this@OfflineAiChatActivity)
                 status.text = if (enabled)
                     "Proactive follow-ups enabled. JARVIS may notify you about a task paused for 30+ minutes, outside quiet hours (10 PM–8 AM). Tap the notification to continue. No microphone is started."
                 else "Proactive follow-ups disabled. Reminders you created and task notifications remain available."
                 true
             }
             menu.add("My phone status · Time / Battery / RAM").setOnMenuItemClickListener {
-                AlertDialog.Builder(this@OfflineAiChatActivity)
+                AlertDialog.Builder(this@OfflineAiChatActivity@OfflineAiChatActivity)
                     .setTitle("JARVIS · Live device status")
-                    .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity))
+                    .setMessage(JarvisDeviceContext.snapshot(this@OfflineAiChatActivity@OfflineAiChatActivity))
                     .setPositiveButton("OK", null)
                     .show()
                 true
             }
-            menu.add("Daily JARVIS briefing · ${if (JarvisDailyAwareness.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
-                val enabled = !JarvisDailyAwareness.isEnabled(this)
-                if (JarvisDailyAwareness.setEnabled(this, enabled)) {
-                    if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this)
+            menu.add("Daily JARVIS briefing · ${if (JarvisDailyAwareness.isEnabled(this@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = !JarvisDailyAwareness.isEnabled(this@OfflineAiChatActivity)
+                if (JarvisDailyAwareness.setEnabled(this@OfflineAiChatActivity, enabled)) {
+                    if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this@OfflineAiChatActivity)
                     status.text = if (enabled)
                         "Daily briefing enabled. JARVIS checks between 8–10 AM, respects 10 PM–8 AM quiet hours, and only reads calendar after you grant access. No actions are taken."
                     else "Daily briefing and calendar event alerts disabled."
                 } else status.text = "Could not save the daily briefing setting."
                 true
             }
-            menu.add("Calendar access · ${if (JarvisDailyAwareness.hasCalendarPermission(this)) "Connected (read-only)" else "Not connected"}").setOnMenuItemClickListener {
-                if (JarvisDailyAwareness.hasCalendarPermission(this)) {
+            menu.add("Calendar access · ${if (JarvisDailyAwareness.hasCalendarPermission(this@OfflineAiChatActivity)) "Connected (read-only)" else "Not connected"}").setOnMenuItemClickListener {
+                if (JarvisDailyAwareness.hasCalendarPermission(this@OfflineAiChatActivity)) {
                     status.text = "Calendar is connected read-only. JARVIS does not edit or delete events."
                 } else {
-                    AlertDialog.Builder(this@OfflineAiChatActivity)
+                    AlertDialog.Builder(this@OfflineAiChatActivity@OfflineAiChatActivity)
                         .setTitle("Allow calendar awareness?")
                         .setMessage("ChatWork will read event titles, start/end times and locations only to prepare your briefing and upcoming-event alerts. It will not create, edit, delete, or share calendar events. You can revoke access in Android Settings.")
                         .setNegativeButton("Not now", null)
@@ -345,19 +345,19 @@ class OfflineAiChatActivity : Activity() {
                 if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATION_TEST)
                 } else {
-                    status.text = if (JarvisDailyAwareness.sendTestNotification(this))
+                    status.text = if (JarvisDailyAwareness.sendTestNotification(this@OfflineAiChatActivity))
                         "Test notification submitted. Check the Android notification shade and tap the alert."
                     else "Notification could not be posted. Check app notification permission and channel settings."
                 }
                 true
             }
-            menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
+            menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this@OfflineAiChatActivity).label}").setOnMenuItemClickListener {
                 val profiles = JarvisCompanionProfile.profiles
-                val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this@OfflineAiChatActivity).id }.coerceAtLeast(0)
-                AlertDialog.Builder(this@OfflineAiChatActivity)
+                val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this@OfflineAiChatActivity@OfflineAiChatActivity).id }.coerceAtLeast(0)
+                AlertDialog.Builder(this@OfflineAiChatActivity@OfflineAiChatActivity)
                     .setTitle("Choose JARVIS personality")
                     .setSingleChoiceItems(profiles.map { it.label }.toTypedArray(), selected) { dialog, which ->
-                        JarvisCompanionProfile.select(this@OfflineAiChatActivity, profiles[which].id)
+                        JarvisCompanionProfile.select(this@OfflineAiChatActivity@OfflineAiChatActivity, profiles[which].id)
                         status.text = "JARVIS personality changed to ${profiles[which].label}."
                         dialog.dismiss()
                     }
@@ -365,21 +365,21 @@ class OfflineAiChatActivity : Activity() {
                     .show()
                 true
             }
-            menu.add("Conversation memory · ${if (JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
-                val enabled = JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity)
+            menu.add("Conversation memory · ${if (JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = JarvisConversationMemory.isEnabled(this@OfflineAiChatActivity@OfflineAiChatActivity)
                 if (enabled) {
-                    AlertDialog.Builder(this@OfflineAiChatActivity)
+                    AlertDialog.Builder(this@OfflineAiChatActivity@OfflineAiChatActivity)
                         .setTitle("Pause conversation memory?")
                         .setMessage("This disables cross-session recall and clears the saved recent chat history. Your separately saved JARVIS memories are not affected.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Pause and clear") { _, _ ->
-                            JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity, false)
+                            JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity@OfflineAiChatActivity, false)
                             conversationHistory.clear()
                             status.text = "Conversation memory is off. Saved personal memories remain unchanged."
                         }.show()
                 } else {
-                    JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity, true)
-                    status.text = "Conversation memory enabled on this device."
+                    JarvisConversationMemory.setEnabled(this@OfflineAiChatActivity@OfflineAiChatActivity, true)
+                    status.text = "Conversation memory enabled on this@OfflineAiChatActivity device."
                 }
                 true
             }
@@ -388,13 +388,13 @@ class OfflineAiChatActivity : Activity() {
                 true
             }
             menu.add("Create / Edit Image").setOnMenuItemClickListener {
-                startActivity(Intent(this@OfflineAiChatActivity, ChatWorkImageActivity::class.java)); true
+                startActivity(Intent(this@OfflineAiChatActivity@OfflineAiChatActivity, ChatWorkImageActivity::class.java)); true
             }
             menu.add("Download Model · Semantic Memory").setOnMenuItemClickListener {
-                startActivity(Intent(this@OfflineAiChatActivity, JarvisDownloadModelActivity::class.java)); true
+                startActivity(Intent(this@OfflineAiChatActivity@OfflineAiChatActivity, JarvisDownloadModelActivity::class.java)); true
             }
             menu.add("Settings").setOnMenuItemClickListener {
-                startActivity(Intent(this@OfflineAiChatActivity, SettingsActivity::class.java)); true
+                startActivity(Intent(this@OfflineAiChatActivity@OfflineAiChatActivity, SettingsActivity::class.java)); true
             }
             menu.add("Export conversation").setOnMenuItemClickListener {
                 exportConversation(); true
@@ -405,7 +405,7 @@ class OfflineAiChatActivity : Activity() {
             val wakeEnabled = WakeWordAssistantService.isRunning
             if (wakeEnabled) {
                 menu.add("Disable JARVIS").setOnMenuItemClickListener {
-                    stopService(Intent(this@OfflineAiChatActivity, WakeWordAssistantService::class.java))
+                    stopService(Intent(this@OfflineAiChatActivity@OfflineAiChatActivity, WakeWordAssistantService::class.java))
                     status.text = "Stopping JARVIS microphone service…"
                     waitForWakeServiceStop()
                     true
