@@ -228,7 +228,12 @@ object JarvisApiStore {
    val cloudflareError = json.optJSONArray("errors")?.optJSONObject(0)?.optString("message").orEmpty()
 val cloudflareCode = json.optJSONArray("errors")?.optJSONObject(0)?.optString("code").orEmpty()
 val providerError = json.optJSONObject("error")?.optString("message").orEmpty().ifBlank { json.optString("message").orEmpty() }
-val detail = if(providerId=="cloudflare") cloudflareError.ifBlank { providerError }.ifBlank { "Cloudflare rejected the request." } + if(cloudflareCode.isNotBlank()) " (Cloudflare code $cloudflareCode)" else "" else providerError.ifBlank { "Provider rejected the request." }
+val detail = if(providerId=="cloudflare") {
+    cloudflareError.ifBlank { providerError }.ifBlank { "Cloudflare rejected the request." } +
+     (if(cloudflareCode.isNotBlank()) " (Cloudflare code $cloudflareCode)" else "")
+   } else {
+    providerError.ifBlank { "Provider rejected the request." }
+   }
 check(code in 200..299){"API test failed · HTTP "+code+": "+detail.take(300)}
    val reply=when(p.format){
     "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
