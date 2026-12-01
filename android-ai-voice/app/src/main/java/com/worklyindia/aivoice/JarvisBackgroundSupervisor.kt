@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
 import androidx.work.CoroutineWorker
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -30,7 +31,7 @@ class JarvisBackgroundSupervisor(
             if (!isEnabled(applicationContext)) return Result.success()
             val task = JarvisAgentTaskManager.current(applicationContext)
                 ?: return Result.success()
-            val staleAfterMs = TimeUnit.MINUTES.toMillis(20)
+            val staleAfterMs = TimeUnit.MINUTES.toMillis(10)
             val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
             if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
                 val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
@@ -108,8 +109,12 @@ class JarvisBackgroundSupervisor(
         }
 
         private fun enqueuePeriodic(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .build()
             val request = PeriodicWorkRequestBuilder<JarvisBackgroundSupervisor>(15, TimeUnit.MINUTES)
                 .setInitialDelay(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK,
