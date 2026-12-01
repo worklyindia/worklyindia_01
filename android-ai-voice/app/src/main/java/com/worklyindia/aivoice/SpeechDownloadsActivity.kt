@@ -494,6 +494,10 @@ class SpeechDownloadsActivity : Activity() {
     }
 
     private fun showWakeWordTest(pack: SpeechModelCatalog.Pack) {
+        if (WakeWordAssistantService.isRunning || getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
+            Toast.makeText(this, "Stop JARVIS before testing another wake-word engine. Only one engine can use the microphone.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             pendingWakeWordTest = true
             pendingWakeWordPack = pack
