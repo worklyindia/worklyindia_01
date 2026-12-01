@@ -1,101 +1,84 @@
 # Workly JARVIS PC MCP Agent
 
-This is the **PC-side companion** for the Android JARVIS MCP client. It uses only Python's standard library and implements the MCP Streamable HTTP subset used by ChatWork: `initialize`, `notifications/initialized`, `tools/list`, and `tools/call`.
+Cross-platform PC companion for ChatWork JARVIS. One Python standard-library MCP Streamable HTTP server runs on Windows 10, Windows 11, Linux and macOS. Each person installs and pairs their own PC; credentials and allow-lists stay local to that PC.
 
-## Safety boundary
+| Platform | Installer / launcher | Requirements |
+|---|---|---|
+| Windows 10 / 11 | `install-windows.ps1`, then `start-windows.ps1` | Python 3.10+, PowerShell 5.1+ |
+| Linux | `install-unix.sh`, then `start-unix.sh` | Python 3.10+ |
+| macOS | `install-unix.sh`, then `start-unix.sh` | Python 3.10+ |
 
+No pip packages or administrator privileges are required for the agent itself. Linux screen-lock uses `loginctl lock-session`; desktop environments without logind may not support it. macOS lock uses the system CGSession helper where available; OS policies can block it.
+
+## Security boundary
 - No remote shell, arbitrary command execution, arbitrary file read/write, keyboard injection, screen capture, or desktop streaming.
-- Tools are fixed in code. `pc.open_app` can launch only an exact app name mapped by the PC administrator in the local JSON config; its argv is executed with `shell=False`.
-- The Android JARVIS client should display confirmation for `pc.open_url`, `pc.open_app`, and `pc.lock_screen` because they are not read-only.
-- The bearer token is read only from `JARVIS_PC_MCP_TOKEN`; never put it in the config file or source control.
-- The service requires TLS 1.2+ and a certificate trusted by the Android device. Do not expose it directly to the public internet.
+- `pc.open_app` launches only exact app names mapped by the PC owner in the local JSON config; argv uses `shell=False`.
+- Android must require explicit confirmation for `pc.open_url`, `pc.open_app`, and `pc.lock_screen`.
+- Token is stored outside the repo and read from `JARVIS_PC_MCP_TOKEN`; never commit or share it.
+- TLS 1.2+ is mandatory. Use a certificate trusted by Android. Never expose the listener directly to the public internet.
 
-## 1. Prepare the PC
-
-Install Python 3.10 or newer. Copy `pc-agent-config.example.json` to `pc-agent-config.json` and edit the app names and absolute executable paths for your PC. Remove every app you do not want JARVIS to launch.
-
-Generate a high-entropy token (32+ characters) and set it as `JARVIS_PC_MCP_TOKEN`. Example PowerShell:
-
+## Windows 10 / 11
+Open PowerShell in `pc-agent`:
 ```powershell
-$bytes = New-Object byte[] 48
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
-$env:JARVIS_PC_MCP_TOKEN = [Convert]::ToBase64String($bytes)
+Set-ExecutionPolicy -Scope Process Bypass
+.\install-windows.ps1
 ```
-
-Create or obtain a TLS certificate whose DNS/IP SAN matches the address you will enter in ChatWork. The certificate chain must be trusted by Android. A self-signed certificate that is not installed as trusted on the phone will fail closed.
-
-## 2. Recommended private-network TLS setup (Tailscale)
-
-For phone-to-PC pairing across networks, install Tailscale on both the PC and Android phone and sign them into the same private tailnet. On the PC, use its Tailscale DNS name to obtain a publicly trusted certificate:
-
+Install Tailscale on the PC and Android, sign both into the same private tailnet, then run:
 ```powershell
 tailscale cert <pc-name>.<tailnet-name>.ts.net
+.\start-windows.ps1 -Certificate .\<pc-name>.<tailnet-name>.ts.net.crt -PrivateKey .\<pc-name>.<tailnet-name>.ts.net.key
 ```
+Use the exact certificate filenames printed by Tailscale. Restrict inbound TCP 8765 to the Tailscale interface/tailnet ACL. Do not create a public router port-forward.
 
-Tailscale writes a certificate and private key for that DNS name (the exact output filenames are printed by the command). Use those files in the agent command below and pair with:
-
-```text
-https://<pc-name>.<tailnet-name>.ts.net:8765/mcp
-```
-
-Restrict inbound TCP 8765 to the Tailscale interface / your tailnet ACL. Do not open this port on your router or expose it to the public internet. The certificate hostname must exactly match the HTTPS hostname entered in ChatWork.
-
-A trusted CA-issued DNS certificate on a private DNS name is also supported. A self-signed certificate is not a plug-and-play option: Android must trust its CA and the app's TLS trust policy must accept that CA.
-
-## 3. Start the agent
-
-Windows PowerShell:
-
-```powershell
-python .\jarvis_pc_mcp_agent.py --host 0.0.0.0 --port 8765 --cert .\pc-cert.pem --key .\pc-key.pem --config .\pc-agent-config.json
-```
-
-Linux/macOS:
-
+## Linux
 ```bash
-export JARVIS_PC_MCP_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-python3 ./jarvis_pc_mcp_agent.py --host 0.0.0.0 --port 8765 --cert ./pc-cert.pem --key ./pc-key.pem --config ./pc-agent-config.json
+chmod +x install-unix.sh start-unix.sh
+./install-unix.sh
+sudo tailscale up
+tailscale cert <pc-name>.<tailnet-name>.ts.net
+./start-unix.sh --cert ./<pc-name>.<tailnet-name>.ts.net.crt --key ./<pc-name>.<tailnet-name>.ts.net.key
+```
+Install Tailscale using your distribution's official instructions first.
+
+## macOS
+```bash
+chmod +x install-unix.sh start-unix.sh
+./install-unix.sh
+tailscale up
+tailscale cert <pc-name>.<tailnet-name>.ts.net
+./start-unix.sh --cert ./<pc-name>.<tailnet-name>.ts.net.crt --key ./<pc-name>.<tailnet-name>.ts.net.key
+```
+Install the official Tailscale app/CLI first. If the CLI is not on PATH, use its documented full path.
+
+## App allow-list
+Edit the local `pc-agent-config.json` in the install directory. Use exact executable paths and include only apps the PC owner permits. Example Linux config:
+```json
+{
+  "apps": { "browser": ["/usr/bin/firefox"], "calculator": ["/usr/bin/gnome-calculator"] }
+}
 ```
 
-Firewall: allow inbound TCP 8765 only from your trusted private network/VPN. Prefer a private VPN and firewall allow-list; do not port-forward this service from your router.
+## Pair in ChatWork Android
+Open Assistant Tools → JARVIS MCP Connections → Pair trusted PC MCP server.
+- Endpoint: `https://<pc-name>.<tailnet-name>.ts.net:8765/mcp`
+- Token: read locally from the installer's token file
+- Start with read-only tools `pc.get_status` and `pc.list_processes`
 
-## 4. Pair in ChatWork Android
+The app must complete MCP initialize and tool discovery before reporting paired. Write tools require exact tool/arguments confirmation. Each user's PC is a separate trust boundary and requires its own pairing and token.
 
-Open **Assistant Tools → JARVIS MCP Connections → Pair trusted PC MCP server**.
+## Available tools
+| Tool | Behavior |
+|---|---|
+| `pc.get_status` | OS/host/agent status |
+| `pc.list_processes` | Bounded process names/PIDs; no command-line arguments |
+| `pc.open_url` | Open http(s) URL in default browser; confirmation required |
+| `pc.open_app` | Launch exact locally allow-listed app; confirmation required |
+| `pc.lock_screen` | Lock current session where OS supports it; confirmation required |
 
-- Endpoint: `https://<PC-DNS-or-IP>:8765/mcp`
-- Bearer token: the value of `JARVIS_PC_MCP_TOKEN`
-- Initial allowed tools (comma separated):
-  - `pc.get_status`
-  - `pc.list_processes`
-  - `pc.open_url`
-  - `pc.open_app`
-  - `pc.lock_screen`
+This is not a full remote desktop or arbitrary keyboard/mouse controller. Live pairing and OS-specific behavior still require testing on each target machine.
 
-Use the exact endpoint and only select tools you want. The app performs MCP initialize and tools/list before pairing is considered successful. Reconnect performs fresh initialize/discovery. Writes require the Android-side exact tool/arguments approval screen; writes are never automatically retried after an uncertain transport result.
-
-## 5. Supported tools
-
-| Tool | Behavior | MCP annotation |
-|---|---|---|
-| `pc.get_status` | OS/host/agent status | Read-only |
-| `pc.list_processes` | Bounded process names and PIDs; no command-line arguments | Read-only |
-| `pc.open_url` | Open an http(s) URL in the default browser | Approval required |
-| `pc.open_app` | Launch an exact administrator-configured app | Approval required |
-| `pc.lock_screen` | Lock the active PC session | Approval required |
-
-This companion intentionally does not claim full remote desktop/keyboard/mouse support. Such control requires a separately reviewed, authenticated, user-visible remote-control subsystem.
-
-## 6. Verify locally
-
-Run the standard-library protocol and policy tests:
-
+## Verify
 ```bash
 python -m unittest discover -s pc-agent -p 'test_*.py' -v
 ```
-
-Then pair from Android and verify `pc.get_status` and `pc.list_processes`. Test the three write tools only after reviewing the exact action in ChatWork.
-
-## Operations
-
-Run under a dedicated non-administrator OS account. Keep the config, private key and token readable only by that account. Rotate the bearer token if the PC or phone is lost. Stop the agent with Ctrl+C. Review access logs; they intentionally omit request bodies and credentials.
+Run as a normal non-admin user. Keep token, config and TLS private key private. Rotate token if either device is lost. Stop with Ctrl+C.
