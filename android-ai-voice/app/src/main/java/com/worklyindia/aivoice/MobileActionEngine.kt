@@ -282,6 +282,7 @@ object MobileActionEngine {
             val progress = JarvisAgentTaskManager.current(context)?.steps
                 ?.filter { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED }
                 ?.joinToString("\n") { it.result }.orEmpty()
+            val knowledgeContext = JarvisKnowledgeRetrieval.context(context, task.request + "\n" + spokenRequest)
             val prompt = """
 You are JARVIS, an Android phone agent. Understand Hindi, Hinglish, Gujarati and English.
 Decide ONLY the next single action from the current screen. Re-plan after every action.
