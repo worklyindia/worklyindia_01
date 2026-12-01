@@ -70,7 +70,9 @@ class AssistantToolsActivity : Activity() {
         addButton("Schedule phone reminder") { scheduleReminder() }
         addButton("Manage / cancel reminders") { manageReminders() }
         addButton("Add event to phone calendar") { addCalendarEvent() }
-        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
+        addButton("JARVIS MCP Connections · Servers & Tools") { startActivity(Intent(this, JarvisMcpSettingsActivity::class.java)) }
+        addButton("JARVIS Background Tasks · Status & Controls") { showBackgroundTaskControls() }
+        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java))
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
         setContentView(android.widget.ScrollView(this).apply {
@@ -102,6 +104,33 @@ class AssistantToolsActivity : Activity() {
         super.onResume()
         if (::assistantToggleButton.isInitialized) refreshAssistantToggle()
         if (::semanticModelButton.isInitialized) semanticModelButton.text = semanticModelLabel()
+    }
+
+
+    private fun showBackgroundTaskControls() {
+        val task = JarvisAgentTaskManager.current(this)
+        val summary = if (task == null) "No saved JARVIS task."
+            else "Task: ${task.request}\nState: ${task.state}\nProgress: ${task.completedSteps}/${task.totalSteps}\nLast update: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAt))}\nError: ${task.lastError.ifBlank { "None" }}"
+        val options = arrayOf("Pause task", "Resume safely", "Stop task", "Enable background monitor", "Disable background monitor")
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS Background Supervisor")
+            .setMessage(summary)
+            .setItems(options) { _, which ->
+                try {
+                    when (which) {
+                        0 -> JarvisAgentTaskManager.pause(this, "Paused by user from Assistant Tools")
+                        1 -> JarvisAgentTaskManager.prepareForResume(this)
+                        2 -> JarvisAgentTaskManager.cancel(this)
+                        3 -> JarvisBackgroundSupervisor.schedule(this)
+                        4 -> JarvisBackgroundSupervisor.stop(this)
+                    }
+                    Toast.makeText(this, "Background task setting updated.", Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    Toast.makeText(this, error.message ?: "Could not update task.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun semanticModelLabel(): String = if (JarvisSemanticModelManager.isInstalled(this))
