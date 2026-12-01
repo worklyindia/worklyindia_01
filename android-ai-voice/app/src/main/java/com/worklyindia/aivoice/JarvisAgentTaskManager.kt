@@ -33,9 +33,7 @@ object JarvisAgentTaskManager {
     ) {
         val completedSteps: Int get() = steps.count { it.state == StepState.SUCCEEDED }
         val totalSteps: Int get() = steps.size
-        val nextStepIndex: Int get() = steps.indexOfFirst {
-            it.state == StepState.PENDING || it.state == StepState.RUNNING
-        }
+        val nextStepIndex: Int get() = nextRunnableJarvisStep(steps.map { it.state })
     }
 
     private const val PREFS = "jarvis_agent_task_journal"
@@ -115,8 +113,11 @@ object JarvisAgentTaskManager {
     fun prepareForResume(context: Context): Task = updateTask(context) { task ->
         require(task.state == State.PAUSED) { "Only a paused task can be resumed." }
         val reset = task.steps.map { step ->
-            if (step.state == StepState.RUNNING) step.copy(state = StepState.PENDING, result = "Interrupted; screen must be re-checked.")
-            else step
+            val recoveredState = recoverJarvisStepState(step.state)
+            if (recoveredState != step.state) step.copy(
+                state = recoveredState,
+                result = "Interrupted; screen must be re-checked."
+            ) else step
         }
         task.copy(state = State.RUNNING, steps = reset, lastError = "")
     }
@@ -132,8 +133,8 @@ object JarvisAgentTaskManager {
     @Synchronized
     fun complete(context: Context): Task =
         updateTask(context) {
-            check(it.steps.all { step -> step.state == StepState.SUCCEEDED || step.state == StepState.SKIPPED }) {
-                "Cannot complete a task while steps remain unfinished."
+            check(canCompleteJarvisTask(it.steps.map { step -> step.state })) {
+                "Cannot complete a task while steps remain unfinished or failed."
             }
             it.copy(state = State.COMPLETED, lastError = "")
         }
