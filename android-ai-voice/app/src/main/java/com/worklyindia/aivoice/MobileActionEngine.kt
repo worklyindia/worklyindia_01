@@ -710,6 +710,11 @@ ${afterScreen.take(4500)}
         if (!normalized.contains("youtube")) return null
         val searchMatch = Regex("(?i)\\b(search|find|play|watch|such)\\b").find(normalized)
             ?: return null
+        // A search followed by an explicit play/watch request is a multi-step
+        // task. Let the adaptive accessibility agent open the result and verify
+        // playback instead of stopping after opening the search page.
+        val afterSearchForPlayback = normalized.substring(searchMatch.range.last + 1)
+        if (Regex("(?i)\\b(play|watch)\\b").containsMatchIn(afterSearchForPlayback)) return null
         val query = normalized.substring(searchMatch.range.last + 1)
             .replace(Regex("(?i)\\b(the|a|an|song|songs|gaana|gana|music|video|videos|please|kar|karo|kare|do|den|dijiye|on|youtube|open|and)\\b"), " ")
             .replace(Regex("[,.:;!?]+"), " ")
