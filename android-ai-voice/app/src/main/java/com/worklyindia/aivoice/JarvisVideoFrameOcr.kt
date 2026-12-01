@@ -85,7 +85,7 @@ class JarvisVideoFrameOcr(
     companion object {
         /** Factory wired to the app's local Gujarati/Hindi/Latin screenshot OCR dispatcher. */
         fun forLanguage(context: Context, language: JarvisScreenOcr.Language): JarvisVideoFrameOcr =
-            JarvisVideoFrameOcr { bitmap -> JarvisScreenOcr.recognize(context, bitmap, language) }
+            JarvisVideoFrameOcr(recognizeFrame = { bitmap -> JarvisScreenOcr.recognize(context, bitmap, language) })
 
         const val DEFAULT_MAX_FRAMES = 12
         const val DEFAULT_MAX_DURATION_MS = 10 * 60 * 1000L
