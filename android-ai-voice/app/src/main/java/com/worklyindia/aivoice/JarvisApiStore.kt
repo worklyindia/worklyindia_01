@@ -123,9 +123,10 @@ object JarvisApiStore {
    rememberLastUsed(c,"local_qwen",localModelId)
    return answer
   }
-  // Online: try every configured cloud API in the exact saved order.
-  // Local Qwen is only the final fallback after every cloud API fails.
-  val localAt=if(localModelId==null)-1 else providers.size
+  // Online: preserve the user's configured cloud order and insert local Qwen
+  // at the exact position selected in AI API Manager (0 = first, size = last).
+  // A removed/reordered cloud entry cannot make the insertion index out of range.
+  val localAt=if(localModelId==null)-1 else localPriority(c,providers.size)
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
