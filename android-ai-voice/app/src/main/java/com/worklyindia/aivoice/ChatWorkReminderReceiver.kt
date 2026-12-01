@@ -24,8 +24,6 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
                 do { add(field, 1) } while (timeInMillis <= System.currentTimeMillis())
             }.timeInMillis
             prefs.edit().putLong("reminder_at_$id", next).apply()
-            val nextIntent = Intent(context, ChatWorkReminderReceiver::class.java)
-                .putExtra("id", id).putExtra("title", title)
             ChatWorkReminderScheduler.scheduleExisting(context, id, title, next)
         } else {
             val ids = prefs.getStringSet("reminder_ids", emptySet()).orEmpty().toMutableSet()
@@ -59,7 +57,6 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("chatwork_assistant_tools", Context.MODE_PRIVATE)
         val ids = prefs.getStringSet("reminder_ids", emptySet()).orEmpty()
         val remainingIds = ids.toMutableSet()
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = System.currentTimeMillis()
         ids.forEach { rawId ->
             val id = rawId.toIntOrNull() ?: return@forEach
