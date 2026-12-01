@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.content.Context
 import android.provider.Settings
+import java.io.RandomAccessFile
 import java.util.UUID
 
 /**
@@ -24,20 +25,24 @@ object JarvisAgentExecutionLease {
     ) {
         /** Extend only the lease owned by this token and only within the same boot. */
         fun renew(): Boolean = synchronized(lock) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (prefs.getString(KEY_TOKEN, null) != token ||
-                prefs.getInt(KEY_BOOT_COUNT, -1) != currentBootCount(context)
-            ) return@synchronized false
-            prefs.edit()
-                .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + leaseDurationMs)
-                .commit()
+            withCrossProcessLock(context) {
+                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (prefs.getString(KEY_TOKEN, null) != token ||
+                    prefs.getInt(KEY_BOOT_COUNT, -1) != currentBootCount(context)
+                ) return@withCrossProcessLock false
+                prefs.edit()
+                    .putLong(KEY_EXPIRES_AT, System.currentTimeMillis() + leaseDurationMs)
+                    .commit()
+            }
         }
 
         fun release() {
             synchronized(lock) {
-                val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                if (prefs.getString(KEY_TOKEN, null) == token) {
-                    prefs.edit().clear().commit()
+                withCrossProcessLock(context) {
+                    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    if (prefs.getString(KEY_TOKEN, null) == token) {
+                        prefs.edit().clear().commit()
+                    }
                 }
             }
         }
@@ -62,27 +67,37 @@ object JarvisAgentExecutionLease {
         require(leaseDurationMs in 1_000L..15 * 60 * 1000L)
         synchronized(lock) {
             val app = context.applicationContext
-            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            val bootCount = currentBootCount(app)
-            if (!isLeaseAvailable(
-                    prefs.getString(KEY_TOKEN, null),
-                    prefs.getLong(KEY_EXPIRES_AT, 0L),
-                    prefs.getInt(KEY_BOOT_COUNT, -1),
-                    now,
-                    bootCount
-                )
-            ) return null
+            return withCrossProcessLock(app) {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val bootCount = currentBootCount(app)
+                if (!isLeaseAvailable(
+                        prefs.getString(KEY_TOKEN, null),
+                        prefs.getLong(KEY_EXPIRES_AT, 0L),
+                        prefs.getInt(KEY_BOOT_COUNT, -1),
+                        now,
+                        bootCount
+                    )
+                ) return@withCrossProcessLock null
 
-            val token = UUID.randomUUID().toString()
-            val expiresAt = now + leaseDurationMs
-            val saved = prefs.edit()
-                .putString(KEY_TOKEN, token)
-                .putString(KEY_OWNER, owner.take(160))
-                .putLong(KEY_EXPIRES_AT, expiresAt)
-                .putInt(KEY_BOOT_COUNT, bootCount)
-                .commit()
-            return if (saved) Lease(app, token, leaseDurationMs) else null
+                val token = UUID.randomUUID().toString()
+                val expiresAt = now + leaseDurationMs
+                val saved = prefs.edit()
+                    .putString(KEY_TOKEN, token)
+                    .putString(KEY_OWNER, owner.take(160))
+                    .putLong(KEY_EXPIRES_AT, expiresAt)
+                    .putInt(KEY_BOOT_COUNT, bootCount)
+                    .commit()
+                if (saved) Lease(app, token, leaseDurationMs) else null
+            }
+        }
+    }
+
+    /** File lock serializes lease read/modify/write across Android app processes. */
+    private fun <T> withCrossProcessLock(context: Context, block: () -> T): T {
+        val lockFile = java.io.File(context.filesDir, "jarvis-agent-execution.lock")
+        RandomAccessFile(lockFile, "rw").use { file ->
+            file.channel.lock().use { return block() }
         }
     }
 
