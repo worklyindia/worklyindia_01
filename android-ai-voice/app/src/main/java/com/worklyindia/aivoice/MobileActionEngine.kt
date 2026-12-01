@@ -8,6 +8,22 @@ import android.accessibilityservice.AccessibilityService
 import org.json.JSONObject
 import java.util.Locale
 
+/** Keep WhatsApp call requests out of the direct-message parser. */
+internal fun isWhatsAppCallIntentRequest(request: String): Boolean {
+    val value = request.lowercase(Locale.ROOT)
+    val hasWhatsApp = listOf(
+        "whatsapp", "what's app", "whats app", "व्हाट्सएप", "व्हाट्स ऐप",
+        "व्हाट्सऐप", "वॉट्सऐप", "વોટ્સએપ", "વોટ્સ એપ"
+    ).any(value::contains)
+    if (!hasWhatsApp) return false
+    val callTerms = listOf(
+        "video call", "voice call", "audio call", "call", "ring",
+        "कॉल", "वॉइस कॉल", "वीडियो कॉल", "ऑडियो कॉल", "फोन करो",
+        "કોલ", "કૉલ", "વૉઇસ કૉલ", "વિડિયો કૉલ", "ફોન કરો"
+    )
+    return callTerms.any(value::contains)
+}
+
 /** Retry only failures that may recover without changing credentials or task input. */
 internal fun isRetryableJarvisProviderFailure(message: String): Boolean {
     val text = message.lowercase(Locale.ROOT)
@@ -898,6 +914,9 @@ ${afterScreen.take(4500)}
 
     private fun isWhatsAppMessageIntent(value: String): Boolean {
         val normalized = normalizeWhatsAppSpeech(value)
+        // "WhatsApp par ... call karo" contains generic Hindi action words such
+        // as "karo"; it must never be mistaken for a message-send request.
+        if (isWhatsAppCallIntentRequest(normalized)) return false
         if (!normalized.contains("whatsapp")) return false
         return listOf("message", "msg", "text", "bhej", "send", "hello", "hi ", "hey",
             "namaste", "likh", "karo", "kare", "kar do", "karna").any { normalized.contains(it) }
