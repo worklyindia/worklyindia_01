@@ -57,7 +57,7 @@ object JarvisKnowledgeRetrieval {
     )
 
     fun tokenize(text: String): List<String> =
-        Regex("[\\p{L}\\p{N}]+").findAll(text.lowercase(Locale.ROOT))
+        Regex("[\\p{L}\\p{M}\\p{N}]+").findAll(text.lowercase(Locale.ROOT))
             .map { it.value }
             .filter { it.length > 1 && it !in stopWords }
             .toList()
