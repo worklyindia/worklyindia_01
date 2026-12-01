@@ -135,3 +135,12 @@ PR #279 remains draft/open and is not merged. This audit does not authorize a me
 - **RAM guard:** the E5 runtime requires at least 1.2 GB currently available RAM before loading and releases its session on Android `TRIM_MEMORY_RUNNING_LOW`. If the model is absent or RAM is low, existing lexical retrieval remains the fallback. This threshold is conservative, not a measured guarantee for the user's handset.
 - **Remaining validation:** Android CI must compile the native SentencePiece/ONNX code and execute JVM tests. The 470 MB ONNX model plus its 5 MB SentencePiece tokenizer must then be downloaded on Wi-Fi and tested on the real 6 GB Android 16 device for SentencePiece/XLM-R tokenization parity, Hindi/Gujarati/English retrieval quality, latency, peak RSS, interaction with Qwen3 and thermal behavior. Until those checks pass, semantic code is implemented but device readiness is unverified.
 - **Remaining background/MCP work:** WorkManager journal recovery remains a 15-minute stale-task monitor, not a continuously autonomous supervisor. Add explicit task stop/resume UI, durable execution leases and lifecycle tests. MCP still needs a server trust/credential management UI, cancellation propagation and mock-server protocol tests.
+
+
+## Semantic memory model download and UI polish
+- Added a dedicated Download Model page for the multilingual E5 semantic retrieval model (approximately 475 MB plus tokenizer).
+- Users explicitly choose unmetered Wi-Fi or a metered-capable connected network (including mobile data); mobile-data downloads display a data-usage confirmation.
+- WorkManager applies the selected network constraint and replaces an older queued request when the user changes the policy. Model files remain SHA-256 verified before installation is accepted.
+- The page explains semantic retrieval benefits, local inference/privacy, storage requirements, and download progress/status.
+- Replaced the JARVIS chat Assistant Tools shortcut with the direct Download Model page. Assistant Tools remains available within its own workflows, with English UI/help copy; JARVIS Mobile Control help is English as well.
+- Light/dark rendering uses the existing day/night application themes and theme-default text colors for readable contrast. Physical Android 16 visual testing is still required.
