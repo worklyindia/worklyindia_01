@@ -46,7 +46,7 @@ class JarvisSetupActivity:Activity(){
   }else if(state==WakeWordAssistantService.STATUS_ERROR){
    val error=prefs.getString(WakeWordAssistantService.KEY_ERROR,null).orEmpty()
    status.text=message.ifBlank{"JARVIS could not start."}+if(error.isNotBlank())"\nDetails: $error" else ""
-   active.text="Retry Active JARVIS"
+   if(WakeWordAssistantService.isRunning&&JarvisSettingsStore.read(this).active){active.text="JARVIS reconnecting…";active.isEnabled=false;servicePollAttempts=0;mainHandler.removeCallbacks(servicePoll);mainHandler.postDelayed(servicePoll,500L)}else{active.text="Retry Active JARVIS";active.isEnabled=true}
   }else{
    active.text="Active JARVIS"
   }
