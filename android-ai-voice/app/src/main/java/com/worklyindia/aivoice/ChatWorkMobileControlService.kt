@@ -2,6 +2,11 @@ package com.worklyindia.aivoice
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
+import android.graphics.Bitmap
+import android.os.CountDownTimer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
@@ -234,9 +239,78 @@ class ChatWorkMobileControlService : AccessibilityService() {
             lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
             lines.add("Screen labels are accessibility text only; video pixels, protected surfaces, and unlabeled custom views may not be readable.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.size <= 3) lines.joinToString("\n") + "\nThe active screen exposes no readable accessibility labels."
-            else lines.joinToString("\n").take(11000)
+            if (lines.size <= 3) {
+                val ocr = if (Build.VERSION.SDK_INT >= 30 && !containsSensitiveNode(root)) {
+                    readForegroundScreenshotText()
+                } else null
+                if (!ocr.isNullOrBlank()) {
+                    lines.add("On-demand screen OCR (local, text only): " + ocr.take(5000))
+                } else {
+                    lines.add("The active screen exposes no readable accessibility labels; screenshot OCR was unavailable or skipped for privacy.")
+                }
+            }
+            lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
+    }
+
+    /** Avoid screenshot OCR whenever any visible password or accessibility-sensitive field exists. */
+    private fun containsSensitiveNode(node: AccessibilityNodeInfo, depth: Int = 0): Boolean {
+        if (depth > 20 || !node.isVisibleToUser) return false
+        if (isSensitiveNode(node)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val sensitive = try { containsSensitiveNode(child, depth + 1) } finally { child.recycle() }
+            if (sensitive) return true
+        }
+        return false
+    }
+
+    /**
+     * Capture a screenshot only as an on-demand fallback for a user-requested
+     * screen description. The pixels remain in memory and only OCR text is returned.
+     */
+    @android.annotation.TargetApi(30)
+    private fun readForegroundScreenshotText(): String? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val completed = CountDownLatch(1)
+        val output = AtomicReference<String?>()
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        try {
+                            val hardware = screenshot.hardwareBuffer
+                            val bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                            hardware.close()
+                            if (bitmap != null) {
+                                val recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
+                                )
+                                try {
+                                    val result = com.google.android.gms.tasks.Tasks.await(
+                                        recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
+                                        2500, TimeUnit.MILLISECONDS
+                                    )
+                                    output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
+                                } finally {
+                                    recognizer.close()
+                                    if (!bitmap.isRecycled) bitmap.recycle()
+                                }
+                            }
+                        } catch (_: Exception) {
+                            output.set(null)
+                        } finally { completed.countDown() }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        completed.countDown()
+                    }
+                })
+            completed.await(3, TimeUnit.SECONDS)
+        } catch (_: Exception) {
+            return null
+        }
+        return output.get()
     }
 
     /** Select a non-ChatWork foreground app window when available. */
