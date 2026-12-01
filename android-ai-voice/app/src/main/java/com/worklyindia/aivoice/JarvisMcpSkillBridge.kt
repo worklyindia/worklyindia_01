@@ -42,7 +42,7 @@ class JarvisMcpSkillBridge(
             )
         )
         handlers.bind(skillId, object : JarvisSkillHandlerRegistry.Handler {
-            private var lastResult: JarvisMcpClient.CallResult? = null
+            @Volatile private var lastResult: JarvisMcpClient.CallResult? = null
 
             override fun execute(input: String, idempotencyKey: String): JarvisSkillHandlerRegistry.Execution {
                 val args = runCatching { JSONObject(input) }
