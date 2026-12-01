@@ -108,6 +108,7 @@ class JarvisMcpSettingsActivity : Activity() {
                 }
                 runOnUiThread {
                     status.text = result.getOrElse { "Connection failed: ${it.message ?: it.javaClass.simpleName}" }
+                    refreshServers()
                     Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
                 }
             }.start()
@@ -172,8 +173,8 @@ class JarvisMcpSettingsActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             row.addView(TextView(this).apply {
                 text = entry.endpoint + "\nAllowed: " + entry.allowedTools.sorted().joinToString() +
-                    "\nBearer credential: " + if (entry.hasCredential) "stored encrypted" else "not configured" +
-                    "\nOAuth token: " + if (JarvisMcpOAuthPkce.hasStoredAccessToken(this, entry.endpoint)) "stored encrypted" else "not connected"
+                    "\nBearer credential: " + (if (entry.hasCredential) "stored encrypted" else "not configured") +
+                    "\nOAuth token: " + (if (JarvisMcpOAuthPkce.hasStoredAccessToken(this, entry.endpoint)) "stored encrypted" else "not connected")
                 textSize = 13f
             })
             val cached = JarvisMcpServerStore.cachedTools(this, entry.endpoint)
