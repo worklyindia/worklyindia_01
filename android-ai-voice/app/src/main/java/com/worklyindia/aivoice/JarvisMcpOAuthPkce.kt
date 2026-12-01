@@ -157,6 +157,9 @@ object JarvisMcpOAuthPkce {
         previous: JSONObject? = null
     ) {
         val access = response.optString("access_token")
+        require(response.optString("token_type", "Bearer").equals("Bearer", true)) {
+            "Only Bearer OAuth tokens are supported for MCP."
+        }
         require(access.isNotBlank() && access.length <= 16_000) { "OAuth token response did not contain a valid access_token." }
         val refresh = response.optString("refresh_token").ifBlank { previous?.optString("refresh_token").orEmpty() }
         val expiresIn = response.optLong("expires_in", 3600L).coerceIn(60L, 31_536_000L)
@@ -189,7 +192,16 @@ object JarvisMcpOAuthPkce {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(64_000) }.orEmpty()
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(4096)
+                while (output.length < 64_000) {
+                    val read = reader.read(buffer, 0, minOf(buffer.size, 64_000 - output.length))
+                    if (read < 0) break
+                    output.append(buffer, 0, read)
+                }
+                output.toString()
+            }.orEmpty()
             require(status in 200..299) { "OAuth token exchange failed (HTTP $status): ${response.take(500)}" }
             return JSONObject(response)
         } finally { connection.disconnect() }
