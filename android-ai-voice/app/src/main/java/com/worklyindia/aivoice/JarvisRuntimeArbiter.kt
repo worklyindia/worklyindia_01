@@ -1,0 +1,121 @@
+package com.worklyindia.aivoice
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Build
+import android.os.PowerManager
+
+/**
+ * Process-wide admission controller for the two memory-heavy local runtimes.
+ * It prevents E5 ONNX sessions and the multi-GB Qwen llama.cpp model from
+ * being resident together and exposes a live device budget snapshot.
+ */
+object JarvisRuntimeArbiter {
+    data class DeviceProfile(
+        val totalRamBytes: Long,
+        val availableRamBytes: Long,
+        val lowMemory: Boolean,
+        val thermalStatus: Int,
+        val embeddingSessionActive: Boolean,
+        val localLlmActive: Boolean
+    ) {
+        val totalRamMb: Long get() = totalRamBytes / MB
+        val availableRamMb: Long get() = availableRamBytes / MB
+    }
+
+    private const val MB = 1024L * 1024L
+    private val lock = Any()
+    private var embeddingActive = false
+    private var llmLoading = false
+    private var llmActive = false
+
+    fun profile(context: Context): DeviceProfile {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: error("Android memory information is unavailable.")
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
+        } else 0
+        return synchronized(lock) {
+            DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
+                embeddingActive, llmActive || llmLoading)
+        }
+    }
+
+    fun acquireEmbedding(context: Context): Boolean = synchronized(lock) {
+        if (embeddingActive || llmLoading || llmActive) return false
+        val profile = profileOutsideLock(context)
+        if (!profileAllowsEmbedding(profile)) return false
+        embeddingActive = true
+        true
+    }
+
+    fun releaseEmbedding() = synchronized(lock) { embeddingActive = false }
+
+    /** Reserve exclusive access before loading a multi-GB local LLM. */
+    fun acquireLocalLlm(context: Context): Boolean = synchronized(lock) {
+        if (embeddingActive || llmLoading || llmActive) return false
+        val profile = profileOutsideLock(context)
+        if (!profileAllowsLocalLlm(profile)) return false
+        llmLoading = true
+        true
+    }
+
+    fun finishLocalLlmLoad(loaded: Boolean) = synchronized(lock) {
+        llmLoading = false
+        llmActive = loaded
+    }
+
+    fun releaseLocalLlm() = synchronized(lock) {
+        llmLoading = false
+        llmActive = false
+    }
+
+    fun embeddingBudgetFailure(context: Context): String? {
+        val p = profile(context)
+        return when {
+            p.lowMemory -> "Android reports low memory; semantic inference is paused."
+            p.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "Device thermal pressure is severe; semantic inference is paused."
+            p.availableRamBytes < 1_500L * MB -> "Semantic inference needs at least 1536 MB available RAM."
+            p.localLlmActive -> "Semantic inference is paused while the local LLM is loaded."
+            else -> null
+        }
+    }
+
+    fun localLlmBudgetFailure(context: Context): String? {
+        val p = profile(context)
+        val minimum = if (p.totalRamBytes in 5L * 1024L * MB..7L * 1024L * MB) 1_280L * MB else 768L * MB
+        return when {
+            p.lowMemory -> "Android reports low memory; local LLM loading is blocked."
+            p.thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> "Device thermal pressure is severe; local LLM loading is blocked."
+            p.availableRamBytes < minimum -> "Local LLM needs at least ${minimum / MB} MB available RAM."
+            p.embeddingSessionActive -> "Close the semantic embedding session before loading the local LLM."
+            else -> null
+        }
+    }
+
+    private fun profileAllowsEmbedding(p: DeviceProfile): Boolean =
+        !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
+            p.availableRamBytes >= 1_500L * MB && !p.localLlmActive
+
+    private fun profileAllowsLocalLlm(p: DeviceProfile): Boolean =
+        !p.lowMemory && p.thermalStatus < PowerManager.THERMAL_STATUS_SEVERE &&
+            p.availableRamBytes >= (if (p.totalRamBytes in 5L * 1024L * MB..7L * 1024L * MB) 1_280L * MB else 768L * MB) &&
+            !p.embeddingSessionActive
+
+    // Caller already owns lock; avoid reacquiring it through profile().
+    private fun profileOutsideLock(context: Context): DeviceProfile {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return DeviceProfile(0, 0, true, PowerManager.THERMAL_STATUS_SEVERE, embeddingActive, llmActive || llmLoading)
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            runCatching { power?.currentThermalStatus ?: 0 }.getOrDefault(0)
+        } else 0
+        return DeviceProfile(memory.totalMem, memory.availMem, memory.lowMemory, thermal,
+            embeddingActive, llmActive || llmLoading)
+    }
+}
