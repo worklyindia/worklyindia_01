@@ -22,6 +22,8 @@ import android.widget.Toast
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.Calendar
+import java.security.MessageDigest
+import org.json.JSONObject
 
 /** User-controlled local memory, selected text-file context, reminders and app shortcuts. */
 class AssistantToolsActivity : Activity() {
@@ -477,6 +479,7 @@ class AssistantToolsActivity : Activity() {
             val id = runCatching {
                 JarvisSemanticRuntime.rememberApprovedText(applicationContext, value, explicitConsent = true)
             }.getOrNull()
+            if (id != null) rememberSemanticId(value, id)
             runOnUiThread {
                 Toast.makeText(
                     this,
@@ -505,6 +508,37 @@ class AssistantToolsActivity : Activity() {
                 recreate()
             }
             .show()
+    }
+
+    private fun memoryKey(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun rememberSemanticId(value: String, id: String) {
+        val map = runCatching { JSONObject(prefs.getString("semantic_ids", "{}") ?: "{}") }
+            .getOrDefault(JSONObject())
+        map.put(memoryKey(value), id)
+        prefs.edit().putString("semantic_ids", map.toString()).apply()
+    }
+
+    private fun deleteSemanticMemory(value: String) {
+        val map = runCatching { JSONObject(prefs.getString("semantic_ids", "{}") ?: "{}") }
+            .getOrDefault(JSONObject())
+        val key = memoryKey(value)
+        val id = map.optString(key).takeIf { it.isNotBlank() }
+        if (id != null) runCatching { JarvisSemanticRuntime.forgetApprovedMemory(applicationContext, id) }
+        map.remove(key)
+        prefs.edit().putString("semantic_ids", map.toString()).apply()
+    }
+
+    private fun indexApprovedMemory(value: String) {
+        if (!JarvisSemanticModelManager.isInstalled(this)) return
+        Thread({
+            val id = runCatching {
+                JarvisSemanticRuntime.rememberApprovedText(applicationContext, value, explicitConsent = true)
+            }.getOrNull()
+            if (id != null) runCatching { rememberSemanticId(value, id) }
+        }, "JARVIS-memory-reindex").start()
     }
 
     private fun searchSemanticMemories() {
@@ -548,7 +582,12 @@ class AssistantToolsActivity : Activity() {
             .setNeutralButton("Clear all") { _, _ ->
                 AlertDialog.Builder(this).setMessage("Delete all saved memory?")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear") { _, _ -> prefs.edit().remove("items").apply() }
+                    .setPositiveButton("Clear") { _, _ ->
+                        prefs.edit().remove("items").remove("semantic_ids").apply()
+                        runCatching {
+                            JarvisSemanticMemory(applicationContext, namespace = "saved_memories").retainIds(emptySet())
+                        }
+                    }
                     .show()
             }
             .setPositiveButton("Done", null).show()
@@ -563,12 +602,21 @@ class AssistantToolsActivity : Activity() {
                     .setPositiveButton("Save") { _, _ ->
                         val newValue = input.text.toString().trim()
                         val revised = items.toMutableList()
-                        if (newValue.isBlank()) revised.removeAt(index) else revised[index] = newValue
-                        prefs.edit().putString("items", revised.joinToString("\n")).apply()
+                        if (newValue.isBlank()) {
+                            deleteSemanticMemory(items[index])
+                            revised.removeAt(index)
+                            prefs.edit().putString("items", revised.joinToString("\n")).apply()
+                        } else {
+                            deleteSemanticMemory(items[index])
+                            revised[index] = newValue
+                            prefs.edit().putString("items", revised.joinToString("\n")).apply()
+                            if (newValue != items[index]) indexApprovedMemory(newValue)
+                        }
                         reviewMemory()
                     }.show()
             }
             .setNegativeButton("Delete") { _, _ ->
+                deleteSemanticMemory(items[index])
                 prefs.edit().putString(
                     "items", items.filterIndexed { i, _ -> i != index }.joinToString("\n")
                 ).apply()
