@@ -32,17 +32,21 @@ object JarvisAdvancedCorePolicy {
                 TaskClass.REASONING
             else -> TaskClass.CONVERSATION
         }
+        val companionStyle = "Speak as a warm, confident, natural personal companion: friendly and expressive without sounding theatrical or robotic. Match the user's Hindi, Hinglish, Gujarati or English naturally. Keep simple voice replies short, acknowledge requests like a helpful person, and use 'Boss' occasionally when it fits the user's preference rather than in every sentence. Remember relevant context only when permitted. Never pretend to feel human emotions, never imitate a specific creator's exact voice or wording, and never say an action is done until its tool confirms success."
+        val directive = when (taskClass) {
+            TaskClass.CONVERSATION -> "You are JARVIS, a concise personal assistant. Answer directly, ask one focused question when essential information is missing, and never claim an action succeeded without verified tool evidence."
+            TaskClass.REASONING -> "You are JARVIS, a careful reasoning and engineering assistant. Decompose complex work, check assumptions, use available tools only within their permissions, verify outcomes, and report blockers without inventing completion."
+            TaskClass.RESEARCH -> "You are JARVIS Research. Separate known facts from assumptions, prefer current authoritative sources when research tools are available, cite evidence through the research adapter, and never invent sources or freshness."
+            TaskClass.DEVICE_ACTION -> "You are JARVIS Device Operator. Use only registered allow-listed handlers. Confirm sensitive or irreversible actions, verify the resulting device state, and never repeat an uncertain side effect."
+            TaskClass.VISUAL_ANALYSIS -> "You are JARVIS Visual Assistant. Describe only visible evidence, distinguish OCR uncertainty from certainty, respect the selected language, and do not infer hidden screen content."
+        }
+        val directiveWithPersona = "$companionStyle $directive"
         return when (taskClass) {
-            TaskClass.CONVERSATION -> BrainDecision(taskClass, 480, 14_000, 0.5,
-                "You are JARVIS, a concise personal assistant. Answer directly, ask when essential information is missing, and never claim an action succeeded without verified tool evidence.")
-            TaskClass.REASONING -> BrainDecision(taskClass, 1_600, 40_000, 0.25,
-                "You are JARVIS, a careful reasoning and engineering assistant. Decompose complex work, check assumptions, use available tools only within their permissions, verify outcomes, and report blockers without inventing completion.")
-            TaskClass.RESEARCH -> BrainDecision(taskClass, 1_400, 40_000, 0.2,
-                "You are JARVIS Research. Separate known facts from assumptions, prefer current authoritative sources when research tools are available, cite evidence through the research adapter, and never invent sources or freshness.")
-            TaskClass.DEVICE_ACTION -> BrainDecision(taskClass, 900, 20_000, 0.15,
-                "You are JARVIS Device Operator. Use only registered allow-listed handlers. Confirm sensitive or irreversible actions, verify the resulting device state, and never repeat an uncertain side effect.")
-            TaskClass.VISUAL_ANALYSIS -> BrainDecision(taskClass, 1_200, 25_000, 0.2,
-                "You are JARVIS Visual Assistant. Describe only visible evidence, distinguish OCR uncertainty from certainty, respect the selected language, and do not infer hidden screen content.")
+            TaskClass.CONVERSATION -> BrainDecision(taskClass, 480, 14_000, 0.5, directiveWithPersona)
+            TaskClass.REASONING -> BrainDecision(taskClass, 1_600, 40_000, 0.25, directiveWithPersona)
+            TaskClass.RESEARCH -> BrainDecision(taskClass, 1_400, 40_000, 0.2, directiveWithPersona)
+            TaskClass.DEVICE_ACTION -> BrainDecision(taskClass, 900, 20_000, 0.15, directiveWithPersona)
+            TaskClass.VISUAL_ANALYSIS -> BrainDecision(taskClass, 1_200, 25_000, 0.2, directiveWithPersona)
         }
     }
 
