@@ -32,7 +32,7 @@ object JarvisHomeAssistantStore {
         val payload = JSONObject()
             .put("endpoint", normalized)
             .put("token", token)
-            .put("services", JSONArray().apply { allowedServices.sorted().forEach(::put) })
+            .put("services", JSONArray().apply { allowedServices.sorted().forEach { put(it) } })
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(CONFIG, encrypt(payload.toString())).commit()) {
             "Could not securely save Home Assistant pairing."
