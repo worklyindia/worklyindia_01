@@ -656,11 +656,16 @@ ${afterScreen.take(4500)}
         if (value.isBlank()) return false
         val knownApp = listOf(
             "youtube", "facebook", "instagram", "whatsapp", "messenger", "telegram",
-            "spotify", "chrome", "google", "google maps", "maps"
+            "spotify", "chrome", "google", "google maps", "maps", "gmail", "email", "mail"
         ).any { value.contains(it) } || Regex("(?i)\\b(fb|insta)\\b").containsMatchIn(value)
+        // Hindi STT frequently leaves these action words in Devanagari. Keep
+        // multi-step media/search requests on the phone-action path instead of
+        // letting the conversation model merely narrate what it intends to do.
         val appAction = listOf(
             "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
-            "search", "find", "play", "dhundo", "dhoondo", "khojo", "खोजो", "चलाओ"
+            "search", "find", "play", "watch", "song", "video", "gaana", "gana",
+            "dhundo", "dhoondo", "khojo", "सर्च", "खोज", "ढूंढ", "चलाओ", "प्ले",
+            "गाना", "गाने", "सॉन्ग", "वीडियो", "मेल", "ईमेल", "देखें", "देखो"
         ).any { value.contains(it) }
         return isWhatsAppMessageIntent(value) ||
             (knownApp && (appAction || value.length <= 45)) ||
