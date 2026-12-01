@@ -54,13 +54,9 @@ object JarvisConversationMemory {
         require(limit in 1..MAX_TURNS)
         val turns = read(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)).takeLast(limit)
         if (turns.isEmpty()) return ""
-        val out = StringBuilder()
-        for (turn in turns) {
-            val entry = "User: ${turn.user}\nJARVIS: ${turn.assistant}\n"
-            if (out.length + entry.length > MAX_CONTEXT) break
-            out.append(entry)
-        }
-        return out.toString().trim()
+        val entries = turns.map { "User: ${it.user}\nJARVIS: ${it.assistant}" }.toMutableList()
+        while (entries.size > 1 && entries.joinToString("\n").length > MAX_CONTEXT) entries.removeAt(0)
+        return entries.joinToString("\n").takeLast(MAX_CONTEXT)
     }
 
     fun clear(context: Context) {
