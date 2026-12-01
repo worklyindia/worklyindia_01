@@ -24,7 +24,7 @@ class JarvisMcpClient(
     private val authorizationHeader: ((String) -> String?)? = null
 ) {
     data class Server(val endpoint: String, val allowedTools: Set<String>)
-    data class Tool(val name: String, val description: String, val inputSchema: JSONObject)
+    data class Tool(val name: String, val description: String, val inputSchema: JSONObject, val readOnlyHint: Boolean = false, val destructiveHint: Boolean = false, val idempotentHint: Boolean = false)
     data class CallResult(val text: List<String>, val isError: Boolean)
 
     private val trustedEndpoints = trustedServers.map { canonicalEndpoint(it) }.toSet()
@@ -60,7 +60,15 @@ class JarvisMcpClient(
             val item = items.getJSONObject(index)
             val name = item.optString("name")
             require(name.matches(Regex("[A-Za-z0-9_.-]{1,128}"))) { "Invalid MCP tool name." }
-            Tool(name, item.optString("description").take(500), item.optJSONObject("inputSchema") ?: JSONObject())
+            val annotations = item.optJSONObject("annotations") ?: JSONObject()
+            Tool(
+                name,
+                item.optString("description").take(500),
+                item.optJSONObject("inputSchema") ?: JSONObject(),
+                readOnlyHint = annotations.optBoolean("readOnlyHint", false),
+                destructiveHint = annotations.optBoolean("destructiveHint", false),
+                idempotentHint = annotations.optBoolean("idempotentHint", false)
+            )
         }
     }
 
