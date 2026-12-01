@@ -1215,7 +1215,16 @@ ${afterScreen.take(4500)}
             } catch (_: Exception) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            "Done: YouTube par '" + query + "' search khol diya."
+            val control = MobileControlServiceRegistry.service
+            val deadline = android.os.SystemClock.elapsedRealtime() + 3_500L
+            var verified = false
+            while (control != null && android.os.SystemClock.elapsedRealtime() < deadline && !verified) {
+                val screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
+                verified = JarvisActionEvidenceVerifier.verifyYouTubeSearch(query, screen) == true
+                if (!verified) Thread.sleep(250L)
+            }
+            if (verified) "Done: YouTube search for '$query' independently verified on the active screen."
+            else "YouTube search was opened for '$query', but the results screen could not be independently verified. Please check the screen; JARVIS will not claim search completion."
         }.getOrElse { "YouTube search open nahi ho saka: " + (it.message ?: "Android blocked the action") + "." }
     }
 
