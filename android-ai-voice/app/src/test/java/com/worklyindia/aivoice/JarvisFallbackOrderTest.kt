@@ -72,6 +72,60 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun interruptedRunningStepReturnsToPendingForScreenRecheck() {
+        assertEquals(
+            JarvisAgentTaskManager.StepState.PENDING,
+            recoverJarvisStepState(JarvisAgentTaskManager.StepState.RUNNING)
+        )
+    }
+
+    @Test
+    fun completedAndSkippedStepsRemainTerminalOnRecovery() {
+        assertEquals(
+            JarvisAgentTaskManager.StepState.SUCCEEDED,
+            recoverJarvisStepState(JarvisAgentTaskManager.StepState.SUCCEEDED)
+        )
+        assertEquals(
+            JarvisAgentTaskManager.StepState.SKIPPED,
+            recoverJarvisStepState(JarvisAgentTaskManager.StepState.SKIPPED)
+        )
+    }
+
+    @Test
+    fun taskCannotCompleteWhileAnyStepIsPendingRunningOrFailed() {
+        assertEquals(false, canCompleteJarvisTask(listOf(
+            JarvisAgentTaskManager.StepState.SUCCEEDED,
+            JarvisAgentTaskManager.StepState.PENDING
+        )))
+        assertEquals(false, canCompleteJarvisTask(listOf(
+            JarvisAgentTaskManager.StepState.RUNNING
+        )))
+        assertEquals(false, canCompleteJarvisTask(listOf(
+            JarvisAgentTaskManager.StepState.FAILED
+        )))
+    }
+
+    @Test
+    fun taskCompletesOnlyWhenAllStepsSucceededOrWereSkipped() {
+        assertEquals(true, canCompleteJarvisTask(listOf(
+            JarvisAgentTaskManager.StepState.SUCCEEDED,
+            JarvisAgentTaskManager.StepState.SKIPPED
+        )))
+    }
+
+    @Test
+    fun nextRunnableStepSkipsCompletedSteps() {
+        assertEquals(2, nextRunnableJarvisStep(listOf(
+            JarvisAgentTaskManager.StepState.SUCCEEDED,
+            JarvisAgentTaskManager.StepState.SKIPPED,
+            JarvisAgentTaskManager.StepState.PENDING
+        )))
+        assertEquals(-1, nextRunnableJarvisStep(listOf(
+            JarvisAgentTaskManager.StepState.SUCCEEDED
+        )))
+    }
+
+    @Test
     fun qwenBudgetIncludesModelSizeAndRuntimeHeadroom() {
         assertEquals(
             3_573_741_824L,
