@@ -202,6 +202,7 @@ object JarvisAgentTaskManager {
 
     private fun save(context: Context, task: Task) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previousTask = prefs.getString(ACTIVE_KEY, null)?.let(::decode)
         val old = prefs.getString(HISTORY_KEY, "[]") ?: "[]"
         val previousHistory = runCatching { JSONArray(old) }.getOrElse { JSONArray() }
         // Keep only the latest snapshot for each task ID, not every checkpoint update.
@@ -222,6 +223,7 @@ object JarvisAgentTaskManager {
             .putString(HISTORY_KEY, trimmedHistory.toString()).commit()) {
             "Could not save JARVIS task progress."
         }
+        JarvisTaskUpdateNotifier.publish(context, previousTask, task)
     }
 
     private fun encode(task: Task) = JSONObject()
