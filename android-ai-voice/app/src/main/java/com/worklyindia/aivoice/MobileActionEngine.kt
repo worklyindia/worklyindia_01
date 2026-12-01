@@ -495,7 +495,7 @@ ${screen.take(6500)}
                         JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was waiting. The current step was not executed.")
                         return "JARVIS paused for your new instruction."
                     }
-                    JarvisErrorReporter.report(context, it, "mobile_action_ai_planner")
+                    val recovery = JarvisSelfHealing.recover(context, it, "mobile_action_ai_planner")
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
                     if (isRateLimitFailure(it)) {
                         val localFailure = detail.lineSequence()
@@ -511,8 +511,8 @@ ${screen.take(6500)}
                         JarvisAgentTaskManager.pause(context, "AI_RATE_LIMIT: $detail. Task and completed checkpoints are saved; no new phone action was executed.")
                         return userMessage
                     }
-                    JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
-                    return "AI connection abhi available nahi hai. Task pause kar diya hai; naya command denge to naya task shuru hoga."
+                    JarvisAgentTaskManager.pause(context, "${recovery.kind}: $detail")
+                    return recovery.userMessage
                 }
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
