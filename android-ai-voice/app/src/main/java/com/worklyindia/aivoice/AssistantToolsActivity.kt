@@ -1134,19 +1134,11 @@ class AssistantToolsActivity : Activity() {
                 val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
                 val reminderTitle = title.text.toString().ifBlank { "ChatWork reminder" }
                 val repeatMode = when (repeat.selectedItemPosition) { 1 -> "daily"; 2 -> "weekly"; else -> "none" }
-                val intent = Intent(this, ChatWorkReminderReceiver::class.java)
-                    .putExtra("title", reminderTitle).putExtra("id", id)
-                val pending = PendingIntent.getBroadcast(
-                    this, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                val result = ChatWorkReminderScheduler.schedule(
+                    this,
+                    JarvisReminderParser.Reminder(reminderTitle, calendar.timeInMillis, repeatMode)
                 )
-                val alarm = getSystemService(ALARM_SERVICE) as AlarmManager
-                alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, calendar.timeInMillis, pending)
-                val ids = reminderIds().apply { add(id.toString()) }
-                toolsPrefs.edit().putString("reminder_title_" + id, reminderTitle)
-                    .putString("reminder_repeat_" + id, repeatMode)
-                    .putLong("reminder_at_" + id, calendar.timeInMillis)
-                    .putStringSet("reminder_ids", ids).apply()
-                Toast.makeText(this, "Reminder scheduled.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, result.message, Toast.LENGTH_LONG).show()
             }.show()
     }
 
