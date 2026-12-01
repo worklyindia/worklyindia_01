@@ -143,18 +143,25 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
     }
 
     private fun serviceFor(domain: String, operation: String): String? = when (operation) {
-        "turn_on" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "climate")) "turn_on" else null
-        "turn_off" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren")) "turn_off" else null
+        "turn_on" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "climate", "water_heater", "remote", "automation", "scene", "script")) "turn_on" else null
+        "turn_off" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "climate", "water_heater", "remote", "automation")) "turn_off" else null
         "toggle" -> if (domain in setOf("light", "switch", "fan", "input_boolean")) "toggle" else null
         "lock" -> if (domain == "lock") "lock" else null
         "unlock" -> if (domain == "lock") "unlock" else null
-        "open" -> if (domain == "cover") "open_cover" else null
-        "close" -> if (domain == "cover") "close_cover" else null
-        "pause" -> if (domain == "media_player") "media_pause" else null
+        "open" -> when (domain) { "cover" -> "open_cover"; "valve" -> "open_valve"; else -> null }
+        "close" -> when (domain) { "cover" -> "close_cover"; "valve" -> "close_valve"; else -> null }
+        "pause" -> if (domain == "media_player") "media_pause" else if (domain == "vacuum") "pause" else null
         "play" -> if (domain == "media_player") "media_play" else null
-        "start" -> if (domain == "vacuum") "start" else null
-        "stop" -> if (domain == "vacuum") "stop" else null
-        "dock" -> if (domain == "vacuum") "return_to_base" else null
+        "start" -> when (domain) { "vacuum" -> "start"; "lawn_mower" -> "start_mowing"; else -> null }
+        "stop" -> when (domain) { "vacuum" -> "stop"; "lawn_mower" -> "stop_mowing"; else -> null }
+        "dock" -> when (domain) { "vacuum" -> "return_to_base"; "lawn_mower" -> "dock"; else -> null }
+        "press" -> if (domain == "button") "press" else null
+        "activate" -> if (domain == "scene") "turn_on" else null
+        "run" -> if (domain == "script") "turn_on" else null
+        "trigger" -> if (domain == "automation") "trigger" else null
+        "arm" -> if (domain == "alarm_control_panel") "alarm_arm_away" else null
+        "disarm" -> if (domain == "alarm_control_panel") "alarm_disarm" else null
+        "resume" -> if (domain == "vacuum") "start" else if (domain == "media_player") "media_play" else null
         else -> null
     }
 
