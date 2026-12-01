@@ -117,6 +117,18 @@ class JarvisMcpClient(
         if (schema.has("additionalProperties")) {
             require(schema.opt("additionalProperties") is Boolean) { "MCP additionalProperties must be boolean at $path." }
         }
+        if (schema.has("required")) require(schema.optJSONArray("required") != null) {
+            "MCP required must be an array at $path."
+        }
+        if (schema.has("properties")) require(schema.optJSONObject("properties") != null) {
+            "MCP properties must be an object at $path."
+        }
+        if (schema.has("items")) require(schema.optJSONObject("items") != null) {
+            "MCP items must be an object at $path."
+        }
+        if (schema.has("enum")) require(schema.optJSONArray("enum") != null) {
+            "MCP enum must be an array at $path."
+        }
         val type = schema.opt("type")
         val valid = when (type) {
             null -> true
