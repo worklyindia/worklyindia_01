@@ -384,7 +384,7 @@ class SpeechDownloadsActivity : Activity() {
                             return@setOnClickListener
                         }
                     }
-                    if (getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
+                    if (WakeWordAssistantService.isRunning || getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE).getBoolean(WakeWordAssistantService.KEY_ACTIVE, false)) {
                         Toast.makeText(this, "Stop Hey ChatWork before deleting a speech model.", Toast.LENGTH_LONG).show()
                         return@setOnClickListener
                     }
