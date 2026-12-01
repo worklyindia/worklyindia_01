@@ -26,7 +26,7 @@ object JarvisReminderParser {
         ).find(normalized)
         if (relative != null) {
             val amount = relative.groupValues[1].toLongOrNull() ?: return Result.NeedsClarification("Kitni der baad reminder chahiye?")
-            if (amount !in 1..100_000) return Result.NeedsClarification("Reminder ka time 1 minute se 69 din ke beech batayein.")
+            if (amount !in 1L..100_000L) return Result.NeedsClarification("Reminder ka time 1 minute se 69 din ke beech batayein.")
             val unit = relative.groupValues[2]
             val isHours = unit.startsWith("h") || unit in setOf("घंटा", "घंटे", "घंटों", "કલાક")
             val millis = amount * if (isHours) 3_600_000L else 60_000L
