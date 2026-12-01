@@ -297,66 +297,55 @@ class ChatWorkMobileControlService : AccessibilityService() {
         val completed = CountDownLatch(1)
         val output = AtomicReference<String?>()
         try {
-            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, screenshotCallbackExecutor,
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                screenshotCallbackExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val hardware = screenshot.hardwareBuffer
+                        var bitmap: Bitmap? = null
                         try {
-                            val hardware = screenshot.hardwareBuffer
-                            var bitmap: Bitmap? = null
-                            try {
-                                bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
-                                if (bitmap != null) {
-                                    val preferredOcrLanguage = runCatching {
-                                        JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
-                                    }.getOrDefault("en")
-                                    when (JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage)) {
-                                        JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT -> {
-                                            try {
-                                                output.set(JarvisGujaratiOcr.recognize(this@ChatWorkMobileControlService, bitmap))
-                                            } finally {
-                                                if (!bitmap.isRecycled) bitmap.recycle()
-                                            }
-                                        }
-                                        JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT,
-                                        JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT -> {
-                                            val recognizer = if (
-                                                JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage) ==
-                                                JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT
-                                            ) {
-                                                com.google.mlkit.vision.text.TextRecognition.getClient(
-                                                    com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build()
-                                                )
-                                            } else {
-                                                com.google.mlkit.vision.text.TextRecognition.getClient(
-                                                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
-                                                )
-                                            }
-                                            try {
-                                                val result = com.google.android.gms.tasks.Tasks.await(
-                                                    recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
-                                                    2500, TimeUnit.MILLISECONDS
-                                                )
-                                                output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
-                                            } finally {
-                                                recognizer.close()
-                                                if (!bitmap.isRecycled) bitmap.recycle()
-                                            }
-                                        }
-                                    }
+                            bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                            if (bitmap != null && !bitmap.isRecycled) {
+                                val preferredLanguage = runCatching {
+                                    JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
+                                }.getOrDefault("en")
+                                val language = when (JarvisOcrLanguagePolicy.engineFor(preferredLanguage)) {
+                                    JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT ->
+                                        JarvisScreenOcr.Language.GUJARATI
+                                    JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT ->
+                                        JarvisScreenOcr.Language.HINDI
+                                    JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT ->
+                                        JarvisScreenOcr.Language.LATIN
                                 }
-                            } finally {
-                                hardware.close()
+                                // Route every screenshot OCR request through the shared
+                                // inference arbiter. This prevents the screenshot fallback
+                                // from bypassing the 6 GB device's OCR/ASR/E5/Qwen exclusion.
+                                output.set(
+                                    JarvisScreenOcr.recognize(
+                                        this@ChatWorkMobileControlService,
+                                        bitmap,
+                                        language
+                                    )
+                                )
                             }
                         } catch (_: Exception) {
                             output.set(null)
-                        } finally { completed.countDown() }
+                        } finally {
+                            bitmap?.let { if (!it.isRecycled) it.recycle() }
+                            runCatching { hardware.close() }
+                            completed.countDown()
+                        }
                     }
 
                     override fun onFailure(errorCode: Int) {
                         completed.countDown()
                     }
-                })
-            completed.await(3, TimeUnit.SECONDS)
+                }
+            )
+            // Gujarati model initialization can take longer on first use. Keep
+            // this bounded, but allow the shared OCR dispatcher its full timeout.
+            completed.await(15, TimeUnit.SECONDS)
         } catch (_: Exception) {
             return null
         }
