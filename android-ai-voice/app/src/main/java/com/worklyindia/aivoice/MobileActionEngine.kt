@@ -1151,7 +1151,14 @@ ${afterScreen.take(4500)}
             Regex("^(?:play|चलाओ|ચાલુ કરો)\\s+(.+)$") to "play",
             Regex("^(?:start|शुरू करो|શરૂ કરો)\\s+(.+)$") to "start",
             Regex("^(?:stop|रोक दो|બંધ કરો)\\s+(.+)$") to "stop",
-            Regex("^(?:dock|घर वापस भेजो|ચાર્જ પર મોકલો)\\s+(.+)$") to "dock"
+            Regex("^(?:dock|घर वापस भेजो|ચાર્જ પર મોકલો)\\s+(.+)$") to "dock",
+            Regex("^(?:press|दबाओ|દબાવો)\\s+(.+)$") to "press",
+            Regex("^(?:activate|सक्रिय करो|સક્રિય કરો)\\s+(.+)$") to "activate",
+            Regex("^(?:run script|स्क्रिप्ट चलाओ|સ્ક્રિપ્ટ ચલાવો)\\s+(.+)$") to "run",
+            Regex("^(?:trigger|ट्रिगर करो|ટ્રિગર કરો)\\s+(.+)$") to "trigger",
+            Regex("^(?:arm|सुरक्षा चालू करो|સુરક્ષા ચાલુ કરો)\\s+(.+)$") to "arm",
+            Regex("^(?:disarm|सुरक्षा बंद करो|સુરક્ષા બંધ કરો)\\s+(.+)$") to "disarm",
+            Regex("^(?:resume|फिर से शुरू करो|ફરી શરૂ કરો)\\s+(.+)$") to "resume"
         )
         val parsed = commands.firstNotNullOfOrNull { (pattern, operation) ->
             pattern.matchEntire(value)?.groupValues?.getOrNull(1)?.trim()
@@ -1167,7 +1174,10 @@ ${afterScreen.take(4500)}
             "lock", "door", "दरवाजा", "दरवाज़ा", "દરવાજો", "cover", "blind", "curtain",
             "garage", "speaker", "tv", "television", "vacuum", "cleaner", "thermostat",
             "climate", "humidifier", "siren", "outlet", "plug", "ac", "air conditioner",
-            "દિવો", "બત્તી", "ટીવી", "પડદો"
+            "દિવો", "બત્તી", "ટીવી", "પડદો", "alarm", "security", "valve", "water heater",
+            "heater", "boiler", "lawn mower", "mower", "scene", "script", "automation",
+            "button", "remote", "shutter", "sprinkler", "irrigation", "gate", "pump",
+            "अलार्म", "પાણી હીટર", "એલાર્મ", "સિંચાઈ"
         )
         if (!explicitSmartHome && deviceTerms.none { target.contains(it, ignoreCase = true) }) return null
         if (!JarvisHomeAssistantStore.isConfigured(context)) {
