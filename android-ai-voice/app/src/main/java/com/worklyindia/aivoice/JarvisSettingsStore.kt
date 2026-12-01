@@ -120,13 +120,22 @@ object JarvisSettingsStore {
   require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local Qwen model."}
   check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local Qwen selection."}
  }
+ @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   val localId=selectedLocalQwenModel(c)
   if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
-  val gem=cfg.provider=="gemini";val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
-  val h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=20000;readTimeout=60000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
+  val gem=cfg.provider=="gemini"
+  val providerId=if(gem)"gemini" else "groq"
+  val cooldownPrefs=c.getSharedPreferences("chatwork_jarvis_api_manager",Context.MODE_PRIVATE)
+  val cooldownUntil=cooldownPrefs.getLong("cooldown_"+providerId,0L)
+  check(cooldownUntil<=System.currentTimeMillis()) {
+   "${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire."
+  }
+  val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
+  var h:HttpURLConnection?=null
   try {
+   h=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=30000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
    val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow the explicit response-language instructions. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be warm, empathetic and natural.")))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
    else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
    h.outputStream.use{it.write(body.toString().toByteArray())};val code=h.responseCode
@@ -140,7 +149,19 @@ object JarvisSettingsStore {
    }
    val answer=if(gem)o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty() else o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
    return answer.trim().also{check(it.isNotBlank()){"Selected AI provider returned an empty reply."}}
-  }finally{h.disconnect()}
+  }catch(error:Exception){
+   val detail=error.message.orEmpty().lowercase(java.util.Locale.ROOT)
+   val cooldownMs=when {
+    "http 429" in detail || "rate_limit" in detail || "rate limit" in detail ||
+     "too many requests" in detail || "resource_exhausted" in detail || "quota exceeded" in detail ->
+      if("daily" in detail || "per day" in detail || "quota exceeded" in detail) 6L*60L*60L*1000L else 60_000L
+    "http 503" in detail || "http 502" in detail || "service unavailable" in detail -> 30_000L
+    "timeout" in detail || "timed out" in detail -> 20_000L
+    else -> 0L
+   }
+   if(cooldownMs>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+cooldownMs).apply()
+   throw error
+  }finally{h?.disconnect()}
  }
  private fun encrypt(v:String):String{val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());return Base64.encodeToString(c.iv+c.doFinal(v.toByteArray()),Base64.NO_WRAP)}
  private fun decrypt(v:String):String{val b=Base64.decode(v,Base64.NO_WRAP);require(b.size>12);val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,b.copyOfRange(0,12)));return c.doFinal(b.copyOfRange(12,b.size)).toString(Charsets.UTF_8)}
