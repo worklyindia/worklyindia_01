@@ -453,6 +453,15 @@ class AssistantToolsActivity : Activity() {
 
     /** Short, practical instructions shown directly below every Assistant Tools option. */
     private fun assistantToolHelp(label: String): String = when {
+        label == "JARVIS Control Center · All 12 Systems" -> "Review the readiness of JARVIS memory, agents, visual intelligence, device connections, security, voice, and background systems. Status is based on locally available evidence."
+        label == "JARVIS Runtime RAM / Thermal Profile" -> "View current physical RAM, available memory, thermal state, and whether heavyweight AI models are allowed to run."
+        label == "Run 5-minute RAM / thermal / battery soak profile" -> "Measure real memory, app PSS, Java heap, thermal status, and battery every five seconds while you use JARVIS. The report is saved as a CSV file."
+        label == "Search semantic memories" -> "Search saved memories by meaning when the semantic model is installed and device resources allow it. Keyword-based local memory remains available as a fallback."
+        label.startsWith("Personal memories in AI prompts:") -> "Choose whether saved personal memories may be included in AI-provider prompts. This is a separate consent setting; local memory storage and retrieval continue when sharing is off."
+        label == "Download Model · Semantic Memory" -> "Download the multilingual E5 model used for meaning-based memory and document retrieval. Choose Wi-Fi or explicitly approve a mobile-data download."
+        label.startsWith("JARVIS MCP Connections") -> "Pair trusted MCP servers, configure OAuth PKCE, inspect available tools, and explicitly allow-list the remote tools JARVIS may use."
+        label.startsWith("JARVIS Smart Home") -> "Pair your own Home Assistant instance, discover available services, and approve each supported device action before it runs."
+        label.startsWith("JARVIS Background Tasks") -> "Review the saved task journal, pause or stop work, and enable or disable the background supervisor. Paused side effects are not replayed blindly."
         label.startsWith("AI Active") -> "Turn JARVIS voice listening on or off. During setup, choose a language and complete the required voice model, microphone, and notification permissions."
         label == "AI Settings / Model Downloads" -> "Download, test, and manage speech-to-text, text-to-speech, wake-word, and offline Qwen models. Activate the assistant only after the required models show READY."
         label == "Test AI Connection" -> "Test connectivity for configured AI providers. A 401 error usually means the API key is invalid or expired. For quota or tool errors, review the provider and model settings."
