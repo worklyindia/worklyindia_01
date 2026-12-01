@@ -293,8 +293,11 @@ class ChatWorkMobileControlService : AccessibilityService() {
                                     }.getOrDefault("en")
                                     when (JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage)) {
                                         JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT -> {
-                                            output.set(JarvisGujaratiOcr.recognize(this@ChatWorkMobileControlService, bitmap))
-                                            if (!bitmap.isRecycled) bitmap.recycle()
+                                            try {
+                                                output.set(JarvisGujaratiOcr.recognize(this@ChatWorkMobileControlService, bitmap))
+                                            } finally {
+                                                if (!bitmap.isRecycled) bitmap.recycle()
+                                            }
                                         }
                                         JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT,
                                         JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT -> {
