@@ -19,7 +19,6 @@ object JarvisApiStore {
  data class Provider(val id:String,val label:String,val endpoint:String,val model:String,val format:String="openai")
  data class Entry(val id:String,val provider:Provider,val apiKey:String,val model:String,val endpoint:String)
  val catalog=listOf(
-  Provider("openai","OpenAI","https://api.openai.com/v1/chat/completions","gpt-4o-mini"),
   Provider("gemini","Google Gemini","https://generativelanguage.googleapis.com/v1beta/models","gemini-2.5-flash","gemini"),
   Provider("anthropic","Anthropic Claude","https://api.anthropic.com/v1/messages","claude-sonnet-4-5","anthropic"),
   Provider("groq","Groq","https://api.groq.com/openai/v1/chat/completions","openai/gpt-oss-20b"),
@@ -62,7 +61,7 @@ object JarvisApiStore {
    val secret=o.optString("key")
    val key=runCatching{decrypt(secret)}.getOrNull().orEmpty()
    if(key.isBlank()) null else Entry(o.optString("id"),p,key,o.optString("model",p.model),o.optString("endpoint",p.endpoint))
-  }
+  }.sortedBy { if(it.provider.id=="gemini") 0 else 1 }
   if(loaded.isNotEmpty()) loaded else if(prefs(c).getBoolean("legacy_migrated",false)) emptyList() else {
    val legacy=JarvisSettingsStore.read(c)
    val provider=catalog.firstOrNull{it.id==legacy.provider}
