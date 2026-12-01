@@ -49,6 +49,8 @@ class JarvisBackgroundSupervisor(
             JarvisAgentTaskManager.current(applicationContext)?.let { current ->
                 JarvisProactiveAwareness.maybeNotifyPausedTask(applicationContext, current)
             }
+            // Calendar access is read-only and only queried after explicit user opt-in + OS permission.
+            JarvisDailyAwareness.run(applicationContext)
             Result.success()
         } catch (_: IllegalStateException) {
             Result.retry()
