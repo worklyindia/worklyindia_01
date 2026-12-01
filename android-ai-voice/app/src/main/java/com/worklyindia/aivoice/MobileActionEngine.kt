@@ -20,6 +20,20 @@ object MobileActionEngine {
 
     private fun executeInternal(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         if (spokenRequest.isBlank()) return null
+        val pausedTask = JarvisAgentTaskManager.current(context)
+        val explicitResume = spokenRequest.contains("resume", true) ||
+            spokenRequest.contains("continue task", true) ||
+            spokenRequest.contains("task continue", true) ||
+            spokenRequest.contains("aage chalao", true) ||
+            spokenRequest.contains("aage badhao", true)
+        if (pausedTask?.state == JarvisAgentTaskManager.State.PAUSED &&
+            isPhoneActionRequest(spokenRequest) &&
+            !pausedTask.lastError.startsWith("WAITING_FOR_USER:") &&
+            !isSameTaskRequest(pausedTask.request, spokenRequest) &&
+            !explicitResume
+        ) {
+            JarvisAgentTaskManager.discardPaused(context)
+        }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
         executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
