@@ -99,3 +99,19 @@ PR #279 remains draft/open and is not merged. This audit does not authorize a me
 - `JarvisApiStore` reports the calculated RAM requirement and allows the configured cloud fallback to continue when local memory is insufficient.
 - Four JVM tests cover the calculated threshold, larger configured minimums, overflow saturation and invalid negative sizes.
 - This is a conservative guardrail, not a runtime guarantee. Validate with peak RSS, load latency, inference latency and thermal measurements on the actual 6 GB handset.
+
+
+## Unified agent foundation added
+
+- `JarvisSkillRegistry.kt` adds an explicit in-memory allow-list with stable skill IDs, versions, required capability declarations, risk labels, confirmation metadata, and monotonic replacement rules. It is a registry foundation; existing phone workflows are not automatically registered or converted into skills yet.
+- `JarvisAgentLoop.kt` adds a bounded planner/executor/verifier coordinator. It rejects unknown skills, missing capabilities, duplicate idempotency keys and unconfirmed sensitive/irreversible actions. It declares success only when each accepted action has verification evidence and the planner returns no further action.
+- `JarvisAgentCoreTest.kt` covers duplicate registration, capability checks, confirmation gates, verified completion and failed verification.
+- This is a reusable orchestration core, not yet the production JARVIS end-to-end loop: platform adapters, actual skill bindings, durable per-action checkpoints, cancellation/deadlines and live UI/device verification still need integration.
+
+## Remaining implementation is not yet complete
+
+- **MCP:** no production MCP transport, server trust UI, OAuth/token lifecycle, JSON-RPC negotiation or tool execution adapter has been added.
+- **Background Supervisor:** no WorkManager worker chain, persistent scheduling policy, retry/backoff state or user stop/resume UI has been integrated.
+- **True semantic memory:** current retrieval remains BM25/phrase/alias lexical ranking. No learned multilingual embedding model, tokenizer/runtime integration, vector index, embedding persistence, model license/package-size review or on-device latency/RAM tests are present. Do not label this semantic embedding search.
+- **Skill adoption:** registry currently has no built-in mappings to WhatsApp, YouTube, contacts, app launch or settings workflows. Those integrations must be added individually with exact capability and verification contracts.
+- **Build evidence:** these new Kotlin sources and tests must pass the current Android JVM test/build workflow before they are considered validated.
