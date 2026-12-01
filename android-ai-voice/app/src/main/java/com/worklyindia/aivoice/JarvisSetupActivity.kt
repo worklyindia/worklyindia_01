@@ -146,6 +146,7 @@ class JarvisSetupActivity:Activity(){
  private fun save(show:Boolean):Boolean{
   selectedWakeWordModel=listOf(WakeWordEngineFactory.DEFAULT_MODEL_ID,WakeWordEngineFactory.POCKETSPHINX_MODEL_ID).getOrElse(wakeWordModel.selectedItemPosition){WakeWordEngineFactory.DEFAULT_MODEL_ID}
   val oldConfig=JarvisSettingsStore.read(this)
+  if(isActive() && selectedWakeWordModel!=oldConfig.wakeWordModel){status.text="Deactivate JARVIS before switching wake-word engines. Only one engine can own the microphone at a time.";return false}
   val primaryCode=listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" }
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
