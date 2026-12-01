@@ -22,14 +22,14 @@ object JarvisReminderParser {
         val normalized = raw.lowercase(Locale.ROOT)
 
         val relative = Regex(
-            "(?:\\bin\\s*|\\bafter\\s*|\\b)(\\d{1,3})\\s*(minutes?|mins?|min|hours?|hrs?|hr)\\s*(?:baad|later|mein|me)?\\b"
+            "(?:\\bin\\s*|\\bafter\\s*|\\b)(\\d{1,3})\\s*(minutes?|mins?|min|hours?|hrs?|hr|मिनट|मिनटों|घंटा|घंटे|घंटों|મિનિટ|કલાક)(?:\\s*(?:baad|later|mein|me|बाद|પછી))?"
         ).find(normalized)
         if (relative != null) {
             val amount = relative.groupValues[1].toLongOrNull() ?: return Result.NeedsClarification("Kitni der baad reminder chahiye?")
             if (amount !in 1..100_000) return Result.NeedsClarification("Reminder ka time 1 minute se 69 din ke beech batayein.")
             val unit = relative.groupValues[2]
-            val delta = if (unit.startsWith("h")) amount * 60_000L else amount * 60_000L
-            val millis = if (unit.startsWith("h")) delta * 60L else delta
+            val isHours = unit.startsWith("h") || unit in setOf("घंटा", "घंटे", "घंटों", "કલાક")
+            val millis = amount * if (isHours) 3_600_000L else 60_000L
             val title = extractTitle(raw, listOf(relative.value))
             return Result.Ready(Reminder(title, nowMillis + millis))
         }
@@ -39,7 +39,7 @@ object JarvisReminderParser {
         val dateToday = Regex("(?i)\\b(aaj|today)\\b|आज|આજે").containsMatchIn(normalized)
         val timeMatch = Regex(
             "(?i)(?<!\\d)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\s*(baje|vaj[e]?|o'?clock|बजे|વાગ્યે)?"
-        ).find(normalized)
+        ).findAll(normalized).lastOrNull()
 
         val markerMorning = listOf("subah", "morning", "सुबह", "સવારે").any(normalized::contains)
         val markerAfternoon = listOf("dopahar", "afternoon", "दोपहर", "બપોરે").any(normalized::contains)
