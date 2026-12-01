@@ -170,6 +170,14 @@ object MobileActionEngine {
     }
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
+        // Reminders are durable OS alarms, not screen-control tasks; they must still
+        // work while a long-running AgentLoop owns the mobile-action lease.
+        when (val reminder = JarvisReminderParser.parse(spokenRequest)) {
+            is JarvisReminderParser.Result.Ready ->
+                return ChatWorkReminderScheduler.schedule(context, reminder.reminder).message
+            is JarvisReminderParser.Result.NeedsClarification -> return reminder.question
+            JarvisReminderParser.Result.NotReminder -> Unit
+        }
         val lease = JarvisAgentExecutionLease.acquire(
             context,
             owner = spokenRequest.trim().take(120).ifBlank { "phone-task" }
@@ -206,14 +214,6 @@ object MobileActionEngine {
             !explicitResume
         ) {
             JarvisAgentTaskManager.discardPaused(context)
-        }
-        when (val reminder = JarvisReminderParser.parse(spokenRequest)) {
-            is JarvisReminderParser.Result.Ready -> {
-                val result = ChatWorkReminderScheduler.schedule(context, reminder.reminder)
-                return result.message
-            }
-            is JarvisReminderParser.Result.NeedsClarification -> return reminder.question
-            JarvisReminderParser.Result.NotReminder -> Unit
         }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeHomeAssistantVoiceCommand(context, spokenRequest)?.let { return it }
