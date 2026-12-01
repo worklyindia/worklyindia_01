@@ -390,7 +390,7 @@ class WakeWordAssistantService : Service() {
                             }
                             discardPlaybackAudio(activeAudio, buffer)
                         } else {
-                            updateNotification("No command recognized · Listening for Hey ChatWork")
+                            updateNotification("No command recognized · Listening for ${jarvisConfig.wakeWordPhrase}")
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
