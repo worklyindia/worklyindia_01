@@ -191,9 +191,15 @@ class WakeWordAssistantService : Service() {
                     energy += sample * sample
                 }
                 val rms = sqrt(energy / count)
-                // Ambient speech energy alone must never start a new command.
-                // Require the trained wake phrase for every turn, even in follow-up window.
-                val detected = session.accept(buffer, count).orEmpty()
+                // After JARVIS replies, allow a short hands-free follow-up without
+                // repeating the wake phrase. Keep a conservative energy gate so room
+                // noise does not trigger a new turn.
+                val wakeDetected = session.accept(buffer, count).orEmpty()
+                val detected = if (
+                    wakeDetected.isBlank() &&
+                    conversationUntil > SystemClock.elapsedRealtime() &&
+                    rms >= FOLLOW_UP_RMS_THRESHOLD
+                ) "FOLLOW_UP" else wakeDetected
                 if (detected.isNotBlank()) {
                         session.reset()
                         wakeDisplayForWakeWord()
