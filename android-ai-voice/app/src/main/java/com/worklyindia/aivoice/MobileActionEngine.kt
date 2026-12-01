@@ -210,7 +210,7 @@ ${screen.take(6500)}
                             "JARVIS ke AI API Manager mein configured providers ne rate limit ya service error diya. Fallback order ke sabhi available options try hue, lekin successful response nahi mila. Aapka task aur completed progress safe hain; koi naya phone action execute nahi hua. AI API Manager mein keys, quota aur priority order check karein. Quota reset hone par wahi command dobara boliye."
                         }
                         JarvisAgentTaskManager.pause(context, "AI_RATE_LIMIT: $detail. Task and completed checkpoints are saved; no new phone action was executed.")
-                        return "AI connection abhi busy hai. Task pause hai; naya command milte hi purana paused task replace hoga."
+                        return userMessage
                     }
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
                     return "AI connection abhi available nahi hai. Task pause kar diya hai; naya command denge to naya task shuru hoga."
