@@ -155,6 +155,25 @@ object JarvisAgentTaskManager {
         } else task
     }
 
+
+    /** Atomically recover only the exact journal snapshot the supervisor observed as stale. */
+    @Synchronized
+    fun recoverInterruptedIfStale(
+        context: Context,
+        expectedTaskId: String,
+        expectedUpdatedAt: Long,
+        staleAfterMs: Long,
+        now: Long = System.currentTimeMillis()
+    ): Task? {
+        val current = current(context) ?: return null
+        if (current.id != expectedTaskId || current.updatedAt != expectedUpdatedAt ||
+            current.state != State.RUNNING || now - current.updatedAt < staleAfterMs
+        ) return null
+        return updateTask(context) {
+            it.copy(state = State.PAUSED, lastError = "Background supervisor paused a stale task; review the screen before resuming.")
+        }
+    }
+
     private fun updateStep(context: Context, index: Int, transform: (Step) -> Step): Task =
         updateTask(context) { task ->
             require(index in task.steps.indices) { "Task step index is out of range." }
