@@ -16,7 +16,7 @@ internal fun isRetryableJarvisProviderFailure(message: String): Boolean {
         "unknownhostexception", "connection reset", "connection refused",
         "network is unreachable", "http 500", "http 502", "http 503", "http 504",
         "temporarily unavailable"
-    ).any(text::contains)
+    ).any { marker -> text.contains(marker) }
 }
 
 /** AI-planned, allow-listed on-device phone actions. */
@@ -625,8 +625,13 @@ IMPORTANT:
                 // The provider store already tried the configured fallback chain.
                 // Retry only transient network/server failures; credentials, invalid
                 // requests, missing models and quota failures cannot be fixed by replay.
-                val chainMessages = generateSequence(failure as Throwable?) { it.cause }
-                    .joinToString("\n") { it.message.orEmpty() }
+                val chainMessages = buildList {
+                    var cause: Throwable? = failure
+                    while (cause != null) {
+                        add(cause.message.orEmpty())
+                        cause = cause.cause
+                    }
+                }.joinToString("\n")
                 if (isRateLimitFailure(failure) ||
                     !isRetryableJarvisProviderFailure(chainMessages) ||
                     attempt == 3
