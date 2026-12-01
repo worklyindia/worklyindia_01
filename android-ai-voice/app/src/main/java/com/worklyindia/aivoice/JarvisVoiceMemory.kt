@@ -85,7 +85,9 @@ object JarvisVoiceMemory {
         val items = readItems(prefs)
         if (items.isEmpty()) return ""
         val selected = if (query.isNullOrBlank()) items.asReversed().take(12)
-            else JarvisKnowledgeRetrieval.rankTexts(query, items, 8)
+            else JarvisSemanticRuntime.rankTexts(context, query, items, 8)
+                ?.takeIf { it.isNotEmpty() }
+                ?: JarvisKnowledgeRetrieval.rankTexts(query, items, 8)
         if (selected.isEmpty()) return ""
         val result = StringBuilder()
         for (item in selected) {
