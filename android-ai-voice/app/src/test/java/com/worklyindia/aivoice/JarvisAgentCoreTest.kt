@@ -89,4 +89,61 @@ class JarvisAgentCoreTest {
         assertEquals(0, report.completedActions)
     }
 
+    @Test fun retryableReadOnlyActionGetsOneSafeRetry() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.READ_ONLY))
+        var planned = false
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-1", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return if (attempts == 1) JarvisActionResult(false, "temporary read failure")
+                else JarvisActionResult(true, "status read")
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(true, "fresh status received")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+        assertEquals(2, attempts)
+    }
+
+    @Test fun uncertainSideEffectIsNeverRetried() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.READ_ONLY))
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            private var planned = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "status-2", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                return JarvisActionResult(false, "uncertain", sideEffectMayHaveOccurred = true)
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(false, "not verified")
+        }
+        val report = JarvisAgentLoop(registry, planner, executor, object : JarvisConfirmationGate {
+            override fun isConfirmed(action: JarvisPlannedAction) = false
+        }).run("read status")
+        assertEquals(JarvisAgentOutcome.FAILED, report.outcome)
+        assertEquals(1, attempts)
+    }
+
 }
