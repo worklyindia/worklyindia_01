@@ -138,8 +138,9 @@ class WakeWordAssistantService : Service() {
                 val pack = when(ttsModel) { "indic" -> SpeechModelCatalog.indicTinyTts(code); "kokoro" -> SpeechModelCatalog.kokoro82m(); else -> SpeechModelCatalog.itantraVits(code) }
                 check(speechManager.snapshot(pack).state == SpeechPackDownloadManager.State.COMPLETE) { "Download ${pack.title} first." }
             }
-            val wakePack = SpeechModelCatalog.chatWorkWakeWord()
-            check(WakeWordEngineFactory.isReady(this,jarvisConfig.wakeWordModel)) { "Download the JARVIS wake-word model first." }
+            val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
+            check(WakeWordEngineFactory.isReady(this, jarvisConfig.wakeWordModel)) { "Download the selected JARVIS wake-word model first." }
+            check(speechManager.isModelTested(selectedWakePack)) { "Run and pass the selected JARVIS wake-word model test before starting background listening." }
             // Do not make a blocking LLM round-trip during microphone startup.
             // Backend presence was checked above; real provider/model errors are reported
             // against the user's command so startup stays responsive.
