@@ -61,7 +61,8 @@ object MobileActionEngine {
             return "JARVIS task cancelled. No further actions will be performed."
         }
         val awaitingUserInput = existing?.state == JarvisAgentTaskManager.State.PAUSED &&
-            existing.lastError.startsWith("WAITING_FOR_USER:")
+            existing.lastError.startsWith("WAITING_FOR_USER:") &&
+            !isPhoneActionRequest(spokenRequest)
         // A process restart already converted RUNNING -> PAUSED in
         // ChatWorkApplication.onCreate(). If the user repeats the same goal,
         // resume its durable journal automatically instead of creating a new
@@ -98,12 +99,11 @@ object MobileActionEngine {
             // A fresh user goal supersedes any unfinished plan. Preserve the old
             // journal as CANCELLED before installing the new plan so stale steps
             // cannot leak into the new request.
-            val previous = JarvisAgentTaskManager.current(context)
-            if (previous != null && previous.state in setOf(
-                    JarvisAgentTaskManager.State.RUNNING,
-                    JarvisAgentTaskManager.State.PAUSED
-                ) && !resumeRequested
-            ) {
+            // A genuinely new request replaces a paused task. Remove its active journal
+            // and history entry so stale checkpoints/errors cannot leak into this task.
+            if (previous?.state == JarvisAgentTaskManager.State.PAUSED && !resumeRequested) {
+                JarvisAgentTaskManager.discardPaused(context)
+            } else if (previous?.state == JarvisAgentTaskManager.State.RUNNING && !resumeRequested) {
                 runCatching { JarvisAgentTaskManager.cancel(context) }
             }
             // start() durably saves the complete ordered checklist before the first phone action.
@@ -194,10 +194,10 @@ ${screen.take(6500)}
                             "JARVIS ke AI API Manager mein configured providers ne rate limit ya service error diya. Fallback order ke sabhi available options try hue, lekin successful response nahi mila. Aapka task aur completed progress safe hain; koi naya phone action execute nahi hua. AI API Manager mein keys, quota aur priority order check karein. Quota reset hone par wahi command dobara boliye."
                         }
                         JarvisAgentTaskManager.pause(context, "AI_RATE_LIMIT: $detail. Task and completed checkpoints are saved; no new phone action was executed.")
-                        return userMessage + " Main saved task ko current screen se resume karunga."
+                        return "AI connection abhi busy hai. Task pause hai; naya command milte hi purana paused task replace hoga."
                     }
                     JarvisAgentTaskManager.pause(context, "AI planner unavailable after retries: $detail")
-                    return "JARVIS planner tak nahi pahunch saka: $detail. Aapka YouTube task aur completed progress save hain; koi naya phone action execute nahi hua. AI connection check karke wahi command dobara boliye."
+                    return "AI connection abhi available nahi hai. Task pause kar diya hai; naya command denge to naya task shuru hoga."
                 }
             if (JarvisInterruptionSignal.isRequested()) {
                 JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was thinking. The current step was not executed.")
