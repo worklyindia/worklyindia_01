@@ -55,6 +55,7 @@ class AssistantToolsActivity : Activity() {
         addButton("AI Settings / Model Downloads") { startActivity(Intent(this, SpeechDownloadsActivity::class.java)) }
         addButton("Test AI Connection") { testAiConnection() }
         addButton("Add memory") { addMemory() }
+        addButton("Search semantic memories") { searchSemanticMemories() }
         addButton("Review / edit / delete / clear memory") { reviewMemory() }
         addButton("JARVIS Personal Learning · Preferences & activity") { personalLearningSettings() }
         addButton("JARVIS Self-Improvement · Action feedback") { selfImprovementSettings() }
@@ -414,13 +415,74 @@ class AssistantToolsActivity : Activity() {
         val edit = EditText(this).apply { hint = "Memory (avoid sensitive information)" }
         AlertDialog.Builder(this).setTitle("Save local memory").setView(edit)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Save") { _, _ ->
+            .setPositiveButton("Continue") { _, _ ->
                 val value = edit.text.toString().trim()
                 if (value.isNotBlank()) {
-                    val old = prefs.getString("items", "").orEmpty()
-                    prefs.edit().putString("items", if (old.isBlank()) value else old + "\n" + value).apply()
-                    reviewMemory()
+                    AlertDialog.Builder(this)
+                        .setTitle("Confirm memory storage")
+                        .setMessage("Save this text on this device and, when the multilingual E5 model is installed and device RAM allows, index it for semantic search? Do not save passwords, OTPs, financial credentials, or other sensitive information.\n\n" + value.take(500))
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("I agree — save") { _, _ -> saveApprovedMemory(value) }
+                        .show()
                 }
+            }.show()
+    }
+
+    private fun saveApprovedMemory(value: String) {
+        val old = prefs.getString("items", "").orEmpty()
+        val existing = old.split("\\n").filter { it.isNotBlank() }
+        if (value !in existing) {
+            prefs.edit().putString("items", if (old.isBlank()) value else old + "\\n" + value).apply()
+        }
+        if (!JarvisSemanticModelManager.isInstalled(this)) {
+            Toast.makeText(this, "Saved locally. Install the E5 semantic model to enable vector search.", Toast.LENGTH_LONG).show()
+            reviewMemory()
+            return
+        }
+        Toast.makeText(this, "Saved locally. Building private semantic index…", Toast.LENGTH_SHORT).show()
+        Thread({
+            val id = runCatching {
+                JarvisSemanticRuntime.rememberApprovedText(applicationContext, value, explicitConsent = true)
+            }.getOrNull()
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (id != null) "Saved and indexed for semantic search."
+                    else "Saved locally; semantic indexing is paused by the RAM/thermal budget or model availability.",
+                    Toast.LENGTH_LONG
+                ).show()
+                reviewMemory()
+            }
+        }, "JARVIS-memory-index").start()
+    }
+
+    private fun searchSemanticMemories() {
+        if (!JarvisSemanticModelManager.isInstalled(this)) {
+            Toast.makeText(this, "Download the multilingual E5 model first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val query = EditText(this).apply { hint = "Search saved memories by meaning" }
+        AlertDialog.Builder(this).setTitle("Semantic memory search").setView(query)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Search") { _, _ ->
+                val text = query.text.toString().trim()
+                if (text.isBlank()) return@setPositiveButton
+                Toast.makeText(this, "Searching on-device…", Toast.LENGTH_SHORT).show()
+                Thread({
+                    val hits = runCatching {
+                        JarvisSemanticRuntime.searchApprovedMemories(applicationContext, text, 8)
+                    }.getOrNull()
+                    runOnUiThread {
+                        val rows = hits.orEmpty()
+                        val message = when {
+                            hits == null -> "Semantic search is currently unavailable because of RAM, thermal pressure, or model state. Your local memories remain saved."
+                            rows.isEmpty() -> "No semantically matching indexed memories were found."
+                            else -> rows.joinToString("\\n\\n") { "• ${it.text.take(500)} (similarity ${"%.2f".format(it.score)})" }
+                        }
+                        AlertDialog.Builder(this).setTitle("Semantic search results")
+                            .setMessage(message).setPositiveButton("Done", null).show()
+                    }
+                }, "JARVIS-memory-search").start()
             }.show()
     }
 
