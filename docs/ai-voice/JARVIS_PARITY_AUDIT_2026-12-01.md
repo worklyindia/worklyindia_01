@@ -83,3 +83,12 @@ At audit time, GitHub Actions run `46606196309` had:
 - No final workflow conclusion or uploaded artifacts observed yet.
 
 PR #279 remains draft/open and is not merged. This audit does not authorize a merge.
+
+
+## Follow-up change committed after the initial audit
+
+- `QwenMemoryBudget.kt` now computes a conservative admission threshold as model file size + 1 GiB runtime headroom, bounded by any larger catalog minimum.
+- `QwenModelManager.isSupported` uses this threshold instead of the previous 512 MiB-only check.
+- `JarvisApiStore` reports the calculated RAM requirement and allows the configured cloud fallback to continue when local memory is insufficient.
+- Four JVM tests cover the calculated threshold, larger configured minimums, overflow saturation and invalid negative sizes.
+- This is a conservative guardrail, not a runtime guarantee. Validate with peak RSS, load latency, inference latency and thermal measurements on the actual 6 GB handset.
