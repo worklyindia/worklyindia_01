@@ -207,6 +207,14 @@ object MobileActionEngine {
         ) {
             JarvisAgentTaskManager.discardPaused(context)
         }
+        when (val reminder = JarvisReminderParser.parse(spokenRequest)) {
+            is JarvisReminderParser.Result.Ready -> {
+                val result = ChatWorkReminderScheduler.schedule(context, reminder.reminder)
+                return result.message
+            }
+            is JarvisReminderParser.Result.NeedsClarification -> return reminder.question
+            JarvisReminderParser.Result.NotReminder -> Unit
+        }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeHomeAssistantVoiceCommand(context, spokenRequest)?.let { return it }
         executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
