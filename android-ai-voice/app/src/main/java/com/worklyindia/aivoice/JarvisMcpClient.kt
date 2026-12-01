@@ -99,7 +99,7 @@ class JarvisMcpClient(
 
     private fun validateSchemaValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
         require(depth <= 8) { "MCP schema nesting is too deep at $path." }
-        require(!schema.has("$ref")) { "MCP schema references are not supported at $path." }
+        require(!schema.has("\\$ref")) { "MCP schema references are not supported at $path." }
         val type = schema.opt("type")
         val valid = when (type) {
             null -> true
@@ -152,11 +152,8 @@ class JarvisMcpClient(
             is String -> {
                 require(value.length <= schema.optInt("maxLength", 32_000)) { "String is too long at $path." }
                 require(value.length >= schema.optInt("minLength", 0)) { "String is too short at $path." }
-                val pattern = schema.optString("pattern")
-                if (pattern.isNotBlank()) {
-                    require(pattern.length <= 256 && runCatching { Regex(pattern).containsMatchIn(value) }.getOrDefault(false)) {
-                        "String does not match the required pattern at $path."
-                    }
+                require(!schema.has("pattern") && !schema.has("format")) {
+                    "MCP schema pattern/format validation is unsupported at $path."
                 }
             }
             is Number -> {
