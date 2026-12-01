@@ -38,11 +38,11 @@ class AssistantToolsActivity : Activity() {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS Assistant Tools"
-            textSize = 22f
+            textSize = 24f
         })
         root.addView(TextView(this).apply {
             text = "AI-connected mobile assistant. Voice commands can control supported phone actions after you enable Mobile Control."
@@ -83,10 +83,7 @@ class AssistantToolsActivity : Activity() {
         addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
-        setContentView(android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        })
+        setContentView(JarvisUiStyle.scrollView(this, root))
         // Explicit entry points let the JARVIS agent open every Assistant Tools
         // workflow directly, then inspect the real dialog/screen before proceeding.
         when {
@@ -442,12 +439,14 @@ class AssistantToolsActivity : Activity() {
             isAllCaps = false
             setOnClickListener { action() }
         }
-        root.addView(button)
+        JarvisUiStyle.styleButton(this, button)
+        root.addView(button, JarvisUiStyle.buttonParams(this))
         val help = assistantToolHelp(label)
         if (help.isNotBlank()) root.addView(TextView(this).apply {
             text = help
-            textSize = 12f
-            setPadding(12, 0, 12, 12)
+            textSize = 14f
+            setLineSpacing(JarvisUiStyle.dp(this@AssistantToolsActivity, 2).toFloat(), 1f)
+            setPadding(JarvisUiStyle.dp(this@AssistantToolsActivity, 12), 0, JarvisUiStyle.dp(this@AssistantToolsActivity, 12), JarvisUiStyle.dp(this@AssistantToolsActivity, 12))
         })
         return button
     }
@@ -468,13 +467,13 @@ class AssistantToolsActivity : Activity() {
         label.startsWith("JARVIS Call Manager") -> "Open the phone dialer. Review the number and start the call yourself from the dialer."
         label == "Choose contact to call" -> "Choose a contact from the contact picker. JARVIS opens the dialer with that contact’s number."
         label == "JARVIS Agent Team Manager" -> "Manage available agents, their roles, and configuration. Choose the agent best suited to a task."
-        label == "AI Agent - Plan & Approval History" -> "AI agent ke task plans, progress aur approval history dekhein; pending ya paused task ka status samjhein."
+        label == "AI Agent - Plan & Approval History" -> "Review AI agent task plans, progress, and approval history. Check the status of pending or paused tasks."
         label == "Schedule phone reminder" -> "Set a reminder title, date, and time. Android alarm or notification permissions may be required."
         label == "Manage / cancel reminders" -> "Review scheduled reminders and cancel any reminder you no longer need."
         label == "Add event to phone calendar" -> "Enter a calendar event title, date, time, and details, then add it to your phone calendar."
         label == "JARVIS Mobile Control" -> "Configure Accessibility and use manual controls to tap or scroll visible phone controls. Enable the permission first; setup instructions are on the next page."
         label == "Open an installed app" -> "Choose an app from the list of installed launchable apps to open it."
-        label == "Back" -> "Assistant Tools page se pichhle screen par laut jaayein."
+        label == "Back" -> "Return to the previous screen."
         else -> ""
     }
 
