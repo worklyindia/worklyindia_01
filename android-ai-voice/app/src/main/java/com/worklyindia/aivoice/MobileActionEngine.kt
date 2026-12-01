@@ -1879,8 +1879,23 @@ ${afterScreen.take(4500)}
                     verified = JarvisAppStateVerifier.verifyOpenApp(appLabel(chosen), screen) == true
                     if (!verified) Thread.sleep(200L)
                 }
-                if (verified) "Done: ${appLabel(chosen)} opened and foreground app independently verified."
-                else "${appLabel(chosen)} launch was requested, but the foreground app could not be verified. Please check the screen."
+                if (verified) {
+                    // Learn only from an explicit JARVIS app-selection command whose
+                    // foreground result was independently verified. Passive app
+                    // switching is not a reliable signal of user preference.
+                    learningCategory?.let { category ->
+                        runCatching {
+                            JarvisPatternLearningStore(context).recordSuccessfulSelection(
+                                category,
+                                chosen.activityInfo.packageName,
+                                verified = true
+                            )
+                        }
+                    }
+                    "Done: ${appLabel(chosen)} opened and foreground app independently verified."
+                } else {
+                    "${appLabel(chosen)} launch was requested, but the foreground app could not be verified. Please check the screen."
+                }
             }
         }.getOrElse { "I couldn't open '$name': ${it.message ?: "Android blocked the launch"}." }
     }
