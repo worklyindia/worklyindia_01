@@ -642,6 +642,16 @@ ${afterScreen.take(4500)}
             .replace("वॉट्सऐप", "whatsapp")
             .replace("व्हाट्सऐप", "whatsapp")
             .replace("व्हाट्स अप", "whatsapp")
+            .replace("सर्च", "search")
+            .replace("खोजो", "search")
+            .replace("ढूंढो", "search")
+            .replace("हेलो", "hello")
+            .replace("एक", "ek")
+            .replace("कम मैसेज", "ka message")
+            .replace("का", "ka")
+            .replace("सेंड", "send")
+            .replace("कर दें", "kar den")
+            .replace("कर दीजिए", "kar dijiye")
             .replace("ओपन", "open")
             .replace("खोलिए", "kholo")
             .replace("खोलें", "kholo")
@@ -766,12 +776,14 @@ ${afterScreen.take(4500)}
         var tail = normalized.substringAfter("whatsapp", "").trim()
         tail = tail.replace(Regex("^(?:open|kholo|khol|khol do)\\s+(?:karo|kare|kar do)?\\s*(?:and|aur)?\\s*"), "")
         tail = tail.replace(Regex("^(?:and|aur)\\s+"), "")
-        tail = tail.replace(Regex("\\s+(?:please\\s+)?(?:karo|kare|karna|kar do|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$"), "")
+        tail = tail.replace(Regex("\\s+(?:please\\s+)?(?:karo|kare|karna|kar do|kar den|kar de|kar dijiye|bhejo|bhej do|bhej|send|send karo|karugi|karunga|kardena|kar dena)$"), "")
         tail = tail.trim().trim(',', '.', ' ')
 
         var recipient: String? = null
         var message: String? = null
         val patterns = listOf(
+            // Contact-search phrasing from Hindi speech: "Ashvin bhai ko search karo aur ek hello ka message send kar den".
+            Regex("(?i)^(.+?)\\s+ko\\s+(?:search|find|dhundo|dhoondo|khojo)\\s+(?:karo|kare|kar do)?\\s+(?:and|aur)\\s+(?:ek\\s+)?(.+?)\\s+(?:ka\\s+)?(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare|kar den|kar de|kar dijiye|kar do))?$"),
             Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
             Regex("(?i)^(.+?)\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
             Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)\\s+(.+)$"),
