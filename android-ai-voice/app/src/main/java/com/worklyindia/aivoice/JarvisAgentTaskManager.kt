@@ -127,8 +127,7 @@ object JarvisAgentTaskManager {
         updateTask(context) { it.copy(state = State.PAUSED, lastError = reason.take(300)) }
 
     @Synchronized
-    fun resume(context: Context): Task =
-        updateTask(context) { it.copy(state = State.RUNNING, lastError = "") }
+    fun resume(context: Context): Task = prepareForResume(context)
 
     @Synchronized
     fun complete(context: Context): Task =
