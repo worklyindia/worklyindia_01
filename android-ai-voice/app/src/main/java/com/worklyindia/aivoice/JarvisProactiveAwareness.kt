@@ -53,7 +53,7 @@ object JarvisProactiveAwareness {
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
             Intent(context, OfflineAiChatActivity::class.java)
-                .putExtra("extra_initial_prompt", prompt)
+                .putExtra(OfflineAiChatActivity.EXTRA_INITIAL_PROMPT, prompt)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
