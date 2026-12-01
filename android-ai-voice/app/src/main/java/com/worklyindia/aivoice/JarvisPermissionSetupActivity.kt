@@ -73,18 +73,19 @@ class JarvisPermissionSetupActivity : Activity() {
         })
         page.addView(TextView(this).apply {
             text = "Tap a row to open the closest Android setting. Some items are not grantable permissions; Android or Realme controls them. After returning, the status is checked again."
-            textSize = 13f
+            textSize = 14f
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(muted)
             setPadding(0, 0, 0, dp(12))
         })
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEach { row ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                setBackgroundColor(if (dark) 0xFF172337.toInt() else 0xFFFFFFFF.toInt())
+                JarvisUiStyle.applyCardBackground(this@JarvisPermissionSetupActivity, this)
             }
             card.addView(TextView(this).apply {
                 text = "${row.number}. ${row.name}  ·  ${row.classification}"
@@ -93,7 +94,8 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             card.addView(TextView(this).apply {
                 text = row.description
-                textSize = 12f
+                textSize = 14f
+                setLineSpacing(dp(2).toFloat(), 1f)
                 setTextColor(muted)
                 setPadding(0, dp(4), 0, dp(6))
             })
@@ -104,18 +106,16 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             card.addView(Button(this).apply {
                 text = buttonLabel(row.number)
-                isAllCaps = false
                 setOnClickListener { openSettings(row.number) }
-            })
+            }).also { JarvisUiStyle.styleButton(this@JarvisPermissionSetupActivity, it) })
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(Button(this).apply {
+        page.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Done"
-            isAllCaps = false
             setOnClickListener { finish() }
-        })
+        }), JarvisUiStyle.buttonParams(this))
         setContentView(page)
     }
 
