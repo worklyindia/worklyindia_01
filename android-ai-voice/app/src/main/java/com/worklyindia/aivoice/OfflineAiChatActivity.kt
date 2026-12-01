@@ -300,6 +300,15 @@ class OfflineAiChatActivity : Activity() {
                 else "Voice replies disabled. Microphone stays off until you tap it."
                 true
             }
+            menu.add("Proactive task follow-ups · ${if (JarvisProactiveAwareness.isEnabled(this)) "On" else "Off"}").setOnMenuItemClickListener {
+                val enabled = !JarvisProactiveAwareness.isEnabled(this)
+                JarvisProactiveAwareness.setEnabled(this, enabled)
+                if (enabled) JarvisBackgroundSupervisor.ensureScheduled(this)
+                status.text = if (enabled)
+                    "Proactive follow-ups enabled. JARVIS may notify you about a task paused for 30+ minutes, outside quiet hours (10 PM–8 AM). Tap the notification to continue. No microphone is started."
+                else "Proactive follow-ups disabled. Reminders you created and task notifications remain available."
+                true
+            }
             menu.add("JARVIS personality · ${JarvisCompanionProfile.selected(this).label}").setOnMenuItemClickListener {
                 val profiles = JarvisCompanionProfile.profiles
                 val selected = profiles.indexOfFirst { it.id == JarvisCompanionProfile.selected(this).id }.coerceAtLeast(0)
