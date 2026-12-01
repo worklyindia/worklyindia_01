@@ -13,7 +13,7 @@ import kotlin.math.sqrt
 /**
  * Offline multilingual E5-small embedder.
  *
- * Model/tokenizer files are installed explicitly by the user. No user text is sent
+ * Model and tokenizer files are installed explicitly by the user. No user text is sent
  * over the network. Query/passage prefixes and masked mean pooling follow E5 usage.
  */
 class JarvisE5OnnxEmbedder(
@@ -128,7 +128,7 @@ object JarvisSemanticModelManager {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
         downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
-        downloadVerified(File(directory, TOKENIZER_NAME), SENTENCEPIECE_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
+        downloadVerified(File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
         progress(100)
     }
