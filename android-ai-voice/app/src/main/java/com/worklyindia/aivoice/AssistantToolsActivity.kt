@@ -349,7 +349,10 @@ class AssistantToolsActivity : Activity() {
         val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
         var selected = codes.indexOf(prefs.getString(WakeWordAssistantService.KEY_LANGUAGE, "hi")).coerceAtLeast(0)
         AlertDialog.Builder(this).setTitle("Enable JARVIS")
-            .setMessage("Listening uses the microphone with a visible foreground notification. Processing stays on this phone.")
+            .setMessage("JARVIS uses the microphone for on-device wake-word detection and shows a persistent foreground notification. You can swipe ChatWork away from Recent Apps without pressing Stop listening. For reliable background operation on this phone, set ChatWork battery usage to Unrestricted and enable Auto-launch if your device provides that setting. Android or the phone manufacturer can still stop services under extreme power or thermal conditions.")
+            .setNeutralButton("Battery settings") { _, _ ->
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))) }
+            }
             .setSingleChoiceItems(labels, selected) { _, which -> selected = which }
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Continue") { _, _ -> checkAssistantReady(codes[selected]) }.show()
