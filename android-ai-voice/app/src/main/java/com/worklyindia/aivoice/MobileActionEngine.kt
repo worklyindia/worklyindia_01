@@ -1124,17 +1124,17 @@ ${afterScreen.take(4500)}
         val value = request.trim().lowercase(Locale.ROOT)
             .removePrefix("please ").removePrefix("home assistant ").removePrefix("smart home ").trim()
         val commands = listOf(
-            Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\\\s+(.+)$") to "turn_on",
-            Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\\\s+(.+)$") to "turn_off",
-            Regex("^(?:toggle)\\\\s+(.+)$") to "toggle",
-            Regex("^(.+?)\\\\s+(?:on|chalu|ચાલુ)$") to "turn_on",
-            Regex("^(.+?)\\\\s+(?:off|band|બંધ)$") to "turn_off",
-            Regex("^(?:lock|लॉक करो|લૉક કરો)\\\\s+(.+)$") to "lock",
-            Regex("^(?:unlock|अनलॉक करो|અનલૉક કરો)\\\\s+(.+)$") to "unlock",
-            Regex("^(?:open|खोलो|ખોલો)\\\\s+(.+)$") to "open",
-            Regex("^(?:close|बंद करो|બંધ કરો)\\\\s+(.+)$") to "close",
-            Regex("^(?:pause|रोक दो|થોભાવો)\\\\s+(.+)$") to "pause",
-            Regex("^(?:play|चलाओ|ચાલુ કરો)\\\\s+(.+)$") to "play"
+            Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\s+(.+)$") to "turn_on",
+            Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\s+(.+)$") to "turn_off",
+            Regex("^(?:toggle)\\s+(.+)$") to "toggle",
+            Regex("^(.+?)\\s+(?:on|chalu|ચાલુ)$") to "turn_on",
+            Regex("^(.+?)\\s+(?:off|band|બંધ)$") to "turn_off",
+            Regex("^(?:lock|लॉक करो|લૉક કરો)\\s+(.+)$") to "lock",
+            Regex("^(?:unlock|अनलॉक करो|અનલૉક કરો)\\s+(.+)$") to "unlock",
+            Regex("^(?:open|खोलो|ખોલો)\\s+(.+)$") to "open",
+            Regex("^(?:close|बंद करो|બંધ કરો)\\s+(.+)$") to "close",
+            Regex("^(?:pause|रोक दो|થોભાવો)\\s+(.+)$") to "pause",
+            Regex("^(?:play|चलाओ|ચાલુ કરો)\\s+(.+)$") to "play"
         )
         val parsed = commands.firstNotNullOfOrNull { (pattern, operation) ->
             pattern.matchEntire(value)?.groupValues?.getOrNull(1)?.trim()
