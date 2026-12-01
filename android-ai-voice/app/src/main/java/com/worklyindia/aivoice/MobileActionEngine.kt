@@ -513,6 +513,8 @@ IMPORTANT:
                 message.contains("resource_exhausted") ||
                 message.contains("too many requests") ||
                 message.contains("quota exceeded") ||
+                message.contains("quota") ||
+                message.contains("resource exhausted") ||
                 message.contains("requests per minute") ||
                 message.contains("tokens per minute") ||
                 message.contains("http 503") ||
