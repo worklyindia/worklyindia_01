@@ -149,7 +149,7 @@ object JarvisSemanticModelManager {
             runCatching { marker.readText() == MODEL_SHA256 + "\\n" + SENTENCEPIECE_SHA256 }.getOrDefault(false)
     }
 
-    fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
+    fun enqueueDownload(context: Context, allowMetered: Boolean = false) = JarvisSemanticModelDownloadWorker.enqueue(context, allowMetered)
 
     internal fun downloadAssets(context: Context, progress: (Int) -> Unit = {}) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
