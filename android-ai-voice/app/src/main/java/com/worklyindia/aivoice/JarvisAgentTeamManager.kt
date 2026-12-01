@@ -128,9 +128,19 @@ Create at most 3 short, practical, independently checkable steps. Use the same l
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
 """.trimIndent()
-            val draftPlan = JarvisSettingsStore.generateReply(context, planPrompt, config)
-            // One model round-trip for voice planning; execution below still verifies outcomes.
-            val steps = draftPlan.lines().map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
+            // Do not spend an extra cloud request planning an already explicit phone command.
+            // MobileActionEngine owns its live-screen action plan and verifies each step itself.
+            val directPhoneTask = "mobile" in assigned.map { it.id } && MobileActionEngine.isPhoneActionRequest(goal)
+            val steps = if (directPhoneTask) {
+                listOf("Execute the user's explicit phone command and verify the visible result")
+            } else {
+                val draftPlan = JarvisSettingsStore.generateReply(context, planPrompt, config)
+                draftPlan.lineSequence()
+                    .map { it.trim().replace(Regex("^[0-9]+[.)]\\s*"), "").trim() }
+                    .filter { it.isNotBlank() }
+                    .take(3)
+                    .toList()
+            }
             if (steps.isEmpty()) {
                 updateStatus(context, id, "NEEDS_REVIEW", "The manager could not prepare a valid reviewed plan. No task action was claimed.")
                 return "JARVIS plan review did not return a usable checklist. No work was marked complete; please retry once."
