@@ -118,19 +118,58 @@ class AssistantToolsActivity : Activity() {
             .setItems(options) { _, which ->
                 try {
                     when (which) {
-                        0 -> JarvisAgentTaskManager.pause(this, "Paused by user from Assistant Tools")
-                        1 -> JarvisAgentTaskManager.prepareForResume(this)
-                        2 -> JarvisAgentTaskManager.cancel(this)
+                        0 -> {
+                            JarvisAgentTaskManager.pause(this, "Paused by user from Assistant Tools")
+                            stopService(Intent(this, JarvisTaskForegroundService::class.java))
+                        }
+                        1 -> resumeBackgroundTask()
+                        2 -> {
+                            JarvisAgentTaskManager.cancel(this)
+                            stopService(Intent(this, JarvisTaskForegroundService::class.java))
+                        }
                         3 -> JarvisBackgroundSupervisor.schedule(this)
                         4 -> JarvisBackgroundSupervisor.stop(this)
                     }
-                    Toast.makeText(this, "Background task setting updated.", Toast.LENGTH_LONG).show()
+                    if (which != 1) {
+                        Toast.makeText(this, "Background task setting updated.", Toast.LENGTH_LONG).show()
+                    }
                 } catch (error: Exception) {
                     Toast.makeText(this, error.message ?: "Could not update task.", Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton("Close", null)
             .show()
+    }
+
+    /**
+     * Resume is an execution action, not just a journal-state change. Re-check
+     * that JARVIS is enabled, reset only interrupted checkpoints, keep the
+     * foreground notification visible, and let the normal screen-aware planner
+     * reconcile the next step before performing any phone action.
+     */
+    private fun resumeBackgroundTask() {
+        val current = JarvisAgentTaskManager.current(this)
+            ?: error("There is no saved task to resume.")
+        check(current.state == JarvisAgentTaskManager.State.PAUSED) {
+            "Only a paused JARVIS task can be resumed."
+        }
+        val config = JarvisSettingsStore.read(this)
+        check(config.active) { "Enable JARVIS in Assistant Tools before resuming a task." }
+
+        JarvisAgentTaskManager.prepareForResume(this)
+        JarvisTaskForegroundService.start(this)
+        Toast.makeText(this, "Task resumed. JARVIS is re-checking the current screen…", Toast.LENGTH_LONG).show()
+        Thread({
+            val result = runCatching {
+                MobileActionEngine.execute(applicationContext, "continue task", config)
+            }
+            runOnUiThread {
+                val message = result.getOrElse {
+                    "Could not resume task: ${it.message ?: it.javaClass.simpleName}"
+                } ?: "JARVIS task processing stopped without a completion result."
+                Toast.makeText(this, message.take(220), Toast.LENGTH_LONG).show()
+            }
+        }, "JARVIS-background-resume").start()
     }
 
     private fun semanticModelLabel(): String = if (JarvisSemanticModelManager.isInstalled(this))
