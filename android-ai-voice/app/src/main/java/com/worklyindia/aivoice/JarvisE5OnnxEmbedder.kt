@@ -2,7 +2,6 @@ package com.worklyindia.aivoice
 
 import android.app.ActivityManager
 import android.content.Context
-import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -23,13 +22,12 @@ class JarvisE5OnnxEmbedder(
 ) : JarvisLocalEmbedder, AutoCloseable {
     private val appContext = context.applicationContext
     private val modelFile = JarvisSemanticModelManager.modelFile(appContext)
-    private val tokenizerFile = JarvisSemanticModelManager.tokenizerFile(appContext)
+    private val sentencePieceFile = JarvisSemanticModelManager.sentencePieceFile(appContext)
     private val environment: OrtEnvironment
     private val session: OrtSession
-    private val tokenizer: HuggingFaceTokenizer
 
     init {
-        require(modelFile.isFile && tokenizerFile.isFile) { "Download the on-device semantic model first." }
+        require(modelFile.isFile && sentencePieceFile.isFile) { "Download the on-device semantic model and SentencePiece tokenizer first." }
         val memory = ActivityManager.MemoryInfo()
         (appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         require(memory.availMem >= minimumAvailableRamBytes) {
@@ -46,12 +44,6 @@ class JarvisE5OnnxEmbedder(
             options.close()
         }
         session = createdSession
-        tokenizer = try {
-            HuggingFaceTokenizer.newInstance(tokenizerFile.toPath())
-        } catch (error: Exception) {
-            createdSession.close()
-            throw error
-        }
     }
 
     override fun embed(text: String): FloatArray = embedPrefixed("passage: ", text)
@@ -60,9 +52,12 @@ class JarvisE5OnnxEmbedder(
 
     private fun embedPrefixed(prefix: String, text: String): FloatArray {
         require(text.isNotBlank()) { "Embedding text cannot be blank." }
-        val encoded = tokenizer.encode(prefix + text.take(6_000))
-        val ids = encoded.ids.take(512).toLongArray()
-        val mask = encoded.attentionMask.take(512).toLongArray()
+        val pieces = NativeSentencePiece.encode(sentencePieceFile.absolutePath, prefix + text.take(6_000))
+        require(pieces.isNotEmpty()) { "SentencePiece returned no E5 tokens." }
+        // XLM-RoBERTa special token IDs: <s>=0, <pad>=1, </s>=2.
+        val bounded = pieces.take(510)
+        val ids = (listOf(0) + bounded + 2).map { it.toLong() }.toLongArray()
+        val mask = LongArray(ids.size) { 1L }
         require(ids.isNotEmpty() && ids.size == mask.size) { "Tokenizer returned invalid input." }
         val shape = longArrayOf(1L, ids.size.toLong())
         val tensors = linkedMapOf<String, OnnxTensor>()
@@ -102,7 +97,6 @@ class JarvisE5OnnxEmbedder(
     }
 
     override fun close() {
-        runCatching { tokenizer.close() }
         runCatching { session.close() }
         // OrtEnvironment is process-shared; do not close the singleton.
     }
@@ -111,21 +105,21 @@ class JarvisE5OnnxEmbedder(
 object JarvisSemanticModelManager {
     private const val DIRECTORY = "jarvis-semantic-e5"
     private const val MODEL_NAME = "model.onnx"
-    private const val TOKENIZER_NAME = "tokenizer.json"
+    private const val SENTENCEPIECE_NAME = "sentencepiece.bpe.model"
     private const val MODEL_SHA256 = "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"
-    private const val TOKENIZER_SHA256 = "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"
+    private const val SENTENCEPIECE_SHA256 = "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"
     private const val MODEL_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/model.onnx"
-    private const val TOKENIZER_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/tokenizer.json"
+    private const val SENTENCEPIECE_URL = "https://huggingface.co/intfloat/multilingual-e5-small/resolve/fd1525a9fd15316a2d503bf26ab031a61d056e98/onnx/sentencepiece.bpe.model"
 
     fun modelFile(context: Context) = File(File(context.filesDir, DIRECTORY), MODEL_NAME)
-    fun tokenizerFile(context: Context) = File(File(context.filesDir, DIRECTORY), TOKENIZER_NAME)
+    fun sentencePieceFile(context: Context) = File(File(context.filesDir, DIRECTORY), SENTENCEPIECE_NAME)
     private fun verifiedMarker(context: Context) = File(File(context.filesDir, DIRECTORY), ".verified")
 
     fun isInstalled(context: Context): Boolean {
         val marker = verifiedMarker(context)
         return modelFile(context).length() in 450_000_000L..500_000_000L &&
-            tokenizerFile(context).length() in 15_000_000L..20_000_000L &&
-            runCatching { marker.readText() == MODEL_SHA256 + "\\n" + TOKENIZER_SHA256 }.getOrDefault(false)
+            sentencePieceFile(context).length() in 4_500_000L..6_000_000L &&
+            runCatching { marker.readText() == MODEL_SHA256 + "\\n" + SENTENCEPIECE_SHA256 }.getOrDefault(false)
     }
 
     fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
@@ -134,7 +128,7 @@ object JarvisSemanticModelManager {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
         downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
-        downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
+        downloadVerified(File(directory, TOKENIZER_NAME), SENTENCEPIECE_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
         progress(100)
     }
