@@ -70,9 +70,15 @@ class JarvisAgentLoop(
                 planner.nextAction(userRequest, evidence.toList())
             } catch (error: Exception) {
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.javaClass.simpleName}")
-            } ?: return JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+            } ?: return if (completed > 0) {
+                JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+            } else {
+                JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
+            }
 
-            if (action.skillId.isBlank() || action.input.length > 4_000 || action.idempotencyKey.isBlank()) {
+            if (action.skillId.isBlank() || action.input.length > 4_000 ||
+                action.idempotencyKey.isBlank() || action.idempotencyKey.length > 160 ||
+                action.idempotencyKey.any { it.isISOControl() }) {
                 return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, completed, "Planner produced an invalid action.")
             }
             if (!seenKeys.add(action.idempotencyKey)) {
