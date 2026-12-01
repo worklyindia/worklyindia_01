@@ -379,8 +379,8 @@ class SpeechDownloadsActivity : Activity() {
                             return@setOnClickListener
                         }
                         val selectedPack = WakeWordEngineFactory.modelPack(selectedId)
-                        if (!WakeWordEngineFactory.isReady(this, selectedId) || !speechManager.isModelTested(selectedPack)) {
-                            Toast.makeText(this, "Download and successfully test the selected replacement engine before deleting the old model.", Toast.LENGTH_LONG).show()
+                        if (!WakeWordEngineFactory.isReady(this, selectedId)) {
+                            Toast.makeText(this, "Download the selected replacement engine before deleting the old model. Testing is optional.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                     }
