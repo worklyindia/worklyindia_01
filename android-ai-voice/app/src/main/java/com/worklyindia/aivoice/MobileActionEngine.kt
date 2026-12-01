@@ -1148,7 +1148,10 @@ ${afterScreen.take(4500)}
             Regex("^(?:open|खोलो|ખોલો)\\s+(.+)$") to "open",
             Regex("^(?:close|बंद करो|બંધ કરો)\\s+(.+)$") to "close",
             Regex("^(?:pause|रोक दो|થોભાવો)\\s+(.+)$") to "pause",
-            Regex("^(?:play|चलाओ|ચાલુ કરો)\\s+(.+)$") to "play"
+            Regex("^(?:play|चलाओ|ચાલુ કરો)\\s+(.+)$") to "play",
+            Regex("^(?:start|शुरू करो|શરૂ કરો)\\s+(.+)$") to "start",
+            Regex("^(?:stop|रोक दो|બંધ કરો)\\s+(.+)$") to "stop",
+            Regex("^(?:dock|घर वापस भेजो|ચાર્જ પર મોકલો)\\s+(.+)$") to "dock"
         )
         val parsed = commands.firstNotNullOfOrNull { (pattern, operation) ->
             pattern.matchEntire(value)?.groupValues?.getOrNull(1)?.trim()
