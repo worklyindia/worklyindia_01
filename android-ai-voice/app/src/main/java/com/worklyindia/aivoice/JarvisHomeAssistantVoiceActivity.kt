@@ -166,8 +166,25 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
     }
 
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+        // Normalize common Hindi/Gujarati device and room words to stable
+        // English tokens so spoken aliases can match HA friendly names.
+        .replace("બેડરૂમની", "bedroom").replace("બેડરૂમ", "bedroom")
+        .replace("શયનખંડ", "bedroom").replace("बेडरूम", "bedroom")
+        .replace("રસોડાની", "kitchen").replace("રસોડું", "kitchen").replace("रसोई", "kitchen")
+        .replace("હોલની", "living room").replace("હોલ", "living room").replace("बैठक", "living room")
+        .replace("લાઇટ", "light").replace("બત્તી", "light").replace("દિવો", "light").replace("लाइट", "light")
+        .replace("પંખો", "fan").replace("પંખા", "fan").replace("પંખો", "fan").replace("पंखा", "fan")
+        .replace("સ્વિચ", "switch").replace("स्विच", "switch")
+        .replace("પડદો", "curtain").replace("पर्दा", "curtain")
+        .replace("દરવાજો", "door").replace("दरवाज़ा", "door").replace("दरवाजा", "door")
+        .replace("તાળું", "lock").replace("ताला", "lock")
+        .replace("એસી", "ac").replace("एसी", "ac").replace("ટીવી", "tv").replace("टीवी", "tv")
+        .replace("अलार्म", "alarm").replace("એલાર્મ", "alarm")
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-        .split(' ').filter { it.isNotBlank() && it !in setOf("the", "my", "please", "मेरी", "મારું") }
+        .split(' ').filter { it.isNotBlank() && it !in setOf(
+            "the", "my", "please", "मेरी", "મારું", "की", "का", "के", "में", "पर",
+            "ની", "નો", "નું", "ના", "માં", "પર"
+        ) }
         .joinToString(" ")
 
     private fun finishAfterDelay() {
