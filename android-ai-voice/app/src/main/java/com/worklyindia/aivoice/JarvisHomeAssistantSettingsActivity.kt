@@ -45,6 +45,7 @@ class JarvisHomeAssistantSettingsActivity : Activity() {
         listOf(endpoint, token, services, entity, domain, service, payload).forEach { root.addView(it) }
         root.addView(button("Save encrypted pairing") { savePairing() })
         root.addView(button("Test connection / read entity") { readEntity() })
+        root.addView(button("Discover available Home Assistant services") { discoverServices() })
         root.addView(button("Review and run one service action") { confirmServiceAction() })
         root.addView(button("Remove pairing and encrypted token") {
             AlertDialog.Builder(this)
@@ -106,6 +107,37 @@ class JarvisHomeAssistantSettingsActivity : Activity() {
                 status.text = result.getOrElse { "Read failed: ${it.message ?: it.javaClass.simpleName}" }.take(4_000)
             }
         }.start()
+    }
+
+    private fun discoverServices() {
+        val connection = JarvisHomeAssistantStore.load(this)
+        if (connection == null) { status.text = "Save a valid pairing first."; return }
+        status.text = "Reading installed Home Assistant domains and services…"
+        Thread({
+            val result = runCatching {
+                val response = JarvisHomeAssistantClient(
+                    connection.endpoint, { connection.token }, connection.allowedServices,
+                    { _, _, _ -> false }
+                ).listServices()
+                val domains = org.json.JSONArray(response.body)
+                val rows = mutableListOf<String>()
+                for (index in 0 until domains.length()) {
+                    val domain = domains.optJSONObject(index) ?: continue
+                    val name = domain.optString("domain")
+                    val services = domain.optJSONObject("services") ?: continue
+                    val keys = services.keys().asSequence().toList().sorted()
+                    if (name.isNotBlank() && keys.isNotEmpty()) rows += "$name: ${keys.joinToString(", ")}"
+                }
+                require(rows.isNotEmpty()) { "Home Assistant returned no service catalogue." }
+                rows.joinToString("\n").take(12_000)
+            }
+            runOnUiThread {
+                status.text = result.fold(
+                    { "Installed services (only explicitly allow-list services before use):\n$it" },
+                    { "Service discovery failed: ${it.message ?: it.javaClass.simpleName}" }
+                )
+            }
+        }, "JARVIS-ha-service-discovery").start()
     }
 
     private fun confirmServiceAction() {
