@@ -57,7 +57,7 @@ class JarvisMcpSettingsActivity : Activity() {
         textSize = 14f
         if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         else inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
-        singleLine = !secret
+        setSingleLine(!secret)
     }
 
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
