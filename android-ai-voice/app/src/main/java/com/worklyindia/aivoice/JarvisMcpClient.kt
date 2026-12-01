@@ -105,7 +105,18 @@ class JarvisMcpClient(
 
     private fun validateSchemaValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
         require(depth <= 8) { "MCP schema nesting is too deep at $path." }
-        require(!schema.has("\$ref")) { "MCP schema references are not supported at $path." }
+        val supportedKeys = setOf(
+            "type", "required", "additionalProperties", "enum", "minimum", "maximum",
+            "minLength", "maxLength", "minItems", "maxItems", "properties", "items"
+        )
+        val schemaKeys = schema.keys()
+        while (schemaKeys.hasNext()) {
+            val key = schemaKeys.next()
+            require(key in supportedKeys) { "Unsupported MCP schema keyword '$key' at $path." }
+        }
+        if (schema.has("additionalProperties")) {
+            require(schema.opt("additionalProperties") is Boolean) { "MCP additionalProperties must be boolean at $path." }
+        }
         val type = schema.opt("type")
         val valid = when (type) {
             null -> true
@@ -113,8 +124,8 @@ class JarvisMcpClient(
             "array" -> value is JSONArray
             "string" -> value is String
             "boolean" -> value is Boolean
-            "integer" -> value is Int || value is Long
-            "number" -> value is Number
+            "integer" -> value is Number && value.toDouble().isFinite() && value.toDouble() % 1.0 == 0.0
+            "number" -> value is Number && value.toDouble().isFinite()
             "null" -> value == null || value === JSONObject.NULL
             else -> false
         }
@@ -130,8 +141,9 @@ class JarvisMcpClient(
                 require(value.length() <= 100) { "Too many MCP object properties at $path." }
                 val required = schema.optJSONArray("required") ?: JSONArray()
                 for (i in 0 until required.length()) {
-                    val key = required.optString(i)
-                    require(value.has(key) && !value.isNull(key)) { "Missing required MCP argument: $path.$key" }
+                    val rawKey = required.opt(i)
+                    require(rawKey is String && rawKey.isNotBlank()) { "Invalid required MCP property at $path." }
+                    require(value.has(rawKey) && !value.isNull(rawKey)) { "Missing required MCP argument: $path.$rawKey" }
                 }
                 val properties = schema.optJSONObject("properties") ?: JSONObject()
                 val keys = value.keys()
@@ -158,9 +170,6 @@ class JarvisMcpClient(
             is String -> {
                 require(value.length <= schema.optInt("maxLength", 32_000)) { "String is too long at $path." }
                 require(value.length >= schema.optInt("minLength", 0)) { "String is too short at $path." }
-                require(!schema.has("pattern") && !schema.has("format")) {
-                    "MCP schema pattern/format validation is unsupported at $path."
-                }
             }
             is Number -> {
                 val number = value.toDouble()
