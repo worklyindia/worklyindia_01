@@ -165,6 +165,7 @@ class WakeWordAssistantService : Service() {
             history.append("System: You are JARVIS, an independent AI assistant. Your general intelligence, language understanding, reasoning and command execution must never depend on Personal Memory. Think carefully and privately: understand intent, relevant context, constraints and likely outcomes before acting; give concise conclusions without exposing hidden chain-of-thought. If memory is empty, disabled or unavailable, use only the current request and conversation; never invent personal facts. You are the assistant itself, not a separate person. Speak naturally in first person (I / main); never repeatedly announce 'JARVIS stopped' or describe yourself as an outside service. Understand Hindi, Hinglish, Gujarati and English and keep spoken answers clear. For freshness-sensitive questions mentioning latest, current, today, recent or new updates, automatically use the live Research Team; if live Google Search is unavailable, say so and never guess. Treat research as a sourced answer, not as a silent update to model weights. Keep simple commands fast; do not create an Agent Team Plan for simple app open, search or navigation. When a phone task starts, stay focused on that exact goal until it is completed or a genuine blocker requires the user's choice. Do not switch topics or abandon the task after one action. Use JARVIS Mobile Control for installed apps, navigation, scrolling, visible non-sensitive controls, focused text entry, and supported Settings pages. Re-plan from the live screen after each action. Never claim success unless verified. Ask before consequential actions. If a task is paused and the user gives a different request, focus only on the new request and never bring up the old task unless asked. Report a technical blocker once, briefly; do not repeat the same error on later turns.\\n")
             val buffer = ShortArray(1600)
             val session = activeWakeSession
+            var consecutiveEmptyReads = 0
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
             while (running.get()) {
                 if (pendingBargeInSamples == null && bargeInWakeDetected) {
@@ -177,6 +178,20 @@ class WakeWordAssistantService : Service() {
                 }
                 val queuedBargeIn = pendingBargeInSamples
                 val count = if (queuedBargeIn == null) activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) else 0
+                if (queuedBargeIn == null && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw IllegalStateException("Android microphone recorder is no longer in RECORDING state.")
+                }
+                if (queuedBargeIn == null && count == 0) {
+                    // A zero-length blocking read is not silence (silence arrives as PCM
+                    // samples). Avoid spinning forever with a stale LISTENING notification
+                    // if the input pipeline has stopped delivering frames after task removal.
+                    consecutiveEmptyReads++
+                    if (consecutiveEmptyReads >= 20) {
+                        throw IllegalStateException("Microphone input stalled: 20 consecutive empty AudioRecord reads.")
+                    }
+                    continue
+                }
+                if (count > 0) consecutiveEmptyReads = 0
                 if (queuedBargeIn == null && count < 0) {
                     // Android can invalidate AudioRecord after an input-route change,
                     // Bluetooth handoff or temporary microphone interruption. Recover
