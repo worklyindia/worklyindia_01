@@ -82,7 +82,9 @@ class JarvisMcpSettingsActivity : Activity() {
                     val discovered = client.listTools(server)
                     val missing = allowed - discovered.map { it.name }.toSet()
                     require(missing.isEmpty()) { "Allow-listed tools were not advertised: ${missing.joinToString()}" }
-                    "Connected · protocol ${initialized.optString("protocolVersion")} · ${discovered.size} tools discovered · ${allowed.size} allow-listed"
+                    "Connected · protocol ${initialized.optString("protocolVersion")}\nDiscovered: " +
+                        discovered.joinToString { it.name + if (it.readOnlyHint) " (read-only)" else " (not auto-runnable)" } +
+                        "\nAllow-listed: ${allowed.joinToString()}"
                 }
                 runOnUiThread {
                     status.text = result.getOrElse { "Connection failed: ${it.message ?: it.javaClass.simpleName}" }
@@ -125,6 +127,12 @@ class JarvisMcpSettingsActivity : Activity() {
                     }
                     runOnUiThread { status.text = result.getOrElse { "MCP test failed: ${it.message}" } }
                 }.start()
+            })
+            row.addView(button("Remove saved bearer credential") {
+                if (JarvisMcpServerStore.removeCredential(this, entry.endpoint)) {
+                    refreshServers()
+                    status.text = "Encrypted bearer credential removed."
+                } else status.text = "No saved credential to remove."
             })
             row.addView(button("Remove trusted server") {
                 AlertDialog.Builder(this)
