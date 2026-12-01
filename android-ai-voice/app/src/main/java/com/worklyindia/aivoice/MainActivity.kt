@@ -17,6 +17,13 @@ import com.airbnb.lottie.LottieAnimationView
 class MainActivity : Activity() {
     private var dark = false
     private var signalAnimationView: LottieAnimationView? = null
+    private var voicePreviewView: TextView? = null
+    private var voicePreviewReceiverRegistered = false
+    private val voicePreviewReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            renderVoicePreview()
+        }
+    }
     private val bg get() = if (dark) 0xFF0B1220.toInt() else 0xFFF4F7FF.toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,6 +71,25 @@ class MainActivity : Activity() {
             isClickable = true; isFocusable = true
             setOnClickListener { startActivity(Intent(this@MainActivity, JarvisSetupActivity::class.java)) }
         }, LinearLayout.LayoutParams(-1, dp(58)))
+        // Live JARVIS transcript: shows the exact recognized command until a reply arrives.
+        val voicePreview = TextView(this).apply {
+            textSize = 14f
+            setTextColor(if (dark) 0xFFEAF2FF.toInt() else 0xFF17324F.toInt())
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            maxLines = 5
+            visibility = android.view.View.GONE
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (dark) 0xFF172B43.toInt() else 0xFFE7F1FF.toInt())
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), if (dark) 0xFF345477.toInt() else 0xFFB9D4F5.toInt())
+            }
+            contentDescription = "Live JARVIS voice input and AI reply"
+        }
+        voicePreviewView = voicePreview
+        root.addView(voicePreview, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(dp(16), dp(4), dp(16), dp(8))
+        })
+
         // Center animation occupies the free space between system bars and bottom action.
         val signalAnimation = LottieAnimationView(this).apply {
             setAnimation("AI_Chatwork_Jarvis_3D_GIF_v5.json")
@@ -224,11 +250,43 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         signalAnimationView?.resumeAnimation()
+        registerVoicePreviewReceiver()
+        renderVoicePreview()
     }
 
     override fun onPause() {
         signalAnimationView?.pauseAnimation()
+        if (voicePreviewReceiverRegistered) {
+            runCatching { unregisterReceiver(voicePreviewReceiver) }
+            voicePreviewReceiverRegistered = false
+        }
         super.onPause()
+    }
+
+    private fun registerVoicePreviewReceiver() {
+        if (voicePreviewReceiverRegistered) return
+        val filter = android.content.IntentFilter(WakeWordAssistantService.ACTION_VOICE_PREVIEW_UPDATED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(voicePreviewReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(voicePreviewReceiver, filter)
+        }
+        voicePreviewReceiverRegistered = true
+    }
+
+    private fun renderVoicePreview() {
+        val view = voicePreviewView ?: return
+        val prefs = getSharedPreferences(WakeWordAssistantService.PREFS, MODE_PRIVATE)
+        val stage = prefs.getString(WakeWordAssistantService.KEY_VOICE_PREVIEW_STAGE, "").orEmpty()
+        val content = prefs.getString(WakeWordAssistantService.KEY_VOICE_PREVIEW_TEXT, "").orEmpty()
+        if (stage.isBlank() || content.isBlank()) {
+            view.visibility = android.view.View.GONE
+            view.text = ""
+            return
+        }
+        view.text = (if (stage == "INPUT") "🎙 Aapne bola · AI input\\n" else "🤖 JARVIS reply\\n") + content
+        view.visibility = android.view.View.VISIBLE
     }
 
     override fun onDestroy() {
