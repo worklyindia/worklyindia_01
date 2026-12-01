@@ -1648,7 +1648,6 @@ ${afterScreen.take(4500)}
         if (report.outcome != JarvisAgentOutcome.COMPLETED && output.isBlank()) {
             output = report.detail
         }
-        val actionMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
         if ((report.outcome == JarvisAgentOutcome.FAILED || report.outcome == JarvisAgentOutcome.TIMED_OUT) &&
             !output.contains("user confirmation", ignoreCase = true)
         ) {
