@@ -35,6 +35,9 @@ class JarvisHomeAssistantClient(
         }
     }
 
+    /** Read the entity catalogue for explicit, unique friendly-name resolution. */
+    fun listStates(): Result = request("GET", "/api/states", null)
+
     fun getState(entityId: String): Result {
         require(entityId.matches(ENTITY_ID)) { "Invalid Home Assistant entity id." }
         return request("GET", "/api/states/" + pathSegment(entityId), null)
