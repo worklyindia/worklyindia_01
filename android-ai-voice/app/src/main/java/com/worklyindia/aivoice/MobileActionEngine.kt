@@ -1469,8 +1469,9 @@ ${afterScreen.take(4500)}
             version = 1,
             description = "Execute one validated ${action.type} action and independently verify its result",
             requiredCapabilities = setOf(capability),
-            risk = if (action.type == "mcp_call") JarvisSkillRisk.SENSITIVE else JarvisSkillRisk.REVERSIBLE,
-            requiresConfirmation = action.type == "mcp_call"
+            risk = JarvisSkillRisk.REVERSIBLE,
+            // MCP write approval is performed by the dedicated Activity before the remote call.
+            requiresConfirmation = false
         )
         if (registry.find(skillId) == null) registry.register(descriptor) else registry.replace(descriptor)
         var output = ""
