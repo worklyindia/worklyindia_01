@@ -33,6 +33,9 @@ class OfflineAiEngine {
         if (!file.isFile || file.length() < MIN_VALID_MODEL_BYTES) {
             throw IllegalStateException("The offline AI model file is missing or incomplete.")
         }
+        // Release the E5 ONNX session before loading a multi-GB local LLM.
+        // The two runtimes must not compete for memory on 6 GB handsets.
+        JarvisSemanticRuntime.close()
         // Drop reclaimable Java/native caches before mapping the multi-GB GGUF.
         // The weights are memory-mapped by llama.cpp (no mlock), so Android may
         // reclaim clean pages under pressure instead of pinning the whole model.
