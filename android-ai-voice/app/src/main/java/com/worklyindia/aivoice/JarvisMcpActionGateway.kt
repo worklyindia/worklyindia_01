@@ -84,7 +84,7 @@ class JarvisMcpActionGateway(private val context: Context) {
     private fun trustedEntry(endpoint: String): JarvisMcpServerStore.Entry {
         val normalized = endpoint.trim().trimEnd('/')
         require(normalized.startsWith("https://", true)) { "PC MCP server must use HTTPS." }
-        return JarvisMcpServerStore.list(context).singleOrNull { it.endpoint == normalized }
+        return JarvisMcpServerStore.list(context).singleOrNull { it.endpoint.equals(normalized, ignoreCase = true) }
             ?: error("Pair this PC MCP endpoint in JARVIS MCP Connections before using it.")
     }
 
