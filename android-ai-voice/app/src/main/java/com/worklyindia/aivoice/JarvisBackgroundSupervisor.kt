@@ -1,6 +1,12 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.os.Build
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -33,6 +39,7 @@ class JarvisBackgroundSupervisor(
                     .putLong("last_recovered_at", System.currentTimeMillis())
                     .putString("last_recovered_task", task.id)
                     .apply()
+                notifyPausedTask(task.id)
             }
             Result.success()
         } catch (_: IllegalStateException) {
@@ -40,6 +47,42 @@ class JarvisBackgroundSupervisor(
         } catch (_: Exception) {
             Result.retry()
         }
+    }
+
+
+    private fun notifyPausedTask(taskId: String) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channelId = "jarvis_background_tasks"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(
+                channelId, "JARVIS background tasks", NotificationManager.IMPORTANCE_DEFAULT
+            ))
+        }
+        val intent = Intent(applicationContext, AssistantToolsActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pending = PendingIntent.getActivity(
+            applicationContext, 9032, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(applicationContext, channelId)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("JARVIS task paused safely")
+                .setContentText("Open Background Tasks to review and resume after checking the phone screen.")
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(applicationContext)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle("JARVIS task paused safely")
+                .setContentText("Open Background Tasks to review and resume after checking the phone screen.")
+                .setContentIntent(pending)
+                .setAutoCancel(true)
+                .build()
+        }
+        manager.notify(9032, notification)
     }
 
     companion object {
