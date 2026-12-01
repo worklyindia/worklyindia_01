@@ -204,57 +204,33 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
 
         val specialistTeams = assigned.filter { it.id in setOf("research", "writing", "developer") }
         val workingTeams = if (specialistTeams.isEmpty()) assigned else specialistTeams
-        // Independent specialist assignments run concurrently, capped at three to protect phone memory and API quotas.
-        val pool = java.util.concurrent.Executors.newFixedThreadPool(minOf(3, workingTeams.size.coerceAtLeast(1)))
-        val specialistResults = try {
-            val futures = workingTeams.map { specialist ->
-                pool.submit(java.util.concurrent.Callable {
-                    val specialistPrompt = when (specialist.id) {
-                "developer" -> """
-You are JARVIS Technical Manager. Analyze this task using only the request and the specialist handoff.
-Task: $goal
-Give a practical diagnosis, steps and code/configuration as a draft if relevant. Never claim GitHub was accessed, files changed, a build ran or a device was tested. State missing evidence.
-"""
-                "research" -> JarvisSettingsStore.generateResearchReply(context, """
-You are JARVIS Research Manager. Answer this request using live Google Search.
-Task: $goal
-Prefer authoritative and recent sources. Summarize findings in the user's language, include source links returned by search, and flag unresolved uncertainty. Never invent citations, links, prices or dates.
-""".trimIndent(), config)
-                "writing" -> """
-You are JARVIS Communication Manager. Produce the requested writing deliverable: $goal
-Use the user's language and requested tone. Use relevant handoff details, but do not invent facts. Return the finished usable text only. Do not claim it was sent, posted or delivered.
-"""
-                else -> ""
-            }.trimIndent()
-                    JarvisSettingsStore.generateReply(context, specialistPrompt, config)
-                })
+        // One consolidated inference request replaces concurrent specialist calls plus a separate review call.
+        // This protects free-tier RPM/TPM quotas and avoids queued requests timing out on-device.
+        val research = if ("research" in ids) {
+            JarvisSettingsStore.generateResearchReply(context, """
+                Research this task using live Google Search. Task: $goal
+                Prefer authoritative, current sources. Return concise findings and exact source links returned by search.
+                Never invent citations, links, prices or dates.
+            """.trimIndent(), config)
+        } else null
+        val specialistInstructions = workingTeams.joinToString("\n") { team ->
+            when (team.id) {
+                "developer" -> "- Technical Manager: diagnose accurately; give practical steps and code/configuration drafts when relevant. Never claim repository, build, file or device access unless confirmed."
+                "writing" -> "- Communication Manager: produce the requested finished writing deliverable in the user's language and tone. Do not claim it was sent, posted or delivered."
+                "research" -> "- Research Manager: use only supplied live research findings, distinguish verified facts from uncertainty, and preserve source links."
+                else -> "- " + team.title + ": provide practical, task-specific help."
             }
-            futures.mapIndexed { index, future ->
-                val specialist = workingTeams[index]
-                runCatching { "${specialist.title}: " + future.get(55, java.util.concurrent.TimeUnit.SECONDS) }
-                    .getOrElse { error ->
-                        JarvisErrorReporter.report(context, error, "specialist_${specialist.id}")
-                        "${specialist.title}: FAILED — ${error.message ?: error.javaClass.simpleName}"
-                    }
-            }
-        } finally {
-            pool.shutdownNow()
         }
-        var teamOutput = specialistResults.joinToString("\n\n")
-        if (teamOutput.isBlank()) {
-            val prompt = "You are JARVIS Operations Manager. Help with this task in the user's language: $goal. Give actionable help and state any missing capability or permission."
-            teamOutput = JarvisSettingsStore.generateReply(context, prompt, config)
-        }
-        val finalOutput = if (assigned.size > 1) {
-            val reviewPrompt = """
-You are JARVIS Operations Manager reviewing work from: ${assigned.joinToString { it.title }}.
-Original request: $goal
-Specialist team handoff:
-${teamOutput.take(5000)}
-Check relevance, consistency, language and unsupported claims. Keep useful details, fix contradictions and return a concise final answer in the user's language. Never invent execution or verification.
-""".trimIndent()
-            JarvisSettingsStore.generateReply(context, reviewPrompt, config)
-        } else teamOutput
+        val researchHandoff = research?.let { "Verified live research handoff:\n" + it.take(6500) }.orEmpty()
+        val specialistPrompt = """
+            You are JARVIS Operations Manager coordinating these specialist roles:
+            $specialistInstructions
+            Original user task: $goal
+            $researchHandoff
+            Produce one consolidated, useful result in the user's language. Do the actual requested reasoning, not a plan to do it later.
+            Keep it concise but complete. State real limitations or required user input. Do not invent completed actions, tool access, citations or verification.
+        """.trimIndent()
+        val finalOutput = JarvisSettingsStore.generateReply(context, specialistPrompt, config)
         return when {
             "developer" in ids -> Outcome("NEEDS_USER", "Technical Manager report (draft only; repository/build access is not available inside the phone app): $finalOutput")
             "schedule" in ids -> Outcome("NEEDS_USER", "Planning Manager report (no reminder/calendar event was created): $finalOutput")
