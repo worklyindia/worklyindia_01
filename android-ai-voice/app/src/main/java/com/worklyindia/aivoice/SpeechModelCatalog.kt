@@ -47,6 +47,30 @@ object SpeechModelCatalog {
             )
         )
     )
+    /**
+     * Hark's offline US-English PocketSphinx acoustic model and dictionary.
+     * Assets are pinned to an immutable upstream commit and downloaded on demand.
+     */
+    private const val HARK_ASSET_BASE = "https://raw.githubusercontent.com/tuckercr/wakewordapp/ac535d2a163973ea9d2f2a78ad5fcf73a7871202/app/src/main/assets/sync/models"
+    fun pocketSphinxWakeWord(): Pack = Pack(
+        id = "chatwork-wake-word-pocketsphinx-en",
+        title = "ChatWork Wake Word · PocketSphinx English (Hark)",
+        languageCode = "en",
+        license = "CMUSphinx model assets; see upstream Hark and CMUSphinx license notices",
+        repository = "tuckercr/wakewordapp · Hark · PocketSphinx en-us-ptm",
+        files = listOf(
+            ModelFile("models/en-us-ptm/en-phone.dmp", "$HARK_ASSET_BASE/en-us-ptm/en-phone.dmp", 160_044L),
+            ModelFile("models/en-us-ptm/feat.params", "$HARK_ASSET_BASE/en-us-ptm/feat.params", 165L),
+            ModelFile("models/en-us-ptm/mdef", "$HARK_ASSET_BASE/en-us-ptm/mdef", 2_959_176L),
+            ModelFile("models/en-us-ptm/means", "$HARK_ASSET_BASE/en-us-ptm/means", 838_732L),
+            ModelFile("models/en-us-ptm/noisedict", "$HARK_ASSET_BASE/en-us-ptm/noisedict", 56L),
+            ModelFile("models/en-us-ptm/sendump", "$HARK_ASSET_BASE/en-us-ptm/sendump", 1_969_024L),
+            ModelFile("models/en-us-ptm/transition_matrices", "$HARK_ASSET_BASE/en-us-ptm/transition_matrices", 2_080L),
+            ModelFile("models/en-us-ptm/variances", "$HARK_ASSET_BASE/en-us-ptm/variances", 838_732L),
+            ModelFile("models/lm/words.dic", "$HARK_ASSET_BASE/lm/words.dic", 3_240_491L)
+        )
+    )
+
     private const val INDICCONFORMER = "https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx/resolve/main"
     private const val TINY_GU = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-gujarati/resolve/main"
     private const val TINY_HI = "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi/resolve/main"
