@@ -46,7 +46,7 @@ class JarvisE5OnnxEmbedder(
 
     override fun embed(text: String): FloatArray = embedPrefixed("passage: ", text)
 
-    fun embedQuery(text: String): FloatArray = embedPrefixed("query: ", text)
+    override fun embedQuery(text: String): FloatArray = embedPrefixed("query: ", text)
 
     private fun embedPrefixed(prefix: String, text: String): FloatArray {
         require(text.isNotBlank()) { "Embedding text cannot be blank." }
