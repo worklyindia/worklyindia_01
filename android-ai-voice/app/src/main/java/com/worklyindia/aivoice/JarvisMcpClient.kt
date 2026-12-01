@@ -99,7 +99,7 @@ class JarvisMcpClient(
 
     private fun validateSchemaValue(schema: JSONObject, value: Any?, path: String, depth: Int) {
         require(depth <= 8) { "MCP schema nesting is too deep at $path." }
-        require(!schema.has("\\$ref")) { "MCP schema references are not supported at $path." }
+        require(!schema.has("\$ref")) { "MCP schema references are not supported at $path." }
         val type = schema.opt("type")
         val valid = when (type) {
             null -> true
