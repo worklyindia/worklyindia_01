@@ -42,4 +42,30 @@ class JarvisFallbackOrderTest {
         assertEquals(false, isRetryableJarvisProviderFailure("HTTP 401: invalid API key"))
         assertEquals(false, isRetryableJarvisProviderFailure("HTTP 429: quota exceeded"))
     }
+
+    @Test
+    fun qwenBudgetIncludesModelSizeAndRuntimeHeadroom() {
+        assertEquals(
+            3_573_741_824L,
+            requiredQwenAvailableRam(2_500_000_000L, 512L * 1024L * 1024L)
+        )
+    }
+
+    @Test
+    fun qwenBudgetHonorsLargerCatalogMinimum() {
+        assertEquals(
+            5L * 1024L * 1024L * 1024L,
+            requiredQwenAvailableRam(2_500_000_000L, 5L * 1024L * 1024L * 1024L)
+        )
+    }
+
+    @Test
+    fun qwenBudgetSaturatesInsteadOfOverflowing() {
+        assertEquals(Long.MAX_VALUE, requiredQwenAvailableRam(Long.MAX_VALUE, 0L))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun qwenBudgetRejectsNegativeModelSize() {
+        requiredQwenAvailableRam(-1L, 0L)
+    }
 }
