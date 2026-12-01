@@ -72,7 +72,7 @@ class AssistantToolsActivity : Activity() {
         addButton("Add event to phone calendar") { addCalendarEvent() }
         addButton("JARVIS MCP Connections · Servers & Tools") { startActivity(Intent(this, JarvisMcpSettingsActivity::class.java)) }
         addButton("JARVIS Background Tasks · Status & Controls") { showBackgroundTaskControls() }
-        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java))
+        addButton("JARVIS Mobile Control") { startActivity(Intent(this, MobileControlActivity::class.java)) }
         addButton("Open an installed app") { showApps() }
         addButton("Back") { finish() }
         setContentView(android.widget.ScrollView(this).apply {
