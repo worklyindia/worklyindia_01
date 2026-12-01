@@ -61,7 +61,7 @@ class JarvisHomeAssistantSettingsActivity : Activity() {
         status = TextView(this).apply { textSize = 14f }
         root.addView(status)
         root.addView(button("Back") { finish() })
-        setContentView(ScrollView(this).apply { addView(root) })
+        setContentView(JarvisUiStyle.scrollView(this, root))
         JarvisHomeAssistantStore.load(this)?.let { saved ->
             endpoint.setText(saved.endpoint)
             services.setText(saved.allowedServices.sorted().joinToString(","))
