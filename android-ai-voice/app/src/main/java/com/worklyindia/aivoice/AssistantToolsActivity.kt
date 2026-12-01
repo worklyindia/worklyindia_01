@@ -253,6 +253,7 @@ class AssistantToolsActivity : Activity() {
             "Thermal status: $thermal\n" +
             "E5 session active: ${profile.embeddingSessionActive}\n" +
             "ASR / Indic TTS model active: ${profile.speechModelActive}\n" +
+            "Gujarati / Hindi / Latin OCR active: ${profile.ocrActive}\n" +
             "Local Qwen active/reserved: ${profile.localLlmActive}\n\n" +
             "E5 admission: ${embeddingFailure ?: "Allowed by current RAM/thermal snapshot"}\n" +
             "Qwen admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
