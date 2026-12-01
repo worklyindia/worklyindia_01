@@ -73,7 +73,9 @@ class JarvisAgentLoop(
         monotonicNowNanos: () -> Long = System::nanoTime
     ): JarvisAgentReport {
         require(maxDurationMs in 1L..3_600_000L) { "AgentLoop deadline must be between 1 ms and 60 minutes." }
-        if (userRequest.isBlank()) return JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Empty request.")
+        JarvisAdvancedCorePolicy.validateGoal(userRequest)?.let {
+            return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, 0, it)
+        }
         val startedAtNanos = monotonicNowNanos()
         val maxDurationNanos = maxDurationMs * 1_000_000L
         var completed = 0
