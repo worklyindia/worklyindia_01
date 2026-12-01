@@ -66,6 +66,25 @@ object JarvisAgentTaskManager {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ACTIVE_KEY, null)?.let(::decode)
 
+    /** Remove a stale paused task when a genuinely new request arrives. */
+    @Synchronized
+    fun discardPaused(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val active = current(context) ?: return false
+        if (active.state != State.PAUSED) return false
+        val old = runCatching { JSONArray(prefs.getString(HISTORY_KEY, "[]") ?: "[]") }
+            .getOrElse { JSONArray() }
+        val kept = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("id") != active.id) kept.put(item)
+        }
+        check(prefs.edit().remove(ACTIVE_KEY).putString(HISTORY_KEY, kept.toString()).commit()) {
+            "Could not clear the superseded paused task."
+        }
+        return true
+    }
+
     @Synchronized
     fun appendSteps(context: Context, stepTitles: List<String>): Task =
         updateTask(context) { task ->
