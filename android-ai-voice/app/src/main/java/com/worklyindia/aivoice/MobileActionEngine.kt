@@ -208,6 +208,90 @@ object MobileActionEngine {
         if (MobileControlServiceRegistry.service == null) {
             return "JARVIS Mobile Control is not connected. Open Assistant Tools → JARVIS Mobile Control and enable its Accessibility permission first."
         }
+        val registry = JarvisSkillRegistry()
+        registry.register(
+            JarvisSkillDescriptor(
+                id = "mobile.adaptive_task",
+                version = 1,
+                description = "Run the existing screen-aware Android task planner and verify its final goal",
+                requiredCapabilities = setOf("accessibility.connected"),
+                risk = JarvisSkillRisk.REVERSIBLE,
+                requiresConfirmation = false
+            )
+        )
+        var actionResponse: String? = null
+        val planner = object : JarvisActionPlanner {
+            private var emitted = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (emitted) return null
+                emitted = true
+                return JarvisPlannedAction(
+                    skillId = "mobile.adaptive_task",
+                    input = spokenRequest,
+                    risk = JarvisActionRisk.REVERSIBLE,
+                    idempotencyKey = java.util.UUID.randomUUID().toString()
+                )
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor): Boolean =
+                MobileControlServiceRegistry.service != null
+
+            override fun execute(
+                skill: JarvisSkillDescriptor,
+                input: String,
+                idempotencyKey: String
+            ): JarvisActionResult {
+                actionResponse = executeAdaptiveLegacy(context, input, config)
+                return JarvisActionResult(
+                    accepted = !actionResponse.isNullOrBlank(),
+                    detail = actionResponse.orEmpty().take(800)
+                )
+            }
+
+            override fun verify(
+                skill: JarvisSkillDescriptor,
+                input: String,
+                result: JarvisActionResult
+            ): JarvisVerification {
+                val task = JarvisAgentTaskManager.current(context)
+                val completed = task?.state == JarvisAgentTaskManager.State.COMPLETED
+                return JarvisVerification(
+                    verified = completed,
+                    evidence = if (completed) {
+                        "Existing JARVIS task journal records COMPLETED after its final screen verification."
+                    } else {
+                        "The existing Android agent did not verify its final goal; task state is ${task?.state ?: "not recorded"}. " +
+                            actionResponse.orEmpty().take(250)
+                    }
+                )
+            }
+        }
+        val loop = JarvisAgentLoop(
+            registry = registry,
+            planner = planner,
+            executor = executor,
+            confirmation = object : JarvisConfirmationGate {
+                override fun isConfirmed(action: JarvisPlannedAction) = false
+            },
+            maxActions = 1
+        )
+        val report = loop.run(spokenRequest)
+        return if (report.outcome == JarvisAgentOutcome.COMPLETED) {
+            actionResponse
+        } else {
+            actionResponse?.takeIf { it.isNotBlank() } ?: report.detail
+        }
+    }
+
+    private fun executeAdaptiveLegacy(
+        context: Context,
+        spokenRequest: String,
+        config: JarvisSettingsStore.Config
+    ): String? {
+        if (MobileControlServiceRegistry.service == null) {
+            return "JARVIS Mobile Control is not connected. Open Assistant Tools → JARVIS Mobile Control and enable its Accessibility permission first."
+        }
         val existing = JarvisAgentTaskManager.current(context)
         val normalizedRequest = spokenRequest.trim().lowercase(Locale.ROOT)
         if (existing?.state == JarvisAgentTaskManager.State.PAUSED &&
@@ -539,7 +623,7 @@ ${screen.take(6500)}
         // Persist the checkpoint boundary as PAUSED, then immediately resume
         // through the normal recovery path. The next pass re-reads the live screen.
         JarvisAgentTaskManager.pause(context, "Continuing automatically at the next checkpoint batch.")
-        return executeAdaptive(context, "continue task", config)
+        return executeAdaptiveLegacy(context, "continue task", config)
             ?: "JARVIS paused at a safe checkpoint. Review the current screen before continuing."
     }
 
