@@ -1,0 +1,143 @@
+package com.worklyindia.aivoice
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.util.Locale
+
+/** User-controlled HTTPS MCP trust, bearer token storage, discovery and allow-list UI. */
+class JarvisMcpSettingsActivity : Activity() {
+    private lateinit var endpointInput: EditText
+    private lateinit var toolsInput: EditText
+    private lateinit var tokenInput: EditText
+    private lateinit var status: TextView
+    private lateinit var serverList: LinearLayout
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 20, 20, 24)
+        }
+        root.addView(TextView(this).apply {
+            text = "JARVIS MCP Connections"
+            textSize = 22f
+        })
+        root.addView(TextView(this).apply {
+            text = "Only add servers you trust. Tool names are explicitly allow-listed. Remote tool descriptions and outputs are untrusted data."
+            textSize = 14f
+        })
+        endpointInput = field("HTTPS server endpoint, e.g. https://mcp.example.com/mcp")
+        toolsInput = field("Allowed tool names, comma separated")
+        tokenInput = field("Optional bearer token (encrypted with Android Keystore)", true)
+        root.addView(endpointInput)
+        root.addView(toolsInput)
+        root.addView(tokenInput)
+        root.addView(button("Save server and test connection") { saveAndTest() })
+        root.addView(button("Refresh saved servers") { refreshServers() })
+        status = TextView(this).apply { textSize = 14f }
+        root.addView(status)
+        serverList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(serverList)
+        root.addView(button("Back") { finish() })
+        setContentView(ScrollView(this).apply { addView(root) })
+        refreshServers()
+    }
+
+    private fun field(hintText: String, secret: Boolean = false) = EditText(this).apply {
+        hint = hintText
+        textSize = 14f
+        if (secret) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        else inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        singleLine = !secret
+    }
+
+    private fun button(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        setOnClickListener { action() }
+    }
+
+    private fun saveAndTest() {
+        val endpoint = endpointInput.text.toString().trim()
+        val allowed = toolsInput.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val token = tokenInput.text.toString().trim().takeIf { it.isNotBlank() }
+        try {
+            JarvisMcpServerStore.save(this, endpoint, allowed, token)
+            tokenInput.text?.clear()
+            refreshServers()
+            status.text = "Saved trusted endpoint. Testing MCP initialize and tools/list…"
+            Thread {
+                val result = runCatching {
+                    val client = client()
+                    val server = JarvisMcpClient.Server(endpoint, allowed)
+                    val initialized = client.initialize(server)
+                    val discovered = client.listTools(server)
+                    val missing = allowed - discovered.map { it.name }.toSet()
+                    require(missing.isEmpty()) { "Allow-listed tools were not advertised: ${missing.joinToString()}" }
+                    "Connected · protocol ${initialized.optString("protocolVersion")} · ${discovered.size} tools discovered · ${allowed.size} allow-listed"
+                }
+                runOnUiThread {
+                    status.text = result.getOrElse { "Connection failed: ${it.message ?: it.javaClass.simpleName}" }
+                    Toast.makeText(this, status.text, Toast.LENGTH_LONG).show()
+                }
+            }.start()
+        } catch (error: Exception) {
+            status.text = error.message ?: "Invalid MCP server settings."
+        }
+    }
+
+    private fun client() = JarvisMcpClient(
+        trustedServers = JarvisMcpServerStore.trustedEndpoints(this),
+        authorizationHeader = { endpoint -> JarvisMcpServerStore.authorizationHeader(this, endpoint) }
+    )
+
+    private fun refreshServers() {
+        serverList.removeAllViews()
+        val entries = JarvisMcpServerStore.list(this)
+        if (entries.isEmpty()) {
+            serverList.addView(TextView(this).apply { text = "No MCP servers trusted yet." })
+            return
+        }
+        entries.forEach { entry ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            row.addView(TextView(this).apply {
+                text = entry.endpoint + "\nAllowed: " + entry.allowedTools.sorted().joinToString() +
+                    "\nBearer credential: " + if (entry.hasCredential) "stored encrypted" else "not configured"
+                textSize = 13f
+            })
+            row.addView(button("Test connection") {
+                status.text = "Testing ${entry.endpoint}…"
+                Thread {
+                    val result = runCatching {
+                        val server = JarvisMcpClient.Server(entry.endpoint, entry.allowedTools)
+                        val mcp = client()
+                        val init = mcp.initialize(server)
+                        val tools = mcp.listTools(server)
+                        "Connected · ${init.optString("protocolVersion")} · ${tools.size} tools advertised"
+                    }
+                    runOnUiThread { status.text = result.getOrElse { "MCP test failed: ${it.message}" } }
+                }.start()
+            })
+            row.addView(button("Remove trusted server") {
+                AlertDialog.Builder(this)
+                    .setTitle("Remove MCP server?")
+                    .setMessage("This removes its trust entry and encrypted bearer credential.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Remove") { _, _ ->
+                        JarvisMcpServerStore.remove(this, entry.endpoint)
+                        refreshServers()
+                        status.text = "MCP server removed."
+                    }.show()
+            })
+            serverList.addView(row)
+        }
+    }
+}
