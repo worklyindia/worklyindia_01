@@ -44,6 +44,24 @@ class JarvisFallbackOrderTest {
     }
 
     @Test
+    fun whatsappVoiceCallIsNotClassifiedAsMessageIntent() {
+        assertEquals(true, isWhatsAppCallIntentRequest("WhatsApp voice call Ramesh"))
+        assertEquals(true, isWhatsAppCallIntentRequest("WhatsApp par Ramesh ko call karo"))
+        assertEquals(true, isWhatsAppCallIntentRequest("व्हाट्सएप पर रमेश को कॉल करो"))
+        assertEquals(true, isWhatsAppCallIntentRequest("વોટ્સએપ પર રમેશને ફોન કરો"))
+    }
+
+    @Test
+    fun cellularCallWithoutWhatsAppIsNotAWhatsAppCallIntent() {
+        assertEquals(false, isWhatsAppCallIntentRequest("Ramesh ko normal phone call karo"))
+    }
+
+    @Test
+    fun whatsappTextMessageIsNotClassifiedAsCallIntent() {
+        assertEquals(false, isWhatsAppCallIntentRequest("WhatsApp par Ramesh ko hello message bhejo"))
+    }
+
+    @Test
     fun qwenBudgetIncludesModelSizeAndRuntimeHeadroom() {
         assertEquals(
             3_573_741_824L,
