@@ -514,7 +514,12 @@ IMPORTANT:
                 message.contains("too many requests") ||
                 message.contains("quota exceeded") ||
                 message.contains("requests per minute") ||
-                message.contains("tokens per minute")
+                message.contains("tokens per minute") ||
+                message.contains("http 503") ||
+                message.contains("http 502") ||
+                message.contains("service unavailable") ||
+                message.contains("timed out") ||
+                message.contains("timeout")
             ) return true
             current = current.cause
         }
