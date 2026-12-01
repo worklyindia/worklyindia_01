@@ -85,6 +85,12 @@ At audit time, GitHub Actions run `46606196309` had:
 PR #279 remains draft/open and is not merged. This audit does not authorize a merge.
 
 
+## Follow-up changes after the initial audit
+
+- WhatsApp call intent is explicitly excluded from the direct WhatsApp message parser. Hindi/Hinglish/Gujarati voice-call phrases stay on the WhatsApp phone-action path; the planner instructions forbid falling back to Android Dialer/SIM calling. Automated coverage now checks call-vs-message classification and YouTube search routing.
+- `JarvisTaskStatePolicy.kt` centralizes task-journal invariants: an interrupted RUNNING step returns to PENDING for a fresh screen check, terminal successful/skipped steps remain terminal, and a task cannot complete while any step is pending, running or failed. JVM tests cover these rules.
+- These are code and test changes only. They do not prove a real WhatsApp call or device-side task recovery; physical-device verification remains required.
+
 ## Follow-up change committed after the initial audit
 
 - `QwenMemoryBudget.kt` now computes a conservative admission threshold as model file size + 1 GiB runtime headroom, bounded by any larger catalog minimum.
