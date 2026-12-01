@@ -22,12 +22,17 @@ object JarvisScreenOcr {
             "Screen OCR must run on a background thread."
         }
         if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
-        return when (language) {
-            Language.GUJARATI -> JarvisGujaratiOcr.recognize(context, bitmap)
-            Language.HINDI -> recognizeWithMlKit(bitmap, devanagari = true)
-            Language.LATIN -> recognizeWithMlKit(bitmap, devanagari = false)
-            Language.AUTO_MIXED -> recognizeMixed(context, bitmap)
-        }?.take(MAX_OUTPUT_CHARS)
+        if (!JarvisRuntimeArbiter.acquireOcr(context)) return null
+        return try {
+            when (language) {
+                Language.GUJARATI -> JarvisGujaratiOcr.recognize(context, bitmap)
+                Language.HINDI -> recognizeWithMlKit(bitmap, devanagari = true)
+                Language.LATIN -> recognizeWithMlKit(bitmap, devanagari = false)
+                Language.AUTO_MIXED -> recognizeMixed(context, bitmap)
+            }?.take(MAX_OUTPUT_CHARS)
+        } finally {
+            JarvisRuntimeArbiter.releaseOcr()
+        }
     }
 
     /**
