@@ -76,6 +76,7 @@ class JarvisAgentLoop(
         if (userRequest.isBlank()) return JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Empty request.")
         val startedAtNanos = monotonicNowNanos()
         val maxDurationNanos = maxDurationMs * 1_000_000L
+        var completed = 0
         fun stoppedReport(): JarvisAgentReport? {
             if (cancellation.isCancellationRequested()) {
                 return JarvisAgentReport(JarvisAgentOutcome.CANCELLED, completed, "Task cancelled; no further actions will be dispatched.")
@@ -87,7 +88,6 @@ class JarvisAgentLoop(
         }
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
-        var completed = 0
 
         repeat(maxActions) {
             stoppedReport()?.let { return it }
