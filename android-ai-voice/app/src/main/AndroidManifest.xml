@@ -106,6 +106,17 @@
         <activity android:name=".JarvisWhatsAppMessageActivity" android:exported="false" />
 
         <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
+        <activity
+            android:name=".JarvisMcpOAuthCallbackActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="chatwork" android:host="oauth" android:path="/mcp" />
+            </intent-filter>
+        </activity>
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
         <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
         <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
