@@ -200,6 +200,7 @@ object JarvisApiStore {
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
  }
  /** Test this exact provider configuration before it is persisted. */
+ @Synchronized
  fun testConnection(providerId:String,apiKey:String,model:String,endpoint:String):String {
   val p=catalog.firstOrNull{it.id==providerId} ?: error("Select a supported AI platform.")
   require(apiKey.isNotBlank()){"Enter the API key."}
