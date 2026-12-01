@@ -7,7 +7,7 @@ if (-not $pythonCmd) { $python = Get-Command python -ErrorAction SilentlyContinu
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Copy-Item (Join-Path $PSScriptRoot "jarvis_pc_mcp_agent.py") (Join-Path $InstallDir "jarvis_pc_mcp_agent.py") -Force
 if (-not (Test-Path (Join-Path $InstallDir "pc-agent-config.json"))) { Copy-Item (Join-Path $PSScriptRoot "pc-agent-config.example.json") (Join-Path $InstallDir "pc-agent-config.json") }
-$bytes = New-Object byte[] 48; [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$bytes = New-Object byte[] 48; $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
 $token = [Convert]::ToBase64String($bytes); $tokenPath = Join-Path $InstallDir "pc-agent-token.txt"
 [IO.File]::WriteAllText($tokenPath, $token)
 $acl = Get-Acl $tokenPath; $acl.SetAccessRuleProtection($true, $false)
