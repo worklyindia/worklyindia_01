@@ -31,7 +31,9 @@ class JarvisSemanticModelDownloadWorker(
                 setProgressAsync(workDataOf("progress" to percent, "stage" to "Downloading and verifying model"))
             }
             setProgress(workDataOf("progress" to 100, "stage" to "Model verified"))
-            Result.success(workDataOf("installed" to JarvisSemanticModelManager.isInstalled(applicationContext)))
+            val installed = JarvisSemanticModelManager.isInstalled(applicationContext)
+            if (installed) JarvisSemanticIndexWorker.enqueue(applicationContext)
+            Result.success(workDataOf("installed" to installed))
         } catch (error: SecurityException) {
             Result.failure(workDataOf("error" to "Storage permission or app storage unavailable."))
         } catch (error: Exception) {
