@@ -208,6 +208,7 @@ object MobileActionEngine {
             JarvisAgentTaskManager.discardPaused(context)
         }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
+        executeHomeAssistantVoiceCommand(context, spokenRequest)?.let { return it }
         executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
         executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
@@ -1114,6 +1115,47 @@ ${afterScreen.take(4500)}
      * planner to confirm an already explicit request. Includes frequent Hindi STT
      * phonetic substitutions (for example "such kar" -> "search").
      */
+    /**
+     * Route only explicit entity-addressed Smart Home commands to the
+     * confirmation Activity. The Activity enforces the saved service allow-list
+     * and obtains approval before making any Home Assistant write request.
+     */
+    private fun executeHomeAssistantVoiceCommand(context: Context, request: String): String? {
+        val value = request.trim().lowercase(Locale.ROOT)
+            .removePrefix("please ")
+            .removePrefix("home assistant ")
+            .removePrefix("smart home ")
+            .trim()
+        val entityPattern = "([a-z][a-z0-9_]{0,63}\\\\.[a-z0-9_]{1,128})"
+        val command = Regex("^(?:turn on|switch on|enable|chalu karo|चालू करो|ચાલુ કરો)\\\\s+$entityPattern$")
+            .matchEntire(value)
+            ?.let { it.groupValues[1] to "turn_on" }
+            ?: Regex("^(?:turn off|switch off|disable|band karo|बंद करो|બંધ કરો)\\\\s+$entityPattern$")
+                .matchEntire(value)?.let { it.groupValues[1] to "turn_off" }
+            ?: Regex("^toggle\\\\s+$entityPattern$")
+                .matchEntire(value)?.let { it.groupValues[1] to "toggle" }
+            ?: Regex("^$entityPattern\\\\s+(?:on|chalu|ચાલુ)$")
+                .matchEntire(value)?.let { it.groupValues[1] to "turn_on" }
+            ?: Regex("^$entityPattern\\\\s+(?:off|band|બંધ)$")
+                .matchEntire(value)?.let { it.groupValues[1] to "turn_off" }
+            ?: return null
+
+        val (entityId, service) = command
+        val domain = entityId.substringBefore('.')
+        if (!JarvisHomeAssistantStore.isConfigured(context)) {
+            return "Home Assistant is not paired. Open Assistant Tools → Home Assistant and connect your own instance first."
+        }
+        return runCatching {
+            context.startActivity(Intent(context, JarvisHomeAssistantVoiceActivity::class.java).apply {
+                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_DOMAIN, domain)
+                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_SERVICE, service)
+                putExtra(JarvisHomeAssistantVoiceActivity.EXTRA_ENTITY, entityId)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+            "Smart Home action ready. Review and confirm the exact $service action for $entityId."
+        }.getOrElse { "Could not open Smart Home confirmation: " + (it.message ?: "Android blocked the action") }
+    }
+
     private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
         val normalized = normalizeQuickAppSpeech(request)
             .replace("यूटुब", "youtube")
