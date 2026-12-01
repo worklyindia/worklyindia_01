@@ -41,4 +41,20 @@ class JarvisActionEvidenceVerifierTest {
             active.replace("End call. Mute. Speaker.", "Recent calls.")
         ))
     }
+
+    @Test
+    fun verifiesWhatsAppCallOnlyWhenInCallControlsAreVisible() {
+        val active = "Foreground app: com.whatsapp. Last accessibility event package: com.whatsapp. End call. Mute. Speaker."
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyCallInProgress(active))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyCallInProgress(
+            active.replace("End call. Mute. Speaker.", "Chat. Voice call. Video call.")
+        ))
+    }
+
+    @Test
+    fun textEntryRequiresExactVisibleValue() {
+        val screen = "Foreground app: com.google.android.youtube. Last accessibility event package: com.google.android.youtube. Search lo-fi beats."
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyTypedText("lo-fi beats", screen))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyTypedText("jazz", screen))
+    }
 }
