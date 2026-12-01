@@ -36,10 +36,10 @@ class JarvisSemanticIndexWorker(
             }
             val memories = JarvisVoiceMemory.allItems(applicationContext)
                 .mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
-            if (chunks.isNotEmpty() && JarvisSemanticRuntime.indexAll(applicationContext, chunks, "documents") == null) {
+            if (JarvisSemanticRuntime.indexAll(applicationContext, chunks, "documents") == null) {
                 return@withContext Result.retry()
             }
-            if (memories.isNotEmpty() && JarvisSemanticRuntime.indexAll(applicationContext, memories, "saved_memories") == null) {
+            if (JarvisSemanticRuntime.indexAll(applicationContext, memories, "saved_memories") == null) {
                 return@withContext Result.retry()
             }
             Result.success()
