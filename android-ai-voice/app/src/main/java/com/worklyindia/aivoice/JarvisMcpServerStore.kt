@@ -100,7 +100,7 @@ object JarvisMcpServerStore {
         require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
             "MCP URL must not contain username, password, query or fragment."
         }
-        require(uri.rawPath.orEmpty().length <= 500)
+        require(uri.path.orEmpty().length <= 500)
         val port = if (uri.port == 443) -1 else uri.port
         return URI("https", null, uri.host.lowercase(), port, uri.rawPath.orEmpty().ifBlank { "/" }, null, null)
             .toASCIIString().trimEnd('/')
