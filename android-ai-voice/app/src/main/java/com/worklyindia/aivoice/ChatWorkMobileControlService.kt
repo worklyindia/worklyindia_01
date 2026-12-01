@@ -6,6 +6,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.os.Bundle
 import android.os.Build
+import android.text.InputType
 import java.util.Locale
 
 /**
@@ -261,13 +262,33 @@ class ChatWorkMobileControlService : AccessibilityService() {
         return fallback to fallback.packageName?.toString().orEmpty()
     }
 
+    /**
+     * Treat password input types and Android 14+ accessibility-sensitive nodes as private,
+     * even when an app forgets to set AccessibilityNodeInfo.isPassword.
+     */
+    private fun isSensitiveNode(node: AccessibilityNodeInfo): Boolean {
+        val inputType = node.inputType
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val passwordInput = when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation in setOf(
+                InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+        return node.isPassword || passwordInput ||
+            (Build.VERSION.SDK_INT >= 34 && node.isAccessibilityDataSensitive)
+    }
+
     private fun collectVisibleNodes(
         node: AccessibilityNodeInfo,
         lines: MutableList<String>,
         depth: Int,
         maxNodes: Int
     ) {
-        if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser) return
+        if (lines.size >= maxNodes || depth > 18 || !node.isVisibleToUser || isSensitiveNode(node)) return
         val labelParts = mutableListOf<String>()
         node.text?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
         node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(labelParts::add)
@@ -472,7 +493,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
     }
 
     private fun setTextInNode(node: AccessibilityNodeInfo, value: String): Boolean {
-        if (node.isFocused && node.isEditable && !node.isPassword) {
+        if (node.isFocused && node.isEditable && !isSensitiveNode(node)) {
             val fieldLabel = listOfNotNull(
                 node.text?.toString(),
                 node.contentDescription?.toString(),
