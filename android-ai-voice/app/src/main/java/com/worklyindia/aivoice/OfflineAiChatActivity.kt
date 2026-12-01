@@ -697,7 +697,8 @@ class OfflineAiChatActivity : Activity() {
             If unsure or lacking current information, say so clearly. For Workly India website/app questions, stay focused on Workly India and give practical guidance.
             Format longer answers with short headings or numbered steps. Avoid generic filler and answer the exact question.
         """.trimIndent()
-        val contextPrompt = systemInstructions + "\n\n" + memoryContext + fileContext + (if (conversationHistory.isEmpty()) {
+        val liveDeviceContext = JarvisDeviceContext.snapshot(this)
+        val contextPrompt = systemInstructions + "\n\n" + memoryContext + "Current local date/time and device status (fresh snapshot):\n" + liveDeviceContext + "\n\n" + fileContext + (if (conversationHistory.isEmpty()) {
             "User: $prompt\nAssistant:"
         } else {
             "Previous conversation:\n$conversationHistory\nUser: $prompt\nAssistant:"
