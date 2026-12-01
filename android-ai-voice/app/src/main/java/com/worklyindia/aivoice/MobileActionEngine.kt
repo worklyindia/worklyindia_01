@@ -1242,20 +1242,10 @@ ${afterScreen.take(4500)}
 
 
     private fun configuredReadOnlyMcpTools(context: Context): String {
-        val entries = JarvisMcpServerStore.list(context)
-        if (entries.isEmpty()) return ""
         val lines = mutableListOf<String>()
-        for (entry in entries.take(10)) {
-            val server = JarvisMcpClient.Server(entry.endpoint, entry.allowedTools)
-            val client = JarvisMcpClient(
-                trustedServers = setOf(entry.endpoint),
-                authorizationHeader = { endpoint -> JarvisMcpServerStore.authorizationHeader(context, endpoint) }
-            )
-            val discovered = runCatching {
-                client.initialize(server)
-                client.listTools(server)
-            }.getOrNull().orEmpty()
-            discovered.filter { it.name in entry.allowedTools && it.readOnlyHint && !it.destructiveHint }
+        for (entry in JarvisMcpServerStore.list(context).take(10)) {
+            JarvisMcpServerStore.cachedTools(context, entry.endpoint)
+                .filter { it.name in entry.allowedTools && it.readOnlyHint && !it.destructiveHint }
                 .take(20).forEach { tool ->
                     lines += JSONObject()
                         .put("server", entry.endpoint)
