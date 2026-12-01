@@ -38,7 +38,7 @@ object JarvisReminderParser {
         val dateAfterTomorrow = Regex("(?i)\\b(parso|day after tomorrow)\\b|परसों|પરમદિવસ").containsMatchIn(normalized)
         val dateToday = Regex("(?i)\\b(aaj|today)\\b|आज|આજે").containsMatchIn(normalized)
         val timeMatch = Regex(
-            "(?i)(?<!\\d)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\s*(baje|vaj[e]?|o'?clock)?"
+            "(?i)(?<!\\d)(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\s*(baje|vaj[e]?|o'?clock|बजे|વાગ્યે)?"
         ).find(normalized)
 
         val markerMorning = listOf("subah", "morning", "सुबह", "સવારે").any(normalized::contains)
