@@ -146,6 +146,18 @@ object JarvisAgentTaskManager {
     fun cancel(context: Context): Task =
         updateTask(context) { it.copy(state = State.CANCELLED, lastError = "Cancelled by user") }
 
+    /**
+     * Refresh the journal heartbeat while the foreground agent is actively working.
+     * It never changes task state or step results.
+     */
+    @Synchronized
+    fun heartbeat(context: Context): Boolean {
+        val task = current(context) ?: return false
+        if (task.state != State.RUNNING) return false
+        save(context, task.copy(updatedAt = System.currentTimeMillis()))
+        return true
+    }
+
     /** On process restart, convert an interrupted RUNNING task into PAUSED for safe recovery. */
     @Synchronized
     fun recoverInterrupted(context: Context): Task? {

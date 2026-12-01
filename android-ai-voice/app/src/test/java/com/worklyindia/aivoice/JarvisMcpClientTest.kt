@@ -83,6 +83,31 @@ class JarvisMcpClientTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun unauthorizedMcpServerIsRejected() {
+        val endpoint = "https://mcp.example.test/mcp"
+        val client = JarvisMcpClient(
+            trustedServers = setOf(endpoint),
+            connectionFactory = { url -> MockConnection(url, "unauthorized", status = 401) }
+        )
+        client.initialize(JarvisMcpClient.Server(endpoint, emptySet()))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun mismatchedJsonRpcResponseIdIsRejected() {
+        val endpoint = "https://mcp.example.test/mcp"
+        val client = JarvisMcpClient(
+            trustedServers = setOf(endpoint),
+            connectionFactory = { url ->
+                MockConnection(
+                    url,
+                    """{"jsonrpc":"2.0","id":999,"result":{"protocolVersion":"2025-03-26"}}"""
+                )
+            }
+        )
+        client.initialize(JarvisMcpClient.Server(endpoint, emptySet()))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun redirectsAreRejectedByTheMcpTransport() {
         val endpoint = "https://mcp.example.test/mcp"
         val client = JarvisMcpClient(

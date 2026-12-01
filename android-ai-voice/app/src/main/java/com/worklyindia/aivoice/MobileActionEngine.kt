@@ -174,11 +174,19 @@ object MobileActionEngine {
             context,
             owner = spokenRequest.trim().take(120).ifBlank { "phone-task" }
         ) ?: return "JARVIS is already executing another phone task. Wait for it to finish or stop it before starting a new task."
+        val heartbeat = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "JARVIS-agent-heartbeat").apply { isDaemon = true }
+        }
+        heartbeat.scheduleAtFixedRate({
+            val taskIsRunning = runCatching { JarvisAgentTaskManager.heartbeat(context) }.getOrDefault(false)
+            if (taskIsRunning) runCatching { lease.renew() }
+        }, 30L, 30L, java.util.concurrent.TimeUnit.SECONDS)
         try {
             val result = executeInternal(context, spokenRequest, config)
             JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
             return result
         } finally {
+            heartbeat.shutdownNow()
             lease.release()
         }
     }
@@ -923,6 +931,19 @@ ${screen.take(6000)}
         when (action.type) {
             "open_app" -> JarvisAppStateVerifier.verifyOpenApp(action.target, afterScreen)?.let { return it }
             "open_settings" -> JarvisAppStateVerifier.verifySettings(action.target, afterScreen)?.let { return it }
+            "type_text" -> {
+                val digits = action.value.filter(Char::isDigit)
+                if (digits.length >= 7) {
+                    JarvisActionEvidenceVerifier.verifyDialerNumber(action.value, afterScreen)?.let { return it }
+                }
+                JarvisActionEvidenceVerifier.verifyTypedText(action.value, afterScreen)?.let { return it }
+            }
+            "tap_text" -> {
+                val label = action.target.lowercase(Locale.ROOT)
+                if (label.contains("call") || label.contains("कॉल") || label.contains("કૉલ")) {
+                    JarvisActionEvidenceVerifier.verifyCallInProgress(afterScreen)?.let { return it }
+                }
+            }
         }
         if (afterScreen == beforeScreen) return null
         val prompt = """

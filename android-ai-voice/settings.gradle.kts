@@ -20,6 +20,7 @@ dependencyResolutionManagement {
             filter {
                 includeGroup("com.github.k2-fsa")
                 includeGroup("com.github.csukuangfj.piper-phonemize")
+                includeGroup("cz.adaptech.tesseract4android")
             }
         }
         mavenCentral()
