@@ -58,12 +58,22 @@ object JarvisSemanticRuntime {
 
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
         if (items.isEmpty()) {
-            JarvisSemanticMemory(context, namespace = "saved_memories")
-                .retainIds(emptySet())
+            JarvisSemanticMemory(context, namespace = "saved_memories").retainIds(emptySet())
             return emptyList()
         }
         val chunks = items.mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
-        return rank(context, query, chunks, limit, namespace = "saved_memories")?.map { it.chunk.text }
+        val semantic = rank(context, query, chunks, limit * 2, namespace = "saved_memories") ?: return null
+        val lexical = JarvisKnowledgeRetrieval.rank(query, chunks, limit * 2)
+        val lexicalScores = lexical.associate { chunkId(it.chunk) to it.score }
+        val maxLexical = lexical.maxOfOrNull { it.score }?.takeIf { it > 0.0 } ?: 1.0
+        val semanticScores = semantic.associate { chunkId(it.chunk) to it.score }
+        val byId = (lexical + semantic).associateBy { chunkId(it.chunk) }
+        return byId.values.map { item ->
+            val id = chunkId(item.chunk)
+            val lexicalScore = (lexicalScores[id] ?: 0.0) / maxLexical
+            val semanticScore = (semanticScores[id] ?: 0.0).coerceIn(0.0, 1.0)
+            item.chunk to (lexicalScore * 0.35 + semanticScore * 0.65)
+        }.sortedByDescending { it.second }.take(limit).map { it.first.text }
     }
 
     @Synchronized
