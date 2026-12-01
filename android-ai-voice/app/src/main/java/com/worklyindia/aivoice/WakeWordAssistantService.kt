@@ -197,6 +197,7 @@ class WakeWordAssistantService : Service() {
                 val detected = if (queuedBargeIn != null) "BARGE_IN" else wakeDetected
                 if (detected.isNotBlank()) {
                         session.reset()
+                        clearVoicePreview()
                         wakeDisplayForWakeWord()
                         updateNotification("JARVIS detected · Speak now")
                         val recognized = if (detected == "BARGE_IN") {
@@ -242,7 +243,10 @@ class WakeWordAssistantService : Service() {
                         val userText = recognized.first
                         val recognizedLanguage = recognized.second
                         if (detected == "BARGE_IN") bargeInWakeDetected = false
-                        if (userText.isNotBlank()) updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
+                        if (userText.isNotBlank()) {
+                            publishVoicePreview("INPUT", userText)
+                            updateNotification("Recognized speech · ${recognizedLanguage.uppercase(Locale.ROOT)}")
+                        }
                         if (userText.isNotBlank()) {
                             val diagnosticsTurnStartedAt = SystemClock.elapsedRealtime()
                             JarvisApiStore.clearLastUsed(this)
@@ -365,6 +369,7 @@ class WakeWordAssistantService : Service() {
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
                             val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                            publishVoicePreview("REPLY", cleanAnswer)
                             val activeProvider = JarvisApiStore.lastUsedProvider(this)
                                 ?: if (researchResult != null) "gemini"
                                 else if (actionResult != null || memoryResult != null || roleRulesResult != null || awayModeResult != null) "native_action"
@@ -771,6 +776,26 @@ class WakeWordAssistantService : Service() {
             .build()
     }
 
+    /**
+     * Shares the exact recognized command with the foreground ChatWork screen.
+     * The previous turn is cleared as soon as a fresh wake phrase is detected.
+     */
+    private fun publishVoicePreview(stage: String, text: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_VOICE_PREVIEW_STAGE, stage)
+            .putString(KEY_VOICE_PREVIEW_TEXT, text.take(4000))
+            .apply()
+        sendBroadcast(Intent(ACTION_VOICE_PREVIEW_UPDATED).setPackage(packageName))
+    }
+
+    private fun clearVoicePreview() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(KEY_VOICE_PREVIEW_STAGE, "")
+            .putString(KEY_VOICE_PREVIEW_TEXT, "")
+            .apply()
+        sendBroadcast(Intent(ACTION_VOICE_PREVIEW_UPDATED).setPackage(packageName))
+    }
+
     private fun publishStatus(state: String, message: String, error: String? = null) {
         val editor = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString(KEY_STATUS, state).putString(KEY_STATUS_MESSAGE, message)
@@ -862,6 +887,9 @@ class WakeWordAssistantService : Service() {
         const val KEY_STATUS = "assistant_status"
         const val KEY_STATUS_MESSAGE = "assistant_status_message"
         const val KEY_ERROR = "assistant_last_error"
+        const val KEY_VOICE_PREVIEW_STAGE = "voice_preview_stage"
+        const val KEY_VOICE_PREVIEW_TEXT = "voice_preview_text"
+        const val ACTION_VOICE_PREVIEW_UPDATED = "com.worklyindia.aivoice.action.VOICE_PREVIEW_UPDATED"
         const val STATUS_STARTING = "STARTING"
         const val STATUS_LOADING = "LOADING_MODELS"
         const val STATUS_LISTENING = "LISTENING"
