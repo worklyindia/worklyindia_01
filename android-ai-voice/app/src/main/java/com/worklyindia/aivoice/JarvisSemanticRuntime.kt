@@ -57,7 +57,11 @@ object JarvisSemanticRuntime {
     }
 
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
-        if (items.isEmpty()) return emptyList()
+        if (items.isEmpty()) {
+            JarvisSemanticMemory(context, JarvisLocalEmbedder { floatArrayOf(1f) }, "saved_memories")
+                .retainIds(emptySet())
+            return emptyList()
+        }
         val chunks = items.mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
         return rank(context, query, chunks, limit, namespace = "saved_memories")?.map { it.chunk.text }
     }
