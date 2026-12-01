@@ -143,6 +143,7 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
  private fun save(show:Boolean):Boolean{
+  selectedWakeWordModel=listOf(WakeWordEngineFactory.DEFAULT_MODEL_ID,WakeWordEngineFactory.POCKETSPHINX_MODEL_ID).getOrElse(wakeWordModel.selectedItemPosition){WakeWordEngineFactory.DEFAULT_MODEL_ID}
   val oldConfig=JarvisSettingsStore.read(this)
   val primaryCode=listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" }
   selectedStt.add(primaryCode)
