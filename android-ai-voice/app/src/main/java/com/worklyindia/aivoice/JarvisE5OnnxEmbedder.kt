@@ -16,6 +16,13 @@ import kotlin.math.sqrt
  * Model and tokenizer files are installed explicitly by the user. No user text is sent
  * over the network. Query/passage prefixes and masked mean pooling follow E5 usage.
  */
+internal fun buildE5InputIds(sentencePieceIds: IntArray, maxTokens: Int = 512): LongArray {
+    require(maxTokens >= 2) { "E5 input length must allow BOS and EOS tokens." }
+    require(sentencePieceIds.isNotEmpty()) { "SentencePiece returned no E5 tokens." }
+    val bounded = sentencePieceIds.take(maxTokens - 2)
+    return (listOf(0) + bounded + 2).map { it.toLong() }.toLongArray()
+}
+
 class JarvisE5OnnxEmbedder(
     context: Context,
     private val minimumAvailableRamBytes: Long = 1_200_000_000L
@@ -53,10 +60,8 @@ class JarvisE5OnnxEmbedder(
     private fun embedPrefixed(prefix: String, text: String): FloatArray {
         require(text.isNotBlank()) { "Embedding text cannot be blank." }
         val pieces = NativeSentencePiece.encode(sentencePieceFile.absolutePath, prefix + text.take(6_000))
-        require(pieces.isNotEmpty()) { "SentencePiece returned no E5 tokens." }
         // XLM-RoBERTa special token IDs: <s>=0, <pad>=1, </s>=2.
-        val bounded = pieces.take(510)
-        val ids = (listOf(0) + bounded + 2).map { it.toLong() }.toLongArray()
+        val ids = buildE5InputIds(pieces)
         val mask = LongArray(ids.size) { 1L }
         require(ids.isNotEmpty() && ids.size == mask.size) { "Tokenizer returned invalid input." }
         val shape = longArrayOf(1L, ids.size.toLong())
