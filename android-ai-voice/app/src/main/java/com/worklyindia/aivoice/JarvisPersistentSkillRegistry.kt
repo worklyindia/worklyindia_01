@@ -52,7 +52,7 @@ class JarvisPersistentSkillRegistry(context: Context) {
         val array = JSONArray()
         snapshot.forEach { skill ->
             val capabilities = JSONArray()
-            skill.requiredCapabilities.sorted().forEach(capabilities::put)
+            skill.requiredCapabilities.sorted().forEach { capabilities.put(it) }
             array.put(JSONObject()
                 .put("id", skill.id)
                 .put("version", skill.version)
