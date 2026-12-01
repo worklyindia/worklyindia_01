@@ -15,6 +15,7 @@ import java.util.Date
 object ChatWorkReminderScheduler {
     data class ScheduleResult(val success: Boolean, val message: String, val id: Int? = null, val exact: Boolean = false)
 
+    @Synchronized
     fun schedule(context: Context, reminder: JarvisReminderParser.Reminder): ScheduleResult {
         val app = context.applicationContext
         if (reminder.title.isBlank() || reminder.triggerAtMillis <= System.currentTimeMillis()) {
@@ -26,6 +27,14 @@ object ChatWorkReminderScheduler {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 24 && !manager.areNotificationsEnabled()) {
             return ScheduleResult(false, "Boss, ChatWork notifications abhi blocked hain. Settings mein notifications allow karein.")
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                android.app.NotificationChannel("chatwork_reminders", "ChatWork reminders", NotificationManager.IMPORTANCE_HIGH)
+            )
+            if (manager.getNotificationChannel("chatwork_reminders")?.importance == NotificationManager.IMPORTANCE_NONE) {
+                return ScheduleResult(false, "Boss, ChatWork reminder notification channel muted hai. App notification settings mein ise enable karein.")
+            }
         }
 
         val prefs = app.getSharedPreferences("chatwork_assistant_tools", Context.MODE_PRIVATE)
