@@ -105,31 +105,14 @@ class JarvisHomeAssistantClient(
             val uri = URI(value.trim()).normalize()
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
-            require(scheme == "https" || scheme == "http") { "Home Assistant endpoint must use HTTP(S)." }
+            require(scheme == "https") { "Home Assistant endpoint must use HTTPS." }
             require(!host.isNullOrBlank() && uri.userInfo == null && uri.query == null && uri.fragment == null) {
                 "Home Assistant endpoint must be a clean origin or base path."
             }
             require(uri.port == -1 || uri.port in 1..65_535) { "Invalid Home Assistant endpoint port." }
-            if (scheme == "http") {
-                require(isPrivateOrLocalHost(host)) {
-                    "Unencrypted HTTP is allowed only for explicitly configured private-LAN Home Assistant hosts."
-                }
-            }
             val path = uri.path.orEmpty().trimEnd('/')
             require(!path.split('/').any { it == ".." }) { "Home Assistant endpoint path is invalid." }
             return URI(scheme, null, host, uri.port, path, null, null)
-        }
-
-        private fun isPrivateOrLocalHost(host: String): Boolean {
-            if (host == "localhost" || host.endsWith(".local")) return true
-            val parts = host.split(".")
-            if (parts.size != 4) return false
-            val octets = parts.map { it.toIntOrNull() ?: return false }
-            if (octets.any { it !in 0..255 }) return false
-            return octets[0] == 10 ||
-                (octets[0] == 172 && octets[1] in 16..31) ||
-                (octets[0] == 192 && octets[1] == 168) ||
-                (octets[0] == 169 && octets[1] == 254)
         }
 
         private fun pathSegment(value: String): String =
