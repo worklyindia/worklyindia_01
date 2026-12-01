@@ -61,6 +61,7 @@ class JarvisMcpSettingsActivity : Activity() {
         root.addView(oauthScopeInput)
         root.addView(button("Connect with OAuth (PKCE)") { startOAuth() })
         root.addView(button("Save server and test connection") { saveAndTest() })
+        root.addView(button("Pair trusted PC MCP server") { pairPcServer() })
         root.addView(button("Refresh saved servers") { refreshServers() })
         status = TextView(this).apply { textSize = 14f }
         root.addView(status)
@@ -115,6 +116,29 @@ class JarvisMcpSettingsActivity : Activity() {
         } catch (error: Exception) {
             status.text = error.message ?: "Invalid MCP server settings."
         }
+    }
+
+    private fun pairPcServer() {
+        val endpoint = endpointInput.text.toString().trim()
+        val allowed = toolsInput.text.toString().split(',').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val token = tokenInput.text.toString().trim().takeIf { it.isNotBlank() }
+        status.text = "Saving trusted PC MCP pairing and reconnecting…"
+        Thread {
+            val result = runCatching {
+                JarvisPcMcpPairing(this).pair(endpoint, allowed, token)
+            }
+            runOnUiThread {
+                result.fold(
+                    onSuccess = { report ->
+                        tokenInput.text?.clear()
+                        status.text = "PC MCP paired · protocol ${report.protocolVersion}\nDiscovered tools: " +
+                            report.tools.joinToString { it.name + if (it.readOnlyHint) " (read-only)" else " (approval required)" }
+                        refreshServers()
+                    },
+                    onFailure = { status.text = "PC pairing failed: " + (it.message ?: "Unknown connection error") }
+                )
+            }
+        }.start()
     }
 
     private fun startOAuth() {
