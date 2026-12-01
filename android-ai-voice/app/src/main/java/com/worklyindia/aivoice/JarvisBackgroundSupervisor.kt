@@ -45,6 +45,10 @@ class JarvisBackgroundSupervisor(
                         .apply()
                 }
             }
+            // Re-check the journal after recovery; only opt-in, long-paused tasks can notify.
+            JarvisAgentTaskManager.current(applicationContext)?.let { current ->
+                JarvisProactiveAwareness.maybeNotifyPausedTask(applicationContext, current)
+            }
             Result.success()
         } catch (_: IllegalStateException) {
             Result.retry()
