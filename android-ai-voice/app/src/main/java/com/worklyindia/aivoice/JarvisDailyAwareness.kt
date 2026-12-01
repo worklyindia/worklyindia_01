@@ -45,7 +45,7 @@ object JarvisDailyAwareness {
     fun run(context: Context, now: Long = System.currentTimeMillis()) {
         if (!isEnabled(context) || isQuietHours(now)) return
         val events = if (hasCalendarPermission(context)) readUpcomingEvents(context, now) else emptyList()
-        events.filter { it.start - now in 15L * 60_000L..60L * 60_000L }
+        events.filter { it.start - now in 0L..60L * 60_000L }
             .take(3).forEach { notifyUpcomingEvent(context, it, now) }
 
         val calendar = Calendar.getInstance().apply { timeInMillis = now }
@@ -69,7 +69,7 @@ object JarvisDailyAwareness {
             } else append("Summarize priorities and ask what I want to focus on.")
         }
         val lines = buildList {
-            if (events.isNotEmpty()) add("${events.size} upcoming calendar event(s)")
+            if (events.isNotEmpty()) add(events.take(2).joinToString(" · ") { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.start)) + " " + it.title })
             if (reminders.isNotEmpty()) add("${reminders.size} reminder(s) today")
             if (task?.state == JarvisAgentTaskManager.State.PAUSED) add("One task needs review")
             if (isEmpty()) add("No calendar events or saved reminders found")
@@ -135,7 +135,7 @@ object JarvisDailyAwareness {
         if (prefs.getBoolean(key, false)) return
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(event.start))
         val prompt = "My calendar event '${event.title}' starts at $time. Help me prepare and suggest a next step. Do not send messages or change calendar events without asking."
-        if (postNotification(context, EVENT_ID_BASE + (event.id % 800_000L).toInt(), "Upcoming: ${event.title}", "Starts at $time. Tap for a preparation suggestion.", prompt)) {
+        if (postNotification(context, EVENT_ID_BASE + ((event.id * 31L + event.start / 60_000L) % 800_000L).toInt(), "Upcoming: ${event.title}", "Starts at $time. Tap for a preparation suggestion.", prompt)) {
             prefs.edit().putBoolean(key, true).putLong("event_notified_at_${event.id}_${event.start}", now).apply()
         }
     }
