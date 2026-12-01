@@ -297,7 +297,13 @@ object MobileActionEngine {
             confirmation = confirmation,
             maxActions = 1
         )
-        val report = loop.run(spokenRequest)
+        val report = loop.run(
+            spokenRequest,
+            cancellation = JarvisAgentCancellation {
+                Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()
+            },
+            maxDurationMs = 10 * 60 * 1000L
+        )
         return if (report.outcome == JarvisAgentOutcome.COMPLETED) {
             actionResponse
         } else {
@@ -1454,7 +1460,13 @@ ${afterScreen.take(4500)}
             }
         }
         val report = JarvisAgentLoop(registry, planner, handlers, confirmation, maxActions = 1)
-            .run("Execute one validated phone action.")
+            .run(
+                "Execute one validated phone action.",
+                cancellation = JarvisAgentCancellation {
+                    Thread.currentThread().isInterrupted || JarvisInterruptionSignal.isRequested()
+                },
+                maxDurationMs = 2 * 60 * 1000L
+            )
         if (report.outcome == JarvisAgentOutcome.COMPLETED) verified = true
         if (report.outcome != JarvisAgentOutcome.COMPLETED && output.isBlank()) {
             output = report.detail
