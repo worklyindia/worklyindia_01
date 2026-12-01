@@ -10,6 +10,15 @@ import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 /** A genuine local embedding provider. Implementations must return model-produced vectors. */
+/** Shared validation for model-produced embeddings and their unit tests. */
+internal fun normalizeJarvisEmbedding(input: FloatArray): FloatArray {
+    require(input.isNotEmpty() && input.size <= 2_048) { "Embedding dimensions are invalid." }
+    require(input.all { it.isFinite() }) { "Embedding contains non-finite values." }
+    val norm = sqrt(input.sumOf { it.toDouble() * it.toDouble() }).toFloat()
+    require(norm > 1e-8f && norm.isFinite()) { "Embedding vector has zero or invalid magnitude." }
+    return FloatArray(input.size) { input[it] / norm }
+}
+
 fun interface JarvisLocalEmbedder {
     fun embed(text: String): FloatArray
     fun embedQuery(text: String): FloatArray = embed(text)
@@ -163,13 +172,7 @@ class JarvisSemanticMemory(
         return FloatArray(dimensions) { buffer.float }.takeIf { values -> values.all { it.isFinite() } }
     }
 
-    private fun normalize(input: FloatArray): FloatArray {
-        require(input.isNotEmpty() && input.size <= MAX_DIMENSIONS) { "Embedding dimensions are invalid." }
-        require(input.all { it.isFinite() }) { "Embedding contains non-finite values." }
-        val norm = sqrt(input.sumOf { it.toDouble() * it.toDouble() }).toFloat()
-        require(norm > 1e-8f && norm.isFinite()) { "Embedding vector has zero or invalid magnitude." }
-        return FloatArray(input.size) { input[it] / norm }
-    }
+    private fun normalize(input: FloatArray): FloatArray = normalizeJarvisEmbedding(input)
 
     private fun cosine(a: FloatArray, b: FloatArray): Float {
         if (a.size != b.size) return 0f
