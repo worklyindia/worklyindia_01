@@ -96,6 +96,37 @@ object MobileActionEngine {
         }
     }
 
+    /** Reject malformed or unsupported model actions before they reach Accessibility. */
+    private fun validateAction(action: Action): String? {
+        fun coordinates(expected: Int): List<Float>? {
+            val values = action.target.split(",").map { it.trim().toFloatOrNull() ?: return null }
+            return values.takeIf { it.size == expected && it.all { value -> value.isFinite() && value in 0f..1f } }
+        }
+        return when (action.type) {
+            "open_app", "open_tool" -> if (action.target.isBlank()) "A target app or tool is required." else null
+            "open_settings" -> if (action.target.lowercase(Locale.ROOT) in setOf(
+                    "wifi", "bluetooth", "display", "sound", "notifications", "location",
+                    "accessibility", "app_details", "chatwork_app", "battery", "date_time", "language"
+                )
+            ) null else "The requested Settings destination is not supported."
+            "global" -> if (action.target.lowercase(Locale.ROOT) in setOf("back", "home", "recents"))
+                null else "Navigation must be back, home, or recents."
+            "scroll" -> if (action.target.lowercase(Locale.ROOT) in setOf("up", "down"))
+                null else "Scroll direction must be up or down."
+            "scroll_horizontal" -> if (action.target.lowercase(Locale.ROOT) in setOf("left", "right"))
+                null else "Horizontal scroll direction must be left or right."
+            "tap_text" -> if (action.target.isBlank() || action.target.length > 180)
+                "A visible control label of 1 to 180 characters is required." else null
+            "swipe", "drag" -> if (coordinates(4) == null)
+                "A swipe or drag requires exactly four normalized coordinates from 0 to 1." else null
+            "long_press", "tap_point" -> if (coordinates(2) == null)
+                "A point action requires exactly two normalized coordinates from 0 to 1." else null
+            "type_text" -> if (action.value.isBlank() || action.value.length > 1500)
+                "Text entry must contain 1 to 1,500 characters." else null
+            else -> "Unsupported action type: ${action.type.take(50)}."
+        }
+    }
+
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
         val result = executeInternal(context, spokenRequest, config)
         JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
@@ -353,10 +384,17 @@ ${screen.take(6500)}
                 return "I could not determine the next safe action yet. Your task and progress are saved; repeat the same command to resume."
             }
             val action = Action(
-                item.optString("type").lowercase(Locale.ROOT),
+                item.optString("type").lowercase(Locale.ROOT).trim(),
                 item.optString("target").trim(),
                 item.optString("value")
             )
+            val validationError = validateAction(action)
+            if (validationError != null) {
+                checkpointRetries++
+                if (checkpointRetries <= 3) continue
+                JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: Planner returned invalid actions: $validationError")
+                return "I could not safely interpret the next phone action. Your task and completed progress are saved."
+            }
             val result = perform(context, action)
             results.add(result)
             if (JarvisInterruptionSignal.isRequested()) {
