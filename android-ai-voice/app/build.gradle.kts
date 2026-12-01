@@ -333,6 +333,9 @@ dependencies {
     implementation("org.apache.commons:commons-compress:1.27.1")
     // Local PDF text extraction; no document bytes are uploaded.
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Pure JVM tests for routing and task-safety decisions.
+    testImplementation("junit:junit:4.13.2")
 }
 
 
