@@ -170,9 +170,17 @@ object MobileActionEngine {
     }
 
     fun execute(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
-        val result = executeInternal(context, spokenRequest, config)
-        JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
-        return result
+        val lease = JarvisAgentExecutionLease.acquire(
+            context,
+            owner = spokenRequest.trim().take(120).ifBlank { "phone-task" }
+        ) ?: return "JARVIS is already executing another phone task. Wait for it to finish or stop it before starting a new task."
+        try {
+            val result = executeInternal(context, spokenRequest, config)
+            JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
+            return result
+        } finally {
+            lease.release()
+        }
     }
 
     private fun executeInternal(context: Context, spokenRequest: String, config: JarvisSettingsStore.Config): String? {
