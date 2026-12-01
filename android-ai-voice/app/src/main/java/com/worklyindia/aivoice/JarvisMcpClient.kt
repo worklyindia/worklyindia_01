@@ -63,6 +63,9 @@ class JarvisMcpClient(
         validate(server)
         require(toolName in server.allowedTools) { "MCP tool is not allow-listed: $toolName" }
         require(arguments.toString().length <= 32_000) { "MCP tool arguments are too large." }
+        val descriptor = listTools(server).firstOrNull { it.name == toolName }
+            ?: error("MCP server did not advertise the allow-listed tool.")
+        validateArguments(descriptor.inputSchema, arguments)
         val response = request(server, "tools/call", JSONObject()
             .put("name", toolName)
             .put("arguments", arguments))
@@ -73,6 +76,51 @@ class JarvisMcpClient(
                 ?.optString("text")?.take(8_000)
         }.take(32)
         return CallResult(text, result.optBoolean("isError", false))
+    }
+
+
+    private fun validateArguments(schema: JSONObject, arguments: JSONObject) {
+        val required = schema.optJSONArray("required") ?: JSONArray()
+        for (index in 0 until required.length()) {
+            val key = required.optString(index)
+            require(arguments.has(key) && !arguments.isNull(key)) { "Missing required MCP argument: $key" }
+        }
+        val properties = schema.optJSONObject("properties") ?: JSONObject()
+        if (!schema.optBoolean("additionalProperties", true)) {
+            val keys = arguments.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                require(properties.has(key)) { "Unexpected MCP argument: $key" }
+            }
+        }
+        val keys = arguments.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val rule = properties.optJSONObject(key) ?: continue
+            val value = arguments.opt(key)
+            val type = rule.optString("type")
+            val valid = when (type) {
+                "string" -> value is String
+                "boolean" -> value is Boolean
+                "integer" -> value is Int || value is Long
+                "number" -> value is Number
+                "object" -> value is JSONObject
+                "array" -> value is JSONArray
+                "", "null" -> true
+                else -> false
+            }
+            require(valid) { "MCP argument '$key' does not match schema type '$type'." }
+            val enumValues = rule.optJSONArray("enum")
+            if (enumValues != null) {
+                require((0 until enumValues.length()).any { enumValues.opt(it).toString() == value.toString() }) {
+                    "MCP argument '$key' is not an allowed enum value."
+                }
+            }
+            if (value is String) {
+                val maxLength = rule.optInt("maxLength", Int.MAX_VALUE)
+                require(value.length <= maxLength) { "MCP argument '$key' is too long." }
+            }
+        }
     }
 
     private fun canonicalEndpoint(value: String): String = URL(value).toExternalForm().trimEnd('/').lowercase()
