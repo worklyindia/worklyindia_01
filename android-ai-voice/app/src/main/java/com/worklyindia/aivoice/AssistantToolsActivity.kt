@@ -684,6 +684,7 @@ class AssistantToolsActivity : Activity() {
             .putString("pending_file_context", if (combined.isBlank()) "" else
                 "User-selected local documents. Use relevant documents as sources, distinguish them by filename, and say when information is not present.\n\n" + combined.take(120000))
             .apply()
+        if (JarvisSemanticModelManager.isInstalled(this)) JarvisSemanticIndexWorker.enqueue(this)
     }
 
     private fun manageImportedDocuments() {
