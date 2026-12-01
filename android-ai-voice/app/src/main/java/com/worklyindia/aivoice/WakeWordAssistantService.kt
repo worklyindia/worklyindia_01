@@ -831,10 +831,6 @@ class WakeWordAssistantService : Service() {
         private const val NOTIFICATION_ID = 7421
         private const val MAX_HISTORY_CHARS = 2500
         private const val COMMAND_MAX_MS = 12_000L
-remove constants        private const val WAIT_FOR_COMMAND_MS = 5_000L
-        private const val SILENCE_AFTER_SPEECH_MS = 1_200L
-        private const val VOICE_RMS_THRESHOLD = 0.012
-        private const val PLAYBACK_COOLDOWN_MS = 700L
     }
 }
 
