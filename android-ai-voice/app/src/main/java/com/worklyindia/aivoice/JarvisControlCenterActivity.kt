@@ -22,7 +22,7 @@ class JarvisControlCenterActivity : Activity() {
         super.onCreate(savedInstanceState)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            setPadding(dp(20), dp(20), dp(20), dp(24))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS Control Center"
@@ -34,7 +34,7 @@ class JarvisControlCenterActivity : Activity() {
             textSize = 13f
             setPadding(0, dp(8), 0, dp(14))
         })
-        val scroll = ScrollView(this).apply { addView(root) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(root) }
         setContentView(scroll)
         render()
     }
@@ -73,23 +73,21 @@ class JarvisControlCenterActivity : Activity() {
         card("11 · Background Supervisor", if (supervisor) "Supervisor enabled" else "Supervisor disabled", "A periodic worker can pause stale task journals and notify you; Android battery policies may delay background work.", "Background task controls", AssistantToolsActivity::class.java)
         card("12 · Research & Knowledge Agent", "${providers.size} AI provider(s) configured · local document retrieval available", "Freshness requests use the research route when available. Verify citations and current source access for each research task.", "Research and AI setup", JarvisApiManagerActivity::class.java)
 
-        root.addView(Button(this).apply {
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Home Assistant settings"
-            isAllCaps = false
             setOnClickListener { open(JarvisHomeAssistantSettingsActivity::class.java) }
-        })
-        root.addView(Button(this).apply {
+        }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Back"
-            isAllCaps = false
             setOnClickListener { finish() }
-        })
+        }), JarvisUiStyle.buttonParams(this))
     }
 
     private fun card(title: String, status: String, detail: String, action: String, target: Class<out Activity>) {
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = getDrawable(android.R.drawable.dialog_holo_light_frame)
+            background = getDrawable(android.R.drawable.list_selector_background)
         }
         block.addView(TextView(this).apply {
             text = title
@@ -104,13 +102,13 @@ class JarvisControlCenterActivity : Activity() {
         })
         block.addView(TextView(this).apply {
             text = detail
-            textSize = 13f
+            textSize = 14f
+            setLineSpacing(dp(2).toFloat(), 1f)
         })
-        block.addView(Button(this).apply {
+        block.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = action
-            isAllCaps = false
             setOnClickListener { open(target) }
-        })
+        }), JarvisUiStyle.buttonParams(this))
         root.addView(block, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
