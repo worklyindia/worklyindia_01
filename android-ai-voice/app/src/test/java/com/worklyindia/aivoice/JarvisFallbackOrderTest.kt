@@ -24,4 +24,16 @@ class JarvisFallbackOrderTest {
     fun noSelectedLocalModelDoesNotInsertFallback() {
         assertNull(resolveLocalFallbackPosition(3, false, 0))
     }
+
+    @Test
+    fun transientNetworkFailureCanBeRetried() {
+        assertEquals(true, isRetryableJarvisProviderFailure("SocketTimeoutException: timed out"))
+        assertEquals(true, isRetryableJarvisProviderFailure("HTTP 503: temporarily unavailable"))
+    }
+
+    @Test
+    fun permanentCredentialAndQuotaFailuresAreNotTransient() {
+        assertEquals(false, isRetryableJarvisProviderFailure("HTTP 401: invalid API key"))
+        assertEquals(false, isRetryableJarvisProviderFailure("HTTP 429: quota exceeded"))
+    }
 }
