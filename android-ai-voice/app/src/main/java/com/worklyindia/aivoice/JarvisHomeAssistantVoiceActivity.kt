@@ -117,14 +117,29 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
 
     private fun resolveEntity(states: JSONArray, target: String): JSONObject? {
         val wanted = normalize(target)
+        val wantedTokens = wanted.split(' ').filter { it.isNotBlank() }.toSet()
+        if (wantedTokens.isEmpty()) return null
         val matches = (0 until states.length()).mapNotNull { index ->
-            states.optJSONObject(index)?.takeIf { state ->
-                val entityId = state.optString("entity_id")
-                val friendly = state.optJSONObject("attributes")?.optString("friendly_name").orEmpty()
-                normalize(entityId) == wanted || normalize(friendly) == wanted
+            val state = states.optJSONObject(index) ?: return@mapNotNull null
+            val attributes = state.optJSONObject("attributes") ?: JSONObject()
+            val candidates = mutableListOf(
+                state.optString("entity_id"),
+                attributes.optString("friendly_name")
+            )
+            val aliases = attributes.optJSONArray("aliases") ?: JSONArray()
+            for (aliasIndex in 0 until aliases.length()) {
+                aliases.optString(aliasIndex).takeIf { it.isNotBlank() }?.let(candidates::add)
             }
+            val matched = candidates.any { candidate ->
+                val normalized = normalize(candidate)
+                val tokens = normalized.split(' ').filter { it.isNotBlank() }.toSet()
+                normalized == wanted ||
+                    (wantedTokens.size >= 2 && tokens.containsAll(wantedTokens))
+            }
+            state.takeIf { matched }
         }
-        return matches.singleOrNull()
+        // Ambiguous friendly names are rejected; never choose the first device.
+        return matches.distinctBy { it.optString("entity_id") }.singleOrNull()
     }
 
     private fun serviceFor(domain: String, operation: String): String? = when (operation) {
@@ -144,7 +159,9 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
     }
 
     private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .split(' ').filter { it.isNotBlank() && it !in setOf("the", "my", "please", "मेरी", "મારું") }
+        .joinToString(" ")
 
     private fun finishAfterDelay() {
         status.postDelayed({ finish() }, 900L)
