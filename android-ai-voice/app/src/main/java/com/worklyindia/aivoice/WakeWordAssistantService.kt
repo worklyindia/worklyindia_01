@@ -351,11 +351,12 @@ class WakeWordAssistantService : Service() {
                             }
                             val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: actionResult ?: researchResult ?: teamResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
-                                val memoryContext = JarvisVoiceMemory.context(this)
+                                val memoryContext = JarvisVoiceMemory.context(this, userText)
+                                val knowledgeContext = JarvisKnowledgeRetrieval.context(this, userText)
                                 val learnedContext = JarvisPersonalLearning.context(this)
                                 val improvementContext = JarvisSelfImprovement.context(this)
                                 val roleAndRules = JarvisRoleRules.promptContext(this)
-                                val allMemoryContext = listOf(memoryContext, learnedContext, improvementContext, roleAndRules).filter { it.isNotBlank() }.joinToString("\n")
+                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 withBargeInMonitor(activeAudio, session) {
