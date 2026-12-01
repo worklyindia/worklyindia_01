@@ -31,6 +31,10 @@ internal class JarvisBargeInMonitor(
     fun stop() {
         running.set(false)
         runCatching { recorderRef.get()?.stop() }
+        val activeWorker = worker
+        if (activeWorker != null && activeWorker !== Thread.currentThread()) {
+            runCatching { activeWorker.join(900L) }
+        }
     }
 
     private fun monitorLoop() {
@@ -76,7 +80,7 @@ internal class JarvisBargeInMonitor(
                     energy += sample * sample
                 }
                 val rms = sqrt(energy / count)
-                if (rms >= 1250.0) {
+                if (rms >= 700.0) {
                     loudFrames++
                     lastVoiceAt = now
                     if (loudFrames >= 3) voiceStarted = true
