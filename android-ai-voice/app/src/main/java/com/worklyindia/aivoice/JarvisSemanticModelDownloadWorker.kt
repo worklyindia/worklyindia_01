@@ -52,7 +52,7 @@ class JarvisSemanticModelDownloadWorker(
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(applicationContext, channelId)
                 .setContentTitle("JARVIS Semantic Memory")
-                .setContentText("Downloading multilingual model on Wi-Fi")
+                .setContentText(if (inputData.getBoolean("allow_metered", false)) "Downloading multilingual model on mobile data or Wi-Fi" else "Downloading multilingual model on Wi-Fi")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .build()
@@ -72,12 +72,14 @@ class JarvisSemanticModelDownloadWorker(
     companion object {
         private const val UNIQUE_WORK = "jarvis_semantic_e5_model_download"
 
-        fun enqueue(context: Context) {
+        fun enqueue(context: Context, allowMetered: Boolean = false) {
+            val requiredNetwork = if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED
             val request = OneTimeWorkRequestBuilder<JarvisSemanticModelDownloadWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
-                .setInputData(workDataOf("model" to "intfloat/multilingual-e5-small"))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(requiredNetwork).build())
+                .setInputData(workDataOf("model" to "intfloat/multilingual-e5-small", "allow_metered" to allowMetered))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+            // Replace a previously queued request so the newly selected network policy takes effect.
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }
