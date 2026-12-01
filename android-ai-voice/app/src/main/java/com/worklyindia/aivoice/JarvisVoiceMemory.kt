@@ -80,12 +80,15 @@ object JarvisVoiceMemory {
         return null
     }
 
-    fun context(context: Context): String {
+    fun context(context: Context, query: String? = null): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val items = readItems(prefs)
         if (items.isEmpty()) return ""
+        val selected = if (query.isNullOrBlank()) items.asReversed().take(12)
+            else JarvisKnowledgeRetrieval.rankTexts(query, items, 8)
+        if (selected.isEmpty()) return ""
         val result = StringBuilder()
-        for (item in items.asReversed()) {
+        for (item in selected) {
             if (result.length + item.length + 2 > MAX_CONTEXT_CHARS) break
             if (result.isNotEmpty()) result.insert(0, "\n")
             result.insert(0, "- $item")
