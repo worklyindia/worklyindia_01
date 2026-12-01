@@ -4,11 +4,14 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.widget.TextView
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /**
- * Voice-launched Home Assistant action confirmation.
- * The user sees the exact entity and service before any external write occurs.
+ * Resolves a user-spoken friendly entity name against the paired HA instance.
+ * Writes are never executed until the exact resolved entity and service are
+ * shown to the user and explicitly confirmed.
  */
 class JarvisHomeAssistantVoiceActivity : Activity() {
     private lateinit var status: TextView
@@ -18,17 +21,16 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
         status = TextView(this).apply {
             textSize = 17f
             setPadding(28, 36, 28, 36)
-            text = "Reviewing Home Assistant command…"
+            text = "Resolving Smart Home device…"
         }
         setContentView(status)
 
-        val domain = intent.getStringExtra(EXTRA_DOMAIN).orEmpty()
-        val service = intent.getStringExtra(EXTRA_SERVICE).orEmpty()
-        val entityId = intent.getStringExtra(EXTRA_ENTITY).orEmpty()
-        if (!domain.matches(ID) || !service.matches(ID) || !entityId.matches(ENTITY_ID) ||
-            entityId.substringBefore('.') != domain
+        val requestedTarget = intent.getStringExtra(EXTRA_ENTITY).orEmpty().trim()
+        val requestedOperation = intent.getStringExtra(EXTRA_OPERATION).orEmpty()
+        if (requestedTarget.isBlank() || requestedTarget.length > 120 ||
+            !requestedOperation.matches(Regex("[a-z_]{2,24}"))
         ) {
-            status.text = "Home Assistant command is invalid. No action was performed."
+            status.text = "Smart Home command is invalid. No action was performed."
             return
         }
         val connection = JarvisHomeAssistantStore.load(this)
@@ -36,21 +38,53 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
             status.text = "Home Assistant is not paired. Open Assistant Tools → Home Assistant first."
             return
         }
-        if ("$domain.$service" !in connection.allowedServices) {
-            status.text = "The service $domain.$service is not in your Home Assistant allow-list. No action was performed."
-            return
-        }
+        Thread({
+            val resolution = runCatching {
+                val client = JarvisHomeAssistantClient(
+                    baseEndpoint = connection.endpoint,
+                    accessToken = { connection.token },
+                    allowedServices = connection.allowedServices,
+                    confirmSensitiveWrite = { _, _, _ -> false }
+                )
+                val response = client.listStates()
+                require(response.statusCode in 200..299) { "Home Assistant entity lookup failed (HTTP ${response.statusCode})." }
+                val entities = JSONArray(response.body)
+                val resolved = resolveEntity(entities, requestedTarget)
+                    ?: error("No unique Home Assistant device matched '$requestedTarget'. Try its exact device name.")
+                val domain = resolved.optString("entity_id").substringBefore('.')
+                val service = serviceFor(domain, requestedOperation)
+                    ?: error("The requested operation is not supported for the matched $domain device.")
+                require("$domain.$service" in connection.allowedServices) {
+                    "The $domain.$service service is not in your Home Assistant allow-list."
+                }
+                Triple(resolved.optString("entity_id"), domain, service)
+            }
+            runOnUiThread {
+                resolution.fold(
+                    onSuccess = { (entityId, domain, service) -> showConfirmation(connection, entityId, domain, service) },
+                    onFailure = { status.text = "No action performed: " + (it.message ?: "Device resolution failed.") }
+                )
+            }
+        }, "JARVIS-ha-resolve").start()
+    }
 
+    private fun showConfirmation(
+        connection: JarvisHomeAssistantStore.Connection,
+        entityId: String,
+        domain: String,
+        service: String
+    ) {
+        status.text = "Device found: $entityId"
         AlertDialog.Builder(this)
             .setTitle("Confirm Smart Home action")
-            .setMessage("Run Home Assistant service $domain.$service for $entityId?")
+            .setMessage("Run $domain.$service for $entityId?")
             .setNegativeButton("Cancel") { _, _ ->
-                status.text = "Cancelled. No Home Assistant action was performed."
+                status.text = "Cancelled. No action was performed."
                 finishAfterDelay()
             }
-            .setPositiveButton("Confirm and run") { _, _ -> runConfirmed(connection, domain, service, entityId) }
+            .setPositiveButton("Confirm and run") { _, _ -> runConfirmed(connection, entityId, domain, service) }
             .setOnCancelListener {
-                status.text = "Cancelled. No Home Assistant action was performed."
+                status.text = "Cancelled. No action was performed."
                 finishAfterDelay()
             }
             .show()
@@ -58,9 +92,9 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
 
     private fun runConfirmed(
         connection: JarvisHomeAssistantStore.Connection,
+        entityId: String,
         domain: String,
-        service: String,
-        entityId: String
+        service: String
     ) {
         status.text = "Running $domain.$service for $entityId…"
         Thread({
@@ -74,22 +108,47 @@ class JarvisHomeAssistantVoiceActivity : Activity() {
             }
             runOnUiThread {
                 status.text = result.fold(
-                    { "Home Assistant accepted $domain.$service for $entityId (HTTP " + it.statusCode + ")." },
+                    { "Home Assistant response received for $entityId (HTTP ${it.statusCode})." },
                     { "Home Assistant action failed: " + (it.message ?: "Unknown error") }
                 )
             }
         }, "JARVIS-home-assistant-write").start()
     }
 
+    private fun resolveEntity(states: JSONArray, target: String): JSONObject? {
+        val wanted = normalize(target)
+        val matches = (0 until states.length()).mapNotNull { index ->
+            states.optJSONObject(index)?.takeIf { state ->
+                val entityId = state.optString("entity_id")
+                val friendly = state.optJSONObject("attributes")?.optString("friendly_name").orEmpty()
+                normalize(entityId) == wanted || normalize(friendly) == wanted
+            }
+        }
+        return matches.singleOrNull()
+    }
+
+    private fun serviceFor(domain: String, operation: String): String? = when (operation) {
+        "turn_on" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren")) "turn_on" else null
+        "turn_off" -> if (domain in setOf("light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren")) "turn_off" else null
+        "toggle" -> if (domain in setOf("light", "switch", "fan", "input_boolean")) "toggle" else null
+        "lock" -> if (domain == "lock") "lock" else null
+        "unlock" -> if (domain == "lock") "unlock" else null
+        "open" -> if (domain == "cover") "open_cover" else null
+        "close" -> if (domain == "cover") "close_cover" else null
+        "pause" -> if (domain == "media_player") "media_pause" else null
+        "play" -> if (domain == "media_player") "media_play" else null
+        else -> null
+    }
+
+    private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
     private fun finishAfterDelay() {
         status.postDelayed({ finish() }, 900L)
     }
 
     companion object {
-        const val EXTRA_DOMAIN = "jarvis_ha_domain"
-        const val EXTRA_SERVICE = "jarvis_ha_service"
         const val EXTRA_ENTITY = "jarvis_ha_entity"
-        private val ID = Regex("[a-z][a-z0-9_]{0,63}")
-        private val ENTITY_ID = Regex("[a-z][a-z0-9_]{0,63}\\.[a-z0-9_]{1,128}")
+        const val EXTRA_OPERATION = "jarvis_ha_operation"
     }
 }
