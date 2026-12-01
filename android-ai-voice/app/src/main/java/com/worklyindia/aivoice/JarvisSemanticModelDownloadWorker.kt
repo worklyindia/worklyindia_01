@@ -36,7 +36,7 @@ class JarvisSemanticModelDownloadWorker(
 
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<JarvisSemanticModelDownloadWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
                 .setInputData(workDataOf("model" to "intfloat/multilingual-e5-small"))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
