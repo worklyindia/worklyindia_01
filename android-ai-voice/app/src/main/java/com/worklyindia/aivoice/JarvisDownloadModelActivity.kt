@@ -27,7 +27,7 @@ class JarvisDownloadModelActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 20), JarvisUiStyle.dp(this, 24))
         }
         root.addView(TextView(this).apply {
             text = "Download Model"
@@ -58,13 +58,13 @@ class JarvisDownloadModelActivity : Activity() {
             isAllCaps = false
             setOnClickListener { confirmDownload(false) }
         }
-        root.addView(wifiButton, match())
+        root.addView(JarvisUiStyle.styleButton(this, wifiButton), JarvisUiStyle.buttonParams(this))
         mobileButton = Button(this).apply {
             text = "Download using Mobile Data"
             isAllCaps = false
             setOnClickListener { confirmDownload(true) }
         }
-        root.addView(mobileButton, match())
+        root.addView(JarvisUiStyle.styleButton(this, mobileButton), JarvisUiStyle.buttonParams(this))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
             progress = 0
@@ -87,16 +87,13 @@ class JarvisDownloadModelActivity : Activity() {
                 status.text = "Cancellation requested. Android may take a moment to stop the download."
             }
         }
-        root.addView(cancel, match())
+        root.addView(JarvisUiStyle.styleButton(this, cancel), JarvisUiStyle.buttonParams(this))
         root.addView(Button(this).apply {
             text = "Back"
             isAllCaps = false
             setOnClickListener { finish() }
-        }, match())
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        })
+        }, JarvisUiStyle.buttonParams(this))
+        setContentView(JarvisUiStyle.scrollView(this, root))
         observeDownload()
         refreshInstalledState()
     }
