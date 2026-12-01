@@ -578,32 +578,60 @@ ${afterScreen.take(4500)}
         return json.optBoolean("verified", false)
     }
 
+    /** Normalize common Hindi/Hinglish speech-to-text variants before intent routing. */
+    private fun normalizeQuickAppSpeech(value: String): String = value.lowercase(Locale.ROOT)
+        .replace("व्हाट्सएप बिजनेस", "whatsapp business")
+        .replace("व्हाट्स ऐप बिजनेस", "whatsapp business")
+        .replace("व्हाट्सएप", "whatsapp")
+        .replace("व्हाट्स ऐप", "whatsapp")
+        .replace("वॉट्सऐप", "whatsapp")
+        .replace("व्हाट्सऐप", "whatsapp")
+        .replace("व्हाट्स अप", "whatsapp")
+        .replace("यू ट्यूब", "youtube")
+        .replace("यूट्यूब", "youtube")
+        .replace("फेस बुक", "facebook")
+        .replace("फेसबुक", "facebook")
+        .replace("इंस्टा ग्राम", "instagram")
+        .replace("इंस्टाग्राम", "instagram")
+        .replace("टेलीग्राम", "telegram")
+        .replace("स्पॉटिफाई", "spotify")
+        .replace("क्रोम", "chrome")
+        .replace("गूगल मैप्स", "google maps")
+        .replace("ओपन", "open")
+        .replace("खोलिए", "kholo")
+        .replace("खोलें", "kholo")
+        .replace("खोलो", "kholo")
+        .replace("खोल दो", "khol do")
+        .replace("करें", "kare")
+        .replace("करिये", "kare")
+        .replace("करिए", "kare")
+        .replace("करो", "karo")
+        .replace("करे", "kare")
+        .replace("कर दो", "kar do")
+        .replace("करना", "karna")
+        .replace("you tube", "youtube")
+        .replace("what's app", "whatsapp")
+        .replace("whats app", "whatsapp")
+        .replace(Regex("^(?:jarvis|जार्विस|जर्विस)\\s+"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
     /** True only for clearly spoken phone-navigation/action requests. */
     fun isPhoneActionRequest(request: String): Boolean {
-        val value = request.trim().lowercase(Locale.ROOT)
-            .replace("यू ट्यूब", "youtube")
-            .replace("यूट्यूब", "youtube")
-            .replace("ओपन", "open")
-            .replace("करो", "karo")
-            .replace("करे", "kare")
-            .replace("कर दो", "kar do")
-            .replace("करना", "karna")
-            .replace("खोलो", "kholo")
-            .replace("खोल दो", "khol do")
+        val value = normalizeQuickAppSpeech(request)
         if (value.isBlank()) return false
         val knownApp = listOf(
-            "youtube", "facebook", "instagram", "whatsapp", "what's app", "whats app",
-            "messenger", "telegram", "spotify", "chrome", "google", "google maps", "maps"
+            "youtube", "facebook", "instagram", "whatsapp", "messenger", "telegram",
+            "spotify", "chrome", "google", "google maps", "maps"
         ).any { value.contains(it) } || Regex("(?i)\\b(fb|insta)\\b").containsMatchIn(value)
         val appAction = listOf(
             "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
-            "search", "find", "play", "dhundo", " खोजो", "चलाओ", "खोलो",
-            " kholo", " par", " mein", " me", " par search", " pe search"
+            "search", "find", "play", "dhundo", "dhoondo", "khojo", "खोजो", "चलाओ"
         ).any { value.contains(it) }
-        return isWhatsAppMessageIntent(value) || value.contains("youtube") ||
+        return isWhatsAppMessageIntent(value) ||
             (knownApp && (appAction || value.length <= 45)) ||
             Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
-            Regex("(?i)^.+\\s+(kholo|khol do|open karo|launch karo|chalao)$").containsMatchIn(value) ||
+            Regex("(?i)^.+\\s+(kholo|khol do|open karo|open kare|launch karo|start karo|chalao)$").containsMatchIn(value) ||
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
     }
 
@@ -700,19 +728,7 @@ ${afterScreen.take(4500)}
         val value = request.trim()
             .replace(Regex("[,.!?]+$"), "")
             .replace(Regex("\\s+"), " ")
-        val normalized = value.lowercase(Locale.ROOT)
-            .replace("यू ट्यूब", "youtube")
-            .replace("यूट्यूब", "youtube")
-            .replace("ओपन", "open")
-            .replace("करो", "karo")
-            .replace("करे", "kare")
-            .replace("कर दो", "kar do")
-            .replace("करना", "karna")
-            .replace("खोलो", "kholo")
-            .replace("खोल दो", "khol do")
-            .replace("you tube", "youtube")
-            .replace("what's app", "whatsapp")
-            .replace("whats app", "whatsapp")
+        val normalized = normalizeQuickAppSpeech(value)
 
         // Handle a simple app-launch request locally on the FIRST utterance.
         // Do not send it to GROQ/Agent Team and do not ask a redundant confirmation.
@@ -986,9 +1002,7 @@ ${afterScreen.take(4500)}
         }.getOrElse { "I couldn't open '$name': ${it.message ?: "Android blocked the launch"}." }
     }
 
-    private fun normalizeAppName(value: String): String = value.lowercase(Locale.ROOT)
-        .replace("whats app", "whatsapp")
-        .replace("what's app", "whatsapp")
+    private fun normalizeAppName(value: String): String = normalizeQuickAppSpeech(value)
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
         .trim()
 
