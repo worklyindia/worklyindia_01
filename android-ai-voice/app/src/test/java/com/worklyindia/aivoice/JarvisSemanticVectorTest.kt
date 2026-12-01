@@ -23,7 +23,7 @@ class JarvisSemanticVectorTest {
         }
         assertEquals(2, embedder.embed("salary").size)
         try {
-            JarvisLocalEmbedder { floatArrayOf(0f, 0f) }.embed("query")
+            normalizeJarvisEmbedding(floatArrayOf(0f, 0f))
             fail("the semantic store must reject zero vectors during normalization")
         } catch (_: IllegalArgumentException) { }
     }
