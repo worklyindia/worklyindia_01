@@ -180,8 +180,8 @@ class JarvisSetupActivity:Activity(){
  override fun onRequestPermissionsResult(code:Int,p:Array<out String>,r:IntArray){super.onRequestPermissionsResult(code,p,r);if(code==8101||code==8102){if(r.isNotEmpty()&&r.all{it==PackageManager.PERMISSION_GRANTED})activate()else status.text="Microphone and notification permissions are required."}}
  private fun spinner(items:List<Pair<String,String>>,selected:String)=Spinner(this).apply{adapter=ArrayAdapter(this@JarvisSetupActivity,android.R.layout.simple_spinner_dropdown_item,items.map{it.first});setSelection(items.indexOfFirst{it.second==selected}.coerceAtLeast(0))}
  private fun section(v:String)=TextView(this).apply{text=v;textSize=17f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD;setPadding(0,dp(18),0,dp(8))}
- private fun hint(v:String)=TextView(this).apply{text=v;textSize=12f;setTextColor(muted);setPadding(0,dp(4),0,dp(8))}
- private fun button(v:String,click:()->Unit)=Button(this).apply{text=v;isAllCaps=false;setOnClickListener{click()}}
+ private fun hint(v:String)=TextView(this).apply{text=v;textSize=14f;setTextColor(muted);setPadding(0,dp(4),0,dp(8))}
+ private fun button(v:String,click:()->Unit)=JarvisUiStyle.styleButton(this, Button(this).apply{text=v;setOnClickListener{click()}}).also { it.layoutParams = JarvisUiStyle.buttonParams(this) }
  private fun match()=LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)}
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
 }
