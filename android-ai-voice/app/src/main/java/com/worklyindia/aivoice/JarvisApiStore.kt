@@ -23,6 +23,7 @@ object JarvisApiStore {
   Provider("gemini","Google Gemini","https://generativelanguage.googleapis.com/v1beta/models","gemini-2.5-flash","gemini"),
   Provider("anthropic","Anthropic Claude","https://api.anthropic.com/v1/messages","claude-sonnet-4-5","anthropic"),
   Provider("groq","Groq","https://api.groq.com/openai/v1/chat/completions","openai/gpt-oss-20b"),
+  Provider("cloudflare","Cloudflare Workers AI","https://api.cloudflare.com/client/v4/accounts/YOUR_ACCOUNT_ID/ai/v1/chat/completions","@cf/meta/llama-3.1-8b-instruct"),
   Provider("openrouter","OpenRouter","https://openrouter.ai/api/v1/chat/completions","openai/gpt-4o-mini"),
   Provider("vercel","Vercel AI Gateway","https://ai-gateway.vercel.sh/v1/chat/completions","openai/gpt-4o-mini"),
   Provider("deepseek","DeepSeek","https://api.deepseek.com/chat/completions","deepseek-chat"),
@@ -209,6 +210,7 @@ object JarvisApiStore {
   require(model.isNotBlank()){"Enter the model ID."}
   val url=(endpoint.ifBlank{p.endpoint}).trim()
   require(url.startsWith("https://")){"Use a valid HTTPS API endpoint."}
+  if(providerId=="cloudflare") require(!url.contains("YOUR_ACCOUNT_ID",ignoreCase=true)) { "Replace YOUR_ACCOUNT_ID in the endpoint with your Cloudflare Account ID before testing." }
   val target=if(p.format=="gemini") url.trimEnd()+"/"+model.trim()+":generateContent?key="+java.net.URLEncoder.encode(apiKey.trim(),"UTF-8") else url
   val h=(URL(target).openConnection() as java.net.HttpURLConnection)
   try {
