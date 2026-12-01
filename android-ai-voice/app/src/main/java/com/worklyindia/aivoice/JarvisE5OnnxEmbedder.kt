@@ -40,8 +40,18 @@ class JarvisE5OnnxEmbedder(
             setIntraOpNumThreads(2)
             setInterOpNumThreads(1)
         }
-        session = environment.createSession(modelFile.absolutePath, options)
-        tokenizer = HuggingFaceTokenizer.newInstance(tokenizerFile.toPath())
+        val createdSession = try {
+            environment.createSession(modelFile.absolutePath, options)
+        } finally {
+            options.close()
+        }
+        session = createdSession
+        tokenizer = try {
+            HuggingFaceTokenizer.newInstance(tokenizerFile.toPath())
+        } catch (error: Exception) {
+            createdSession.close()
+            throw error
+        }
     }
 
     override fun embed(text: String): FloatArray = embedPrefixed("passage: ", text)
@@ -113,7 +123,7 @@ object JarvisSemanticModelManager {
 
     fun isInstalled(context: Context): Boolean {
         val marker = verifiedMarker(context)
-        return modelFile(context).length() in 470_000_000L..500_000_000L &&
+        return modelFile(context).length() in 450_000_000L..500_000_000L &&
             tokenizerFile(context).length() in 15_000_000L..20_000_000L &&
             runCatching { marker.readText() == MODEL_SHA256 + "\\n" + TOKENIZER_SHA256 }.getOrDefault(false)
     }
@@ -122,7 +132,7 @@ object JarvisSemanticModelManager {
 
     internal fun downloadAssets(context: Context, progress: (Int) -> Unit = {}) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 470_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
+        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
         downloadVerified(File(directory, TOKENIZER_NAME), TOKENIZER_URL, TOKENIZER_SHA256, 15_000_000L, 20_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + TOKENIZER_SHA256)
