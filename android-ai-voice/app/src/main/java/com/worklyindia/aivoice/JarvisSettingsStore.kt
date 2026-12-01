@@ -134,12 +134,14 @@ object JarvisSettingsStore {
   }
   val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   var h:HttpURLConnection?=null
+  var retryAfterHeader:String?=null
   try {
    val request=(URL(url).openConnection() as HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=30000;doOutput=true;setRequestProperty("Content-Type","application/json");if(!gem)setRequestProperty("Authorization","Bearer ${cfg.apiKey}")}
    h=request
    val body=if(gem)JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow the explicit response-language instructions. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be warm, empathetic and natural.")))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",700))
    else JSONObject().put("model","openai/gpt-oss-20b").put("messages",JSONArray().put(JSONObject().put("role","system").put("content","You are JARVIS, an Android-first mobile AI companion with specialist teams. Prioritize practical phone help and use available app capabilities when a request maps to them. If a specific action is unsupported or needs permission, explain the closest useful next step instead of refusing broadly. Never claim an action succeeded unless its tool result confirms it. Follow explicit response-language instructions in the user message. Write clean spoken sentences only: no emojis, Markdown, asterisks, headings or decorative symbols. Be concise, empathetic and practical.")).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",0.5).put("max_tokens",700)
    request.outputStream.use{it.write(body.toString().toByteArray())};val code=request.responseCode
+   retryAfterHeader=request.getHeaderField("Retry-After")
    val raw=(if(code in 200..299)request.inputStream else request.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty();val o=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
    val providerError = o.optJSONObject("error")?.optString("message")?.ifBlank { null }
     ?: o.optString("message").ifBlank { "AI provider request failed" }
@@ -160,7 +162,7 @@ object JarvisSettingsStore {
     "timeout" in detail || "timed out" in detail -> 20_000L
     else -> 0L
    }
-   val retryAfterSeconds=request.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+   val retryAfterSeconds=retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
    val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
    if(effectiveCooldown>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+effectiveCooldown).apply()
    throw error
