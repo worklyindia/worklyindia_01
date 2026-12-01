@@ -1,6 +1,8 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 import java.security.MessageDigest
 
 /**
@@ -13,6 +15,18 @@ object JarvisSemanticRuntime {
     private const val INDEX_BATCH = 24
     @Volatile private var embedder: JarvisE5OnnxEmbedder? = null
 
+    /**
+     * Avoid loading/running the extra E5 model while Android reports severe
+     * thermal pressure. Callers retain the lexical-memory fallback.
+     */
+    private fun isThermalPressureHigh(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return runCatching {
+            power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        }.getOrDefault(false)
+    }
+
     @Synchronized
     fun rank(
         context: Context,
@@ -21,7 +35,7 @@ object JarvisSemanticRuntime {
         limit: Int,
         namespace: String = "documents"
     ): List<JarvisRankedChunk>? {
-        if (!JarvisSemanticModelManager.isInstalled(context) || query.isBlank() || chunks.isEmpty()) return null
+        if (isThermalPressureHigh(context) || !JarvisSemanticModelManager.isInstalled(context) || query.isBlank() || chunks.isEmpty()) return null
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
         } catch (_: Exception) {
@@ -59,6 +73,7 @@ object JarvisSemanticRuntime {
 
     @Synchronized
     fun indexAll(context: Context, chunks: List<JarvisKnowledgeChunk>, namespace: String): Int? {
+        if (isThermalPressureHigh(context)) return null
         if (chunks.isEmpty()) {
             JarvisSemanticMemory(context, namespace = namespace).retainIds(emptySet())
             return 0
