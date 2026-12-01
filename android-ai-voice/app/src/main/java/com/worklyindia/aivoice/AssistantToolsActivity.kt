@@ -447,7 +447,6 @@ class AssistantToolsActivity : Activity() {
         if (help.isNotBlank()) root.addView(TextView(this).apply {
             text = help
             textSize = 12f
-            setTextColor(0xFF666666.toInt())
             setPadding(12, 0, 12, 12)
         })
         return button
@@ -455,8 +454,6 @@ class AssistantToolsActivity : Activity() {
 
     /** Short, practical instructions shown directly below every Assistant Tools option. */
     private fun assistantToolHelp(label: String): String = when {
-        label.startsWith("Download Semantic Memory") || label.startsWith("Semantic Memory Model") ->
-            "Optional multilingual embedding model (~475 MB). Download on Wi-Fi; semantic search stays on-device and falls back to lexical retrieval when the model is unavailable or RAM is low."
         label.startsWith("AI Active") -> "Turn JARVIS voice listening on or off. During setup, choose a language and complete the required voice model, microphone, and notification permissions."
         label == "AI Settings / Model Downloads" -> "Download, test, and manage speech-to-text, text-to-speech, wake-word, and offline Qwen models. Activate the assistant only after the required models show READY."
         label == "Test AI Connection" -> "Test connectivity for configured AI providers. A 401 error usually means the API key is invalid or expired. For quota or tool errors, review the provider and model settings."
