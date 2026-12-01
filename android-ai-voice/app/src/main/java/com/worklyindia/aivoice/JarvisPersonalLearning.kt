@@ -87,6 +87,44 @@ object JarvisPersonalLearning {
         p.edit().putString(key(context, "preferences"), JSONArray(existing).toString()).apply()
     }
 
+    /**
+     * Learn which installed app the user actually chooses. Only package/label
+     * counters are stored locally; no screen text, commands, contacts or content.
+     */
+    fun recordAppLaunch(context: Context, packageName: String, label: String) {
+        if (!isEnabled(context) || packageName.isBlank()) return
+        val p = prefs(context)
+        val apps = runCatching {
+            JSONArray(p.getString(key(context, "app_usage"), "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
+        val records = linkedMapOf<String, JSONObject>()
+        for (i in 0 until apps.length()) {
+            val item = apps.optJSONObject(i) ?: continue
+            val pkg = item.optString("package")
+            if (pkg.isNotBlank()) records[pkg] = item
+        }
+        val existing = records[packageName] ?: JSONObject().put("package", packageName)
+        existing.put("label", label.take(80))
+        existing.put("count", (existing.optInt("count", 0) + 1).coerceAtMost(500))
+        existing.put("last_used", System.currentTimeMillis())
+        records[packageName] = existing
+        val trimmed = records.values.sortedByDescending { it.optLong("last_used") }.take(30)
+        p.edit().putString(key(context, "app_usage"), JSONArray(trimmed).toString()).apply()
+    }
+
+    /** Small tie-break bonus only; a weak fuzzy match never outranks an exact app name. */
+    fun appPreferenceBoost(context: Context, packageName: String): Int {
+        if (!isEnabled(context) || packageName.isBlank()) return 0
+        val apps = runCatching {
+            JSONArray(prefs(context).getString(key(context, "app_usage"), "[]") ?: "[]")
+        }.getOrDefault(JSONArray())
+        val item = (0 until apps.length()).mapNotNull { apps.optJSONObject(it) }
+            .firstOrNull { it.optString("package") == packageName } ?: return 0
+        val age = (System.currentTimeMillis() - item.optLong("last_used")).coerceAtLeast(0L)
+        val recency = if (age < 7L * 24 * 60 * 60 * 1000) 2 else 0
+        return (recency + (item.optInt("count") / 10).coerceIn(0, 2)).coerceAtMost(4)
+    }
+
     fun context(context: Context): String {
         if (!isEnabled(context)) return ""
         val p = prefs(context)
@@ -111,6 +149,7 @@ object JarvisPersonalLearning {
             .remove(key(context, "hours"))
             .remove(key(context, "last_active"))
             .remove(key(context, "preferences"))
+            .remove(key(context, "app_usage"))
             .apply()
     }
 }
