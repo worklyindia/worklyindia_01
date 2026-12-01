@@ -60,7 +60,7 @@ object JarvisScreenOcr {
             val text = raw.replace(Regex("\\s+"), " ").trim()
             val key = text.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "")
             text.takeIf { it.isNotBlank() && key.isNotBlank() && seen.add(key) }
-        }.joinToString("\\n")
+        }.joinToString("\n")
         return merged.takeIf { it.isNotBlank() }
     }
 
