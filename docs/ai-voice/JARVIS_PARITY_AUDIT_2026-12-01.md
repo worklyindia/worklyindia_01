@@ -1,0 +1,85 @@
+# ChatWork JARVIS parity audit and completion gates
+
+Audit date: 2026-12-01  
+Target branch: `feat/jarvis-special-permissions-setup`  
+App: `android-ai-voice/` (`com.worklyindia.chatwork`)
+
+This document distinguishes code found in the repository from behaviour proven by CI or a physical Android device. A feature is not considered complete merely because a class, screen, prompt, manifest entry, or README description exists.
+
+## Current implementation verified in source
+
+| Capability | Source evidence | Current assessment |
+|---|---|---|
+| User-started wake-word listener | `WakeWordAssistantService.kt`, `WakeWordEngineFactory.kt` | Implemented in source; Android/OEM lifecycle and false-positive testing still required |
+| Voice interruption / barge-in | `JarvisBargeInMonitor.kt`, `JarvisInterruptionSignal.kt` | Implemented in source; long-session and device tests required |
+| Hindi/Hinglish/Gujarati/English planning | `MobileActionEngine.kt` prompts and command normalizers | Partial; maintain a regression corpus for real speech/transcription variants |
+| Fast app, Google and YouTube routing | `MobileActionEngine.kt` | Dedicated routes exist; test wrong-app and ambiguous-intent cases |
+| WhatsApp message execution | `executeDirectMediaOrMessageIntent` and `ChatWorkMobileControlService.sendVerifiedWhatsAppDraft` | Dedicated guarded flow exists; verify recipient, exact draft, send and outgoing-message evidence on-device |
+| Adaptive phone actions | `MobileActionEngine.executeAdaptive` | Re-reads accessibility screen and plans one action at a time; accessibility coverage is incomplete for custom/visual-only UI |
+| Task journal and resume | `JarvisAgentTaskManager.kt`, `ChatWorkApplication.kt` | Local SharedPreferences journal and safe pause/review on process restart; this is not a background execution worker |
+| Completion verification | `verifyCheckpointCompletion`, `verifyActionOutcome`, `verifyTaskCompletion` in `MobileActionEngine.kt` | AI-assisted visible-screen verification exists; cannot independently prove invisible side effects such as remote delivery or payment settlement |
+| Explicit voice memory | `JarvisVoiceMemory.kt` | Local text memory exists; no semantic/vector retrieval demonstrated |
+| Personal learning | `JarvisPersonalLearning.kt`, `JarvisSelfImprovement.kt` | Coarse counters and user-confirmed corrections exist; not autonomous model training |
+| Provider routing | `JarvisApiStore.kt`, `JarvisSettingsStore.kt` | Configurable provider list and local model fallback exist; test every configured provider and quota/network failure |
+| Conversation diagnostics | `JarvisConversationDiagnostics.kt`, `JarvisErrorReporter.kt` | Redacted, authenticated upload code exists; live Supabase schema, RLS, cron retention and account isolation still require deployment checks |
+
+## Parity gaps to close
+
+### P0 — Release correctness and phone safety
+- Complete signed APK and Play App Bundle workflows; verify signatures, package ID, versionCode/versionName and artifacts.
+- Verify Cloudflare R2 upload and owner-page metadata independently from build success.
+- Audit every declared Android permission against actual call sites and distribution policy. Do not remove permissions blindly; document the feature that needs each one and provide a least-privilege fallback.
+- Add deterministic intent-routing tests: WhatsApp message vs WhatsApp call vs cellular call; YouTube search vs playback; app open vs search; Hindi/Gujarati/English variants.
+- Add tests for sensitive-action gates and ensure irreversible actions never proceed on ambiguous intent.
+- Test on Android 16 physical devices, including the target Realme/Oppo background restrictions.
+
+### P1 — Agent engine parity (Mika / OpenDroid concepts)
+- Separate intent classification, planning, tool selection, execution and verification into testable interfaces.
+- Add bounded re-planning with explicit stop conditions, idempotency keys and per-action deadlines.
+- Persist task state before/after every side effect; on process death, re-read the current screen before deciding whether to retry.
+- Add deterministic tests for interruption, app switch, stale accessibility tree, duplicated action, invalid planner JSON, permission denial and resume.
+- Add a reusable skill registry only for workflows the user explicitly saves or approves. Skills must declare required permissions, inputs, side effects and verification evidence.
+
+### P1 — Memory and knowledge parity (Ultron concepts)
+- Keep explicit user memories separate from transient conversation history and task logs.
+- Add document ingestion with local extraction, chunking, provenance and deletion controls before adding semantic retrieval.
+- If vector search is added, keep embeddings and documents owner-scoped; verify RLS and deletion semantics. Do not upload documents or transcripts without clear user consent.
+- Do not describe current SharedPreferences memory as RAG or vector memory.
+
+### P1 — MCP / connectors parity (Ultron concepts)
+- No native Android MCP client/server integration is established by this audit. The website's MCP code is not proof of an Android JARVIS connector.
+- Implement only a user-configured, authenticated MCP client with explicit server trust, tool allow-lists, schema validation, timeouts, cancellation and per-tool confirmation policies.
+- Treat tool descriptions and remote results as untrusted data. Never allow remote tool content to override the user's request or app safety policy.
+- Add a local mock MCP server and protocol/authorization tests before enabling real connectors.
+
+### P2 — Background reliability (ULTRON Mesh concepts)
+- Current task journal is not a continuously running task supervisor.
+- Use Android WorkManager for deferrable, resumable background work; use a foreground service only for user-visible ongoing work that Android permits.
+- Add bounded retry/backoff, health breadcrumbs, crash-loop suppression and a user-visible stop control.
+- Do not promise guaranteed 24/7 microphone listening or unattended phone actions; Android and OEM policies constrain these behaviours.
+
+### P2 — Local model and memory budget
+- Select local models using available RAM, ABI, free storage and thermal state, not total RAM alone.
+- Load one large model at a time, unload on idle/memory pressure, and record measured peak memory and latency.
+- Verify the 6 GB device profile on the physical target phone; CI cannot prove runtime memory safety.
+
+## Mandatory completion evidence
+
+A release may be called complete only when all applicable gates have evidence:
+
+1. Source review: every changed file reviewed; no duplicate/unused feature or unsafe permission.
+2. Automated tests: routing, planner parsing, safety policy, task state, provider fallback and MCP mock tests pass.
+3. Android build: signed update APK and Play Store AAB both succeed; package/signature/version checks pass.
+4. Backend: Supabase migration applied to the intended project; RLS and retention verified; no secrets in client or logs.
+5. Distribution: R2 object and owner-page metadata verified; artifact is downloadable and update-compatible.
+6. Device: install/update, wake word, speech, WhatsApp, YouTube, accessibility actions, process interruption, resume, dark mode and memory-pressure tests pass on physical Android devices.
+
+## Current CI snapshot
+
+At audit time, GitHub Actions run `46606196309` had:
+- JARVIS core JVM unit tests: passed.
+- Signed update APK build: passed.
+- Google Play App Bundle build: in progress.
+- No final workflow conclusion or uploaded artifacts observed yet.
+
+PR #279 remains draft/open and is not merged. This audit does not authorize a merge.
