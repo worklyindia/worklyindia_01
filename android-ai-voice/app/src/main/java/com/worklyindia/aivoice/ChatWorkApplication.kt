@@ -17,6 +17,9 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
         registerActivityLifecycleCallbacks(this)
         // Keep model release checks scheduled; downloads are restricted to unmetered Wi-Fi.
         runCatching { QwenModelUpdateJobService.schedule(this) }
+        // Journal supervision is deferred, battery-aware WorkManager work; it never
+        // restarts microphone capture or replays a pending phone action.
+        runCatching { JarvisBackgroundSupervisor.schedule(this) }
         // A process restart must never leave a stale RUNNING task that looks active.
         // Keep its last in-flight step for review; do not automatically replay phone actions.
         runCatching { JarvisAgentTaskManager.recoverInterrupted(this) }
