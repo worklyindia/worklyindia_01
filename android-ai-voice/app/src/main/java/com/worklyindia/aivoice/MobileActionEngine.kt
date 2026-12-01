@@ -1474,7 +1474,12 @@ ${afterScreen.take(4500)}
             client.initialize(server)
             val descriptor = client.listTools(server).firstOrNull { it.name == toolName }
                 ?: error("Configured MCP server no longer advertises this tool.")
-            if (descriptor.readOnlyHint && !descriptor.destructiveHint) {
+            // MCP annotations originate from the remote server and are untrusted.
+            // Only this app's two narrowly scoped PC inventory tools are eligible
+            // for automatic read-only execution; every other remote tool needs UI approval.
+            val locallyKnownReadOnly = toolName in setOf("pc.get_status", "pc.list_processes") &&
+                descriptor.readOnlyHint && !descriptor.destructiveHint
+            if (locallyKnownReadOnly) {
                 val report = JarvisMcpActionGateway(context).invoke(endpoint, toolName, args) { _, _, _ -> false }
                 val output = report.output.joinToString("\n").take(5_000)
                 require(output.isNotBlank()) { "MCP tool returned no readable result." }
