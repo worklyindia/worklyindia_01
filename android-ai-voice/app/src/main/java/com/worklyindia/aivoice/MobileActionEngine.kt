@@ -178,6 +178,10 @@ ${screen.take(6500)}
 """.trimIndent()
             val raw = runCatching { generateAiReplyWithRetry(context, prompt, config) }
                 .getOrElse {
+                    if (JarvisInterruptionSignal.isRequested()) {
+                        JarvisAgentTaskManager.pause(context, "Voice interruption received while the planner was waiting. The current step was not executed.")
+                        return "JARVIS paused for your new instruction."
+                    }
                     JarvisErrorReporter.report(context, it, "mobile_action_ai_planner")
                     val detail = it.message?.take(220).orEmpty().ifBlank { "AI provider request failed" }
                     if (isRateLimitFailure(it)) {
