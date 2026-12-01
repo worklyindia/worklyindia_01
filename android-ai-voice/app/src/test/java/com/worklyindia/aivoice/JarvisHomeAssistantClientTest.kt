@@ -78,4 +78,62 @@ class JarvisHomeAssistantClientTest {
         }
         assertFalse(asked)
     }
+
+    @Test
+    fun sendsAllowListedServiceWithBearerTokenAndJsonBody() {
+        lateinit var connection: RecordingConnection
+        val client = JarvisHomeAssistantClient(
+            baseEndpoint = "https://ha.example.com",
+            accessToken = { "secret-test-token" },
+            allowedServices = setOf("light.turn_on"),
+            confirmSensitiveWrite = { _, _, _ -> true },
+            connectionFactory = { url -> RecordingConnection(url).also { connection = it } }
+        )
+        val result = client.callService(
+            "light",
+            "turn_on",
+            JSONObject().put("entity_id", "light.office")
+        )
+        assertEquals(200, result.statusCode)
+        assertEquals("Bearer secret-test-token", connection.getRequestProperty("Authorization"))
+        assertEquals("POST", connection.requestMethod)
+        assertEquals(false, connection.instanceFollowRedirects)
+        assertTrue(connection.requestBody.toString(Charsets.UTF_8).contains("light.office"))
+        assertTrue(connection.disconnected)
+    }
+
+    @Test
+    fun rejectsOversizedResponseAndDoesNotFollowRedirects() {
+        lateinit var connection: RecordingConnection
+        val client = JarvisHomeAssistantClient(
+            baseEndpoint = "https://ha.example.com",
+            accessToken = { "test-token" },
+            allowedServices = emptySet(),
+            confirmSensitiveWrite = { _, _, _ -> true },
+            connectionFactory = { url ->
+                RecordingConnection(url, response = "x".repeat(2_000)).also { connection = it }
+            },
+            maxResponseBytes = 1_024
+        )
+        assertThrows(IllegalArgumentException::class.java) { client.getState("sensor.office") }
+        assertFalse(connection.instanceFollowRedirects)
+        assertTrue(connection.disconnected)
+    }
+
+    private class RecordingConnection(
+        url: java.net.URL,
+        private val response: String = """{"entity_id":"sensor.office"}"""
+    ) : java.net.HttpURLConnection(url) {
+        private val request = java.io.ByteArrayOutputStream()
+        val requestBody: ByteArray get() = request.toByteArray()
+        var disconnected = false
+        override fun connect() = Unit
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy(): Boolean = false
+        override fun getOutputStream(): java.io.OutputStream = request
+        override fun getInputStream(): java.io.InputStream =
+            response.toByteArray(Charsets.UTF_8).inputStream()
+        override fun getResponseCode(): Int = 200
+    }
+
 }
