@@ -118,7 +118,8 @@ object JarvisApiStore {
    val engine=OfflineAiEngine()
    try {
     check(engine.loadModel(file, c)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
-    return engine.generate(prompt)
+    val localPrompt = "System: $system\\nUser: ${prompt.take((1_700 - system.length).coerceAtLeast(200))}\\nAssistant:"
+    return engine.generate(localPrompt)
    } finally { engine.unload() }
   }
   val online=hasValidatedInternet(c)
