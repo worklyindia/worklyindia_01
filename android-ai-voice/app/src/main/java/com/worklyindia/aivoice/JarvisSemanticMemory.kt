@@ -24,7 +24,7 @@ data class JarvisSemanticHit(val id: String, val source: String, val text: Strin
  */
 class JarvisSemanticMemory(
     context: Context,
-    private val embedder: JarvisLocalEmbedder,
+    private val embedder: JarvisLocalEmbedder? = null,
     namespace: String = "documents"
 ) {
     private val databaseFile: File
@@ -51,7 +51,7 @@ class JarvisSemanticMemory(
         require(id.isNotBlank() && id.length <= 160)
         require(source.isNotBlank() && source.length <= 180)
         require(text.isNotBlank() && text.length <= 4_000)
-        val vector = normalize(embedder.embed(text))
+        val vector = normalize(requireNotNull(embedder) { "A real local embedder is required to index vectors." }.embed(text))
         val db = openDatabase()
         try {
             db.execSQL(
@@ -66,7 +66,7 @@ class JarvisSemanticMemory(
 
     fun search(query: String, limit: Int = 5): List<JarvisSemanticHit> = synchronized(lock) {
         if (query.isBlank() || limit <= 0) return@synchronized emptyList()
-        val queryVector = normalize(embedder.embedQuery(query))
+        val queryVector = normalize(requireNotNull(embedder) { "A real local embedder is required to search vectors." }.embedQuery(query))
         val db = openDatabase()
         try {
             val hits = mutableListOf<JarvisSemanticHit>()
