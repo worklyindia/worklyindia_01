@@ -117,15 +117,9 @@ class OfflineAiEngine {
         }
 
         val physicalRam = memory.totalMem.coerceAtLeast(0L)
-        val isBharatTiny = modelFile?.name?.contains("bharat-tiny-llm", ignoreCase = true) == true
-        // Bharat-Tiny-LLM Q4 is about 1.12 GB. Require 1.5 GB real available
-        // RAM before loading it; storage-backed RAM expansion is not physical DRAM.
-        val minimumAvailable = when {
-            isBharatTiny -> 1_536L * 1024L * 1024L
-            physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L) ->
-                1_280L * 1024L * 1024L
-            else -> MIN_RUNTIME_FREE_RAM_BYTES
-        }
+        val minimumAvailable = if (
+            physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L)
+        ) 1_280L * 1024L * 1024L else MIN_RUNTIME_FREE_RAM_BYTES
         if (memory.availMem < minimumAvailable) {
             val availableMb = memory.availMem / (1024L * 1024L)
             val requiredMb = minimumAvailable / (1024L * 1024L)
