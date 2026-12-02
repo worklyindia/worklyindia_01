@@ -9,7 +9,7 @@ import android.content.Context
 import android.util.Log
 import java.util.concurrent.TimeUnit
 
-/** Daily background check/download on unmetered Wi-Fi. Never replaces an installed model. */
+/** Daily update metadata check; actual model transfers are constrained to cellular mobile data. */
 class QwenModelUpdateJobService : JobService() {
     @Volatile private var worker: Thread? = null
 
@@ -38,9 +38,13 @@ class QwenModelUpdateJobService : JobService() {
 
         fun schedule(context: Context) {
             val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-            if (scheduler.getPendingJob(JOB_ID) != null) return
+            val pending = scheduler.getPendingJob(JOB_ID)
+            if (pending?.networkType == JobInfo.NETWORK_TYPE_ANY) return
+            // Replace older Wi-Fi/unmetered-only scheduling so update checks can enqueue
+            // cellular-only DownloadManager requests and wait safely for mobile data.
+            scheduler.cancel(JOB_ID)
             val info = JobInfo.Builder(JOB_ID, ComponentName(context, QwenModelUpdateJobService::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
                 .setPeriodic(TimeUnit.HOURS.toMillis(24))
                 .build()
