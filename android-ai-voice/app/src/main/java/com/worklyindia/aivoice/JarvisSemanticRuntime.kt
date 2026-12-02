@@ -89,13 +89,16 @@ object JarvisSemanticRuntime {
             JarvisSemanticMemory(context, namespace = namespace).retainIds(emptySet())
             return 0
         }
-        if (isThermalPressureHigh(context)) return null
-        if (!JarvisSemanticModelManager.isInstalled(context) || OfflineAiEngine().isLoaded) return null
+        if (isThermalPressureHigh(context)) { JarvisSemanticDiagnostics.fallback(context, "Indexing paused: thermal pressure is high"); return null }
+        if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "Indexing paused: E5 assets are not installed or verified"); return null }
+        if (OfflineAiEngine().isLoaded) { JarvisSemanticDiagnostics.fallback(context, "Indexing paused while local Qwen is loaded"); return null }
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load for indexing")
             return null
         } catch (_: OutOfMemoryError) {
+            JarvisSemanticDiagnostics.fallback(context, "Indexing paused: insufficient RAM")
             close()
             return null
         }
@@ -160,23 +163,30 @@ object JarvisSemanticRuntime {
     fun searchApprovedMemories(context: Context, query: String, limit: Int = 5): List<JarvisSemanticHit>? {
         require(query.isNotBlank() && query.length <= 2_000)
         require(limit in 1..20)
-        if (isThermalPressureHigh(context) || OfflineAiEngine().isLoaded ||
-            !JarvisSemanticModelManager.isInstalled(context)
-        ) return null
+        if (isThermalPressureHigh(context)) { JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused: thermal pressure is high"); return null }
+        if (OfflineAiEngine().isLoaded) { JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused while local Qwen is loaded"); return null }
+        if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused: E5 assets are not installed"); return null }
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load for approved-memory search")
             return null
         } catch (_: OutOfMemoryError) {
+            JarvisSemanticDiagnostics.fallback(context, "Approved-memory search paused: insufficient RAM")
             close()
             return null
         }
+        val startedAt = System.nanoTime()
         return try {
-            JarvisSemanticMemory(context, model, "saved_memories").search(query, limit)
+            val hits = JarvisSemanticMemory(context, model, "saved_memories").search(query, limit)
                 .filter { it.source == "user-approved-memory" }
-        } catch (_: Exception) {
+            JarvisSemanticDiagnostics.search(context, hits.size, (System.nanoTime() - startedAt) / 1_000_000L)
+            hits
+        } catch (failure: Exception) {
+            JarvisSemanticDiagnostics.fallback(context, failure.message ?: "Approved-memory semantic search failed")
             null
         } catch (_: OutOfMemoryError) {
+            JarvisSemanticDiagnostics.fallback(context, "Approved-memory search failed: insufficient RAM")
             close()
             null
         }
@@ -193,7 +203,7 @@ object JarvisSemanticRuntime {
             JarvisSemanticMemory(context, namespace = "saved_memories").retainIds(emptySet())
             return emptyList()
         }
-        val chunks = items.mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
+        val chunks = items.takeLast(MAX_INDEXED_CHUNKS).mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
         val semantic = rank(context, query, chunks, limit * 2, namespace = "saved_memories") ?: run {
             JarvisSemanticDiagnostics.fallback(context, "E5 unavailable; lexical memory retrieval selected")
             return null
