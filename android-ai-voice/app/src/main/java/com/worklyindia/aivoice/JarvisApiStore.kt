@@ -135,10 +135,8 @@ object JarvisApiStore {
     return answer
    } finally { engine.unload() }
   }
-  if (forceLocalOnly || brain.taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS || JarvisLocalScreenPrompt.containsScreenEvidence(prompt)) {
-   check(localModelId != null) {
-    "For privacy, JARVIS never sends screen or image content to cloud AI. Download and select a tested local model to analyze this screen."
-   }
+  if (forceLocalOnly) {
+   check(localModelId != null) { "A tested local AI model must be selected for an explicitly local-only request." }
    return tryLocal()
   }
   val online=hasValidatedInternet(c)
@@ -146,10 +144,9 @@ object JarvisApiStore {
    check(localModelId!=null) { "No internet connection and no downloaded local AI model is selected. Download and test a local model to use JARVIS offline." }
    return tryLocal()
   }
-  // Route by task class and live device budget. An explicit user-selected
-  // fallback position always wins; otherwise JARVIS chooses local-first for
-  // routine/device work when the handset has headroom, and cloud-first for
-  // complex reasoning/research. The provider list order itself is never changed.
+  // API-first invariant: saved cloud providers are always tried in their saved
+  // order. The selected local model is the final fallback, regardless of task
+  // class or available RAM; offline requests can still use it immediately.
   val deviceProfile = runCatching { JarvisRuntimeArbiter.profile(c) }.getOrNull()
   val runtimeBudget = JarvisAdvancedCorePolicy.RuntimeBudget(
    availableRamMb = ((deviceProfile?.availableRamMb ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong())).toInt(),
@@ -159,10 +156,9 @@ object JarvisApiStore {
    severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
-  val apiPrefs = prefs(c)
-  val explicitLocalPriority = apiPrefs.contains("local_fallback_priority")
-  val automaticPriority = if (route.tier == JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT) 0 else providers.size
-  val selectedPriority = if (explicitLocalPriority) localPriority(c, providers.size) else automaticPriority
+  // Keep task classification for diagnostics/policy consistency, but API-first
+  // is authoritative: local AI always occupies the final fallback slot.
+  val selectedPriority = providers.size
   val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,selectedPriority) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
