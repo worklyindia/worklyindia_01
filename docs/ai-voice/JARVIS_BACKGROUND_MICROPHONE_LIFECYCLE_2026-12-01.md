@@ -30,3 +30,7 @@ Removing ChatWork from Recents is not a user Stop action. The manifest already d
 - Android Gradle/JVM workflow and physical-device verification are pending.
 - Required device test: enable JARVIS from a visible ChatWork screen, wait for notification state LISTENING, swipe ChatWork from Recents, wait with screen locked, speak the configured wake phrase, verify microphone/wake response, reopen ChatWork and confirm ON state. Verify the notification mode toggle switches between wake-word and continuous conversation without releasing the mic. Use Deactivate JARVIS to stop the service and confirm the notification disappears and microphone is released.
 - Repeat after setting Realme battery use to Unrestricted and enabling Auto-launch. Also verify ordinary Stop and Android force-stop behave as expected.
+
+## Wake-word-only acknowledgement
+
+When the configured wake phrase is detected in Wake-word mode but no command follows within the command-capture window, JARVIS must speak a short acknowledgement in the configured primary language (for example, “Yes, I'm listening. How can I help?”). This is a valid wake-word interaction, not a recognition failure. After speaking, it must return to wake-word listening without deactivating the foreground microphone service. If a command is recognized after the wake phrase, process the command normally. Continuous-conversation mode and barge-in handling must remain unchanged.
