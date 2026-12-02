@@ -385,6 +385,7 @@ class WakeWordAssistantService : Service() {
                             // for every response, including phone-command confirmations.
                             // STT language detection must never silently switch a Hindi user
                             // into English/Gujarati for action status messages.
+                            val deviceCapabilityContext = JarvisMobileCapabilitySnapshot.read(this)
                             val responseLanguage = JarvisSpeechText.responseLanguage(
                                 userText, recognizedLanguage, jarvisConfig.primaryLanguage, ttsLanguages
                             )
@@ -396,7 +397,8 @@ class WakeWordAssistantService : Service() {
                                 val researchContext = listOf(
                                     JarvisPersonalLearning.context(this),
                                     JarvisSelfImprovement.context(this),
-                                    JarvisRoleRules.promptContext(this)
+                                    JarvisRoleRules.promptContext(this),
+                                    deviceCapabilityContext
                                 ).filter { it.isNotBlank() }.joinToString("\n")
                                 val researchPrompt = JarvisSpeechText.conversationPrompt(
                                     "Research the user's current-information request using Google Search grounding. Cite the returned source URLs and distinguish confirmed facts from uncertainty. If search fails or returns no sources, say so clearly; never invent current facts.\n\n" +
@@ -420,7 +422,8 @@ class WakeWordAssistantService : Service() {
                                 val learnedContext = JarvisPersonalLearning.context(this)
                                 val improvementContext = JarvisSelfImprovement.context(this)
                                 val roleAndRules = JarvisRoleRules.promptContext(this)
-                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules).filter { it.isNotBlank() }.joinToString("\n")
+                                val deviceContext = "LIVE ANDROID PERMISSIONS AND CAPABILITY SELF-AWARENESS (read at this turn):\n$deviceCapabilityContext\n\nTeach the user how to enable a missing permission only when the requested task needs it. Name the exact permission/service, explain what it enables and its privacy impact, then direct them to ChatWork → JARVIS System Permissions. Never say access is granted unless the live status says so. Distinguish app capability from permission readiness and platform restrictions."
+                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules, deviceContext).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 withBargeInMonitor(activeAudio, session) {
