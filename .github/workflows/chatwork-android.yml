@@ -112,6 +112,9 @@ jobs:
             find app/build/intermediates -path '*playStoreDebug*' -name AndroidManifest.xml -print | head -n 20
             exit 1
           fi
+          echo "Checking merged manifest: $MERGED_MANIFEST"
+          grep -n "ChatWorkMobileControlService" "$MERGED_MANIFEST" || true
+          grep -nE "MANAGE_EXTERNAL_STORAGE|MANAGE_MEDIA" "$MERGED_MANIFEST" || true
           if grep -q 'ChatWorkMobileControlService' "$MERGED_MANIFEST"; then
             echo "::error::Play Store manifest still declares ChatWork Accessibility automation."
             exit 1
