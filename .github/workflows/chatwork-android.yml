@@ -124,6 +124,18 @@ jobs:
             exit 1
           fi
           echo "Verified Play Store manifest excludes Accessibility automation and broad storage/media permissions: $MERGED_MANIFEST"
+          gradle --no-daemon assembleDirectDebug
+          DIRECT_MANIFEST="$(find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | grep -E 'merged_manifest|merged_manifests' | head -n 1)"
+          if [ -z "$DIRECT_MANIFEST" ]; then
+            echo "::error::Could not locate the merged Direct debug manifest."
+            find app/build/intermediates -path '*directDebug*' -name AndroidManifest.xml -print | head -n 20
+            exit 1
+          fi
+          if ! grep -q 'ChatWorkMobileControlService' "$DIRECT_MANIFEST"; then
+            echo "::error::Direct manifest is missing the Accessibility phone-control service."
+            exit 1
+          fi
+          echo "Verified Direct manifest retains the user-enabled Accessibility phone-control service: $DIRECT_MANIFEST"
 
       - name: Check release signing configuration
         id: signing
