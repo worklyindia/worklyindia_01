@@ -1444,6 +1444,12 @@ ${afterScreen.take(4500)}
 
     private fun executeGoogleSearchCommand(context: Context, request: String): String? {
         val lower = request.trim().lowercase(Locale.ROOT)
+        // A mixed utterance must never leak its conversation/message clause into a
+        // web query. Route message intents to the dedicated message flow instead.
+        val hasMessageIntent = listOf(
+            "message", "msg", "text", "send", "bhej", "bhejo", "मैसेज", "संदेश", "भेज", "વોટ્સએપ"
+        ).any { lower.contains(it) }
+        if (hasMessageIntent) return null
         val app = when {
             lower.contains("chrome") -> "chrome"
             lower.contains("google") -> "google"
@@ -1463,6 +1469,12 @@ ${afterScreen.take(4500)}
         val afterQuery = cleanSearchText(after)
         val beforeQuery = cleanSearchText(before)
         val query = if (afterQuery.isNotBlank()) afterQuery else beforeQuery
+        // Reject multi-intent sentences: a search query must be one explicit,
+        // self-contained phrase, not the user's surrounding conversation.
+        val queryHasAnotherAction = listOf(
+            "aur", " and ", "then", "phir", "message", "send", "bhej", "call", "play", "open"
+        ).any { marker -> query.contains(marker, ignoreCase = true) }
+        if (queryHasAnotherAction) return null
         if (query.isBlank()) {
             return if (app == "chrome") openApp(context, "Chrome") else openApp(context, "Google")
         }
@@ -1551,8 +1563,8 @@ ${afterScreen.take(4500)}
         var recipient: String? = null
         var message: String? = null
         val patterns = listOf(
-            // Contact-search phrasing from Hindi speech: "Ashvin bhai ko search karo aur ek hello ka message send kar den".
-            Regex("(?i)^(.+?)\\s+ko\\s+(?:search|find|dhundo|dhoondo|khojo)\\s+(?:karo|kare|kar do)?\\s+(?:and|aur)\\s+(?:ek\\s+)?(.+?)\\s+(?:ka\\s+)?(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare|kar den|kar de|kar dijiye|kar do))?$"),
+            // Require one clear recipient + message phrase. Do not combine an
+            // unrelated preceding conversation or a separate contact-search clause.
             Regex("(?i)^(.+?)\\s+ko\\s+(.+?)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
             Regex("(?i)^(.+?)\\s+(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)(?:\\s+(?:send|bhej|bhejo|karo|kare))?$"),
             Regex("(?i)^(hello|hi|hey|namaste|good morning|good evening|good night)\\s+(?:message|msg|text)\\s+(.+)$"),
@@ -1571,7 +1583,17 @@ ${afterScreen.take(4500)}
         }
         recipient = recipient?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ')
         message = message?.replace(Regex("\\s+"), " ")?.trim()?.trim(',', ':', ' ', '"')
-        if (recipient.isNullOrBlank() || message.isNullOrBlank()) {
+        val recipientHasConversationText = recipient.orEmpty().split(Regex("\\s+")).any { word ->
+            word.lowercase(Locale.ROOT) in setOf(
+                "mai", "main", "mujhe", "mera", "meri", "aaj", "kal", "abhi",
+                "gaya", "gayi", "tha", "thi", "hu", "hoon", "bata", "batao",
+                "sun", "suno", "dekho", "because", "today", "yesterday"
+            )
+        }
+        val hasMultipleIntents = Regex("(?i)\\b(aur|and|then|phir)\\b").containsMatchIn(tail)
+        if (recipientHasConversationText || hasMultipleIntents ||
+            recipient.isNullOrBlank() || message.isNullOrBlank()
+        ) {
             // Do not hard-code a recipient or message when speech parsing is uncertain.
             // Let the adaptive planner interpret the full utterance and ask one focused
             // clarification only if the recipient or exact message remains ambiguous.
