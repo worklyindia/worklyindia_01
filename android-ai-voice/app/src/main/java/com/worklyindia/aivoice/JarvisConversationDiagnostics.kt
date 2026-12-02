@@ -8,6 +8,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.Locale
+import java.util.Date
+import java.util.TimeZone
+import java.text.SimpleDateFormat
 import java.util.concurrent.Executors
 
 /**
@@ -81,7 +84,12 @@ object JarvisConversationDiagnostics {
             .put("metadata", JSONObject()
                 .put("app_version", BuildConfig.VERSION_NAME)
                 .put("android_version", Build.VERSION.RELEASE)
-                .put("device_model", Build.MODEL.take(80)))
+                .put("device_model", Build.MODEL.take(80))
+                // Supabase timestamptz remains UTC; attach an explicit IST display time.
+                .put("timezone", "Asia/Kolkata")
+                .put("device_local_time_ist", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
+                    .apply { timeZone = TimeZone.getTimeZone("Asia/Kolkata") }
+                    .format(Date())))
         fun put(name: String, value: String?) {
             if (!value.isNullOrBlank()) body.put(name, sanitize(value).take(8000))
         }
