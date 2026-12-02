@@ -66,8 +66,8 @@ class SpeechDownloadsActivity : Activity() {
         if (android.os.Build.VERSION.SDK_INT >= 23) { @Suppress("DEPRECATION") window.decorView.systemUiVisibility = if (dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR }
         buildUi()
         refreshAll()
-        // Check immediately when the user opens Downloads; daily background checks
-        // also run automatically over unmetered Wi-Fi.
+        // Check immediately when the user opens Downloads; automatic background model updates
+        // remain restricted to unmetered Wi-Fi, while user-started downloads allow mobile data.
         ttsExecutor.execute {
             runCatching { qwenManager.checkAndQueueUpdates() }
             runOnUiThread { refreshAll() }
@@ -1070,14 +1070,11 @@ class SpeechDownloadsActivity : Activity() {
     private fun statusToast(message:String) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }
 
     private fun withNetworkChoice(action:(Boolean)->Unit) {
-        val prefs=getSharedPreferences("workly_model_download_preferences",MODE_PRIVATE)
-        if(prefs.contains("allow_mobile_data")) { action(prefs.getBoolean("allow_mobile_data",false)); return }
-        if(choiceShowing) return
-        choiceShowing=true
-        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("Local AI model downloads can be several GB. Wi-Fi only avoids mobile data charges.")
-            .setNegativeButton("Wi-Fi only") { _,_-> prefs.edit().putBoolean("allow_mobile_data",false).apply();choiceShowing=false;action(false) }
-            .setPositiveButton("Allow mobile data") { _,_-> prefs.edit().putBoolean("allow_mobile_data",true).apply();choiceShowing=false;action(true) }
-            .setOnCancelListener { choiceShowing=false }.show()
+        // User explicitly wants local AI models to download on mobile data as well as Wi-Fi.
+        // Android DownloadManager is allowed on metered networks; roaming remains disabled.
+        getSharedPreferences("workly_model_download_preferences", MODE_PRIVATE)
+            .edit().putBoolean("allow_mobile_data", true).apply()
+        action(true)
     }
     private fun refreshAll() { rows.forEach { it.refresh() }; handler.removeCallbacks(poll); handler.postDelayed(poll,1000L) }
     private fun card(parent:LinearLayout,title:String,subtitle:String):LinearLayout {
