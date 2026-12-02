@@ -38,6 +38,24 @@ class SpeechPackDownloadManager(context: Context) {
     private val manager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = appContext.getSharedPreferences("speech_pack_downloads", Context.MODE_PRIVATE)
 
+    init {
+        // Remove the retired PocketSphinx/Hark pack and cancel any queued downloads
+        // left by older ChatWork versions. Vosk English is now the only wake engine.
+        val retiredPackId = "chatwork-wake-word-pocketsphinx-en"
+        val retiredKeys = prefs.all.keys.filter { it.contains(retiredPackId) }
+        val retiredDownloadIds = retiredKeys.mapNotNull { key -> (prefs.all[key] as? Long)?.takeIf { it > 0L } }
+        if (retiredDownloadIds.isNotEmpty()) runCatching { manager.remove(*retiredDownloadIds.toLongArray()) }
+        File(
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "workly-voice-models/$retiredPackId"
+        ).deleteRecursively()
+        if (retiredKeys.isNotEmpty()) {
+            val edit = prefs.edit()
+            retiredKeys.forEach(edit::remove)
+            edit.apply()
+        }
+    }
+
     fun start(pack: SpeechModelCatalog.Pack, allowMobileData: Boolean): Snapshot {
         prefs.edit().remove(testedKey(pack.id)).apply()
         pack.files.forEachIndexed { index, modelFile ->
