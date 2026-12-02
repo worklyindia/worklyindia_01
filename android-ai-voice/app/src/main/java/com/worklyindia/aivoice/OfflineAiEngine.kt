@@ -117,12 +117,16 @@ class OfflineAiEngine {
         }
 
         val physicalRam = memory.totalMem.coerceAtLeast(0L)
-        val minimumAvailable = if (
-            physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L)
-        ) {
-            1_280L * 1024L * 1024L
-        } else {
-            MIN_RUNTIME_FREE_RAM_BYTES
+        val isGemma4E2B = file.name.contains("gemma-4-E2B", ignoreCase = true)
+        // Gemma 4 E2B is a 3.35 GB experimental checkpoint. Do not let the
+        // generic 6 GB-device floor (1.25 GB) admit it with insufficient
+        // headroom. Android MemoryInfo.availMem is physical RAM availability;
+        // storage-backed RAM expansion is not counted as real DRAM.
+        val minimumAvailable = when {
+            isGemma4E2B -> 2_048L * 1024L * 1024L
+            physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L) ->
+                1_280L * 1024L * 1024L
+            else -> MIN_RUNTIME_FREE_RAM_BYTES
         }
         if (memory.availMem < minimumAvailable) {
             val availableMb = memory.availMem / (1024L * 1024L)
