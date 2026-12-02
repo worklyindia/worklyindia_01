@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/workly-ai-voice-relay/**"
+      - "supabase/functions/unified-voice/index.ts"
       - "supabase/migrations/*workly_ai_voice_relay*"
       - ".github/workflows/workly-ai-voice-relay-check.yml"
   workflow_dispatch:
