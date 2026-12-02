@@ -7,9 +7,23 @@ class AgentPolicyTests(unittest.TestCase):
         names = {tool["name"] for tool in Agent.tools()}
         self.assertEqual(names, {
             "pc.get_status", "pc.list_processes", "pc.open_url",
-            "pc.open_app", "pc.lock_screen", "pc.memory_save",
+            "pc.open_app", "pc.discover_apps", "pc.lock_screen", "pc.memory_save",
             "pc.memory_recall", "pc.memory_list", "pc.memory_forget"
         })
+
+    def test_app_discovery_is_read_only_and_bounded(self):
+        import json
+        tools = {tool["name"]: tool for tool in Agent.tools()}
+        self.assertTrue(tools["pc.discover_apps"]["annotations"]["readOnlyHint"])
+        result = Agent({"apps": {}}).call("pc.discover_apps", {"limit": 5})
+        self.assertFalse(result["isError"])
+        payload = json.loads(result["content"][0]["text"])
+        self.assertLessEqual(len(payload["apps"]), 5)
+        self.assertIn("launch_policy", payload)
+
+    def test_app_discovery_rejects_invalid_limit(self):
+        result = Agent({"apps": {}}).call("pc.discover_apps", {"limit": 1000})
+        self.assertTrue(result["isError"])
 
     def test_unknown_tool_fails_closed(self):
         result = Agent({"apps": {}}).call("pc.run_shell", {"command": "whoami"})
