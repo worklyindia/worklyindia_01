@@ -34,15 +34,6 @@ class QwenModelManager(context: Context) {
     // Local language models are separate downloadable choices. A model becomes selectable only after its local inference smoke test passes.
     val models = listOf(
         Model(
-            "qwen3-4b-q4km",
-            "Qwen3-4B Q4_K_M",
-            2_500_000_000L,
-            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
-            "Qwen3-4B-Q4_K_M.gguf",
-            512L * 1024 * 1024,
-            repository = "Qwen/Qwen3-4B-GGUF"
-        ),
-        Model(
             "bharat-tiny-llm-1-5b-q4km",
             "Bharat-Tiny-LLM 1.5B Q4_K_M · Hindi",
             1_120_000_000L,
@@ -50,6 +41,15 @@ class QwenModelManager(context: Context) {
             "bharat-tiny-llm-q4_k_m.gguf",
             1_536L * 1024 * 1024,
             repository = "eulogik/Bharat-Tiny-LLM-GGUF"
+        ),
+        Model(
+            "qwen3-4b-q4km",
+            "Qwen3-4B Q4_K_M",
+            2_500_000_000L,
+            "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+            "Qwen3-4B-Q4_K_M.gguf",
+            512L * 1024 * 1024,
+            repository = "Qwen/Qwen3-4B-GGUF"
         )
     )
     fun file(model: Model) = File(dir, model.fileName)
