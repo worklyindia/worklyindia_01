@@ -79,6 +79,14 @@ class JarvisActionEvidenceVerifierTest {
     }
 
     @Test
+    fun systemLevelVerificationRequiresExactAndroidReadBack() {
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyIntegerState(7, 7))
+        assertEquals(false, JarvisActionEvidenceVerifier.verifyIntegerState(7, 6))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyIntegerState(7, null))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyIntegerState(-1, 7))
+    }
+
+    @Test
     fun clipboardVerificationRequiresExactReadBack() {
         assertEquals(true, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello"))
         assertEquals(false, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello!"))
