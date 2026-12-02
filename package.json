@@ -110,7 +110,7 @@
     "tailwind-merge": "^2.6.0",
     "tailwindcss-animate": "^1.0.7",
     "terser": "^5.43.1",
-    "vaul": "^0.9.9",
+    "vaul": "^1.1.2",
     "web-vitals": "^5.1.0",
     "zod": "^3.25.76",
     "@capacitor/core": "^7.4.3",
