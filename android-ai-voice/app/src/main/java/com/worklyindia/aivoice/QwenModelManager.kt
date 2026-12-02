@@ -17,7 +17,8 @@ class QwenModelManager(context: Context) {
     data class Model(
         val id: String, val title: String, val size: Long, val url: String,
         val fileName: String, val minFreeRam: Long, val premium: Boolean = false,
-        val repository: String
+        val repository: String,
+        val expectedSha256: String? = null
     ) {
         override fun toString() = title + " · " + (size / 1_000_000) + " MB" + if (premium) " · Premium" else ""
     }
@@ -30,9 +31,7 @@ class QwenModelManager(context: Context) {
     private val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = app.getSharedPreferences("workly_qwen_models", Context.MODE_PRIVATE)
     private val dir get() = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("App storage unavailable"), "workly-ai")
-    // The app intentionally offers one local LLM to keep storage and model selection simple.
-    // File size is an approximate display/storage estimate; the registry supplies the exact size
-    // and SHA-256 before an update is staged.
+    // Local language models are separate downloadable choices. A model becomes selectable only after its local inference smoke test passes.
     val models = listOf(
         Model(
             "qwen3-4b-q4km",
@@ -42,17 +41,27 @@ class QwenModelManager(context: Context) {
             "Qwen3-4B-Q4_K_M.gguf",
             512L * 1024 * 1024,
             repository = "Qwen/Qwen3-4B-GGUF"
+        ),
+        Model(
+            "gemma4-e2b-qat-q4",
+            "Google Gemma 4 E2B QAT Q4_0 · Experimental",
+            3_349_516_256L,
+            "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
+            "gemma-4-E2B_q4_0-it.gguf",
+            2_048L * 1024 * 1024,
+            repository = "google/gemma-4-E2B-it-qat-q4_0-gguf",
+            expectedSha256 = "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
         )
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
     fun recommendedModel(availableRam: Long): Model =
         models.firstOrNull { isSupported(it, availableRam) } ?: models.first()
-    // The old 512 MiB threshold was unsafe for a multi-gigabyte 4B model. mmap reduces
-    // eager loading, but inference still needs resident weight pages, KV cache and runtime
-    // memory. Require model file size plus a 1 GiB headroom, or the catalog minimum if larger.
+    // Gemma 4 E2B is a separate experimental 3.35 GB QAT checkpoint. Require
+    // at least 2 GB currently free before attempting it on a 6 GB-class handset.
     fun requiredAvailableRam(model: Model): Long =
-        requiredQwenAvailableRam(model.size, model.minFreeRam)
+        if (model.id == "gemma4-e2b-qat-q4") maxOf(model.minFreeRam, 2_048L * 1024 * 1024)
+        else requiredQwenAvailableRam(model.size, model.minFreeRam)
 
     fun isSupported(model: Model, availableRam: Long) = availableRam >= requiredAvailableRam(model)
 
@@ -297,6 +306,11 @@ class QwenModelManager(context: Context) {
     private fun isGguf(file: File): Boolean = try {
         RandomAccessFile(file, "r").use { val b=ByteArray(4); it.readFully(b); b.contentEquals(byteArrayOf(71,71,85,70)) }
     } catch (_: Exception) { false }
+
+    fun verifyChecksum(candidate: File, model: Model): Boolean {
+        val expected = model.expectedSha256 ?: return true
+        return candidate.isFile && sha256(candidate).equals(expected, ignoreCase = true)
+    }
 
     fun markTested(model: Model, passed: Boolean) {
         prefs.edit().putBoolean("tested_" + model.id, passed).apply()
