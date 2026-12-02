@@ -142,11 +142,27 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.DEVICE_ACTION, offline).tier)
     }
 
-    @Test fun offlineVisualRoutingDoesNotPretendTextOnlyQwenIsVisionCapable() {
+    @Test fun visualRoutingNeverSendsScreenTextToCloudEvenWhenOnline() {
+        val online = JarvisAdvancedCorePolicy.RuntimeBudget(4_000, true, true)
+        val route = JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, online)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT, route.tier)
+        assertFalse(route.fallbackAllowed)
+        assertTrue(route.reason.contains("never send screen content to a cloud AI provider"))
+    }
+
+    @Test fun visualRoutingFailsClosedWhenNoLocalModelIsReady() {
+        val onlineWithoutLocalModel = JarvisAdvancedCorePolicy.RuntimeBudget(4_000, true, false)
+        val route = JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, onlineWithoutLocalModel)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT, route.tier)
+        assertFalse(route.fallbackAllowed)
+        assertTrue(route.reason.contains("tested local model is required"))
+    }
+
+    @Test fun offlineVisualRoutingUsesOnlyOnDeviceOcrAndLocalTextReasoning() {
         val offline = JarvisAdvancedCorePolicy.RuntimeBudget(2_400, false, true, offlineOnly = true)
         val route = JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, offline)
         assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT, route.tier)
-        assertTrue(route.reason.contains("OCR/text extraction only"))
+        assertTrue(route.reason.contains("screen/image OCR text stays on this device"))
     }
 
     @Test fun learningRequiresVerifiedOptedInNonSensitiveOutcome() {
