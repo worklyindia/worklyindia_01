@@ -277,7 +277,7 @@ object MobileActionEngine {
         // YouTube tasks through the live-screen-aware planner so it can classify
         // the actual UI and use the curated/researched app knowledge before acting.
         if (isYouTubeUiKnowledgeTask(spokenRequest)) {
-            return executeAdaptive(context, spokenRequest, config)
+            return executeAdaptive(context, normalizeYouTubeActionRequest(spokenRequest), config)
         }
         executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
         executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
@@ -1374,6 +1374,24 @@ ${afterScreen.take(4500)}
             })
             "Smart Home device lookup started for '$target'. JARVIS will show the exact device and ask before changing it."
         }.getOrElse { "Could not open Smart Home confirmation: " + (it.message ?: "Android blocked the action") }
+    }
+
+    /** Correct only high-confidence YouTube/song ASR confusions before AI planning. */
+    private fun normalizeYouTubeActionRequest(request: String): String {
+        var normalized = normalizeQuickAppSpeech(request)
+            .replace("युतुबे", "youtube")
+            .replace("युटुबे", "youtube")
+            .replace("यूटुबे", "youtube")
+            .replace("सोंग", "song")
+            .replace("सॉन्ग", "song")
+        val hasYouTube = normalized.contains("youtube")
+        val hasSong = listOf("song", "songs", "गाना", "गाने", "गीत", "music").any(normalized::contains)
+        if (hasYouTube && hasSong) {
+            normalized = normalized
+                .replace("बचा सकते", "बजा सकते")
+                .replace("बचा", "बजा")
+        }
+        return normalized
     }
 
     private fun isYouTubeUiKnowledgeTask(request: String): Boolean {
