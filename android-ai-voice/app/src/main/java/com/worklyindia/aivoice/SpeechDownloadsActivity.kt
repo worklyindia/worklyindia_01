@@ -299,10 +299,12 @@ class SpeechDownloadsActivity : Activity() {
             val engine = OfflineAiEngine()
             val result = runCatching {
                 val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
-                val memoryInfo = ActivityManager.MemoryInfo()
-                (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
-                check(qwenManager.isSupported(model, memoryInfo.availMem)) {
-                    "This model needs at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} of currently available RAM. Close other apps and retry; the model has not been selected."
+                if (model.id == "gemma4-e2b-qat-q4") {
+                    val memoryInfo = ActivityManager.MemoryInfo()
+                    (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+                    check(qwenManager.isSupported(model, memoryInfo.availMem)) {
+                        "Gemma 4 needs at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} of currently available RAM. Close other apps and retry; the model has not been selected."
+                    }
                 }
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
                 if (!isUpdate) check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
