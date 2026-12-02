@@ -30,6 +30,30 @@ class JarvisVoiceIntentMemoryTest {
     }
 
     @Test
+    fun actionDiagnosticsDistinguishVerifiedFromMerelyReturnedResults() {
+        assertEquals(
+            "verified_success",
+            JarvisConversationDiagnostics.classifyActionResult(
+                "Done: YouTube search independently verified on the active screen."
+            )
+        )
+        assertEquals(
+            "unverified",
+            JarvisConversationDiagnostics.classifyActionResult(
+                "YouTube search was opened, but the results screen could not be independently verified."
+            )
+        )
+        assertEquals(
+            "paused",
+            JarvisConversationDiagnostics.classifyActionResult("JARVIS task paused for your new instruction.")
+        )
+        assertEquals(
+            "failed",
+            JarvisConversationDiagnostics.classifyActionResult("I couldn't open YouTube: Android blocked the action.")
+        )
+    }
+
+    @Test
     fun gujaratiYoutubeSearchAndPlayIsRoutedAsPhoneAction() {
         assertTrue(
             MobileActionEngine.isPhoneActionRequest(
