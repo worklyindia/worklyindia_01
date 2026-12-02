@@ -104,17 +104,18 @@ object JarvisVoiceMemory {
     fun context(context: Context, query: String? = null): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val items = readItems(prefs)
-        if (items.isEmpty()) return ""
-        val selected = if (query.isNullOrBlank()) items.asReversed().take(12)
+        val savedName = prefs.getString(PROFILE_NAME, null)?.takeIf { it.isNotBlank() }
+        val selected = if (items.isEmpty()) emptyList()
+            else if (query.isNullOrBlank()) items.asReversed().take(12)
             else JarvisSemanticRuntime.rankTexts(context, query, items, 8)
                 ?.takeIf { it.isNotEmpty() }
                 ?: JarvisKnowledgeRetrieval.rankTexts(query, items, 8)
-        if (selected.isEmpty()) return ""
         val result = StringBuilder()
+        if (savedName != null) result.append("- User's name: ").append(savedName)
         for (item in selected) {
             if (result.length + item.length + 2 > MAX_CONTEXT_CHARS) break
-            if (result.isNotEmpty()) result.insert(0, "\n")
-            result.insert(0, "- $item")
+            if (result.isNotEmpty()) result.append("\n")
+            result.append("- ").append(item)
         }
         return result.toString()
     }
@@ -128,12 +129,12 @@ internal fun parseJarvisSpokenName(spoken: String): String? {
     val value = spoken.trim()
     if (value.isBlank() || isJarvisNameQuestion(value)) return null
     val patterns = listOf(
-        Regex("""(?iu)^\\s*(?:my\\s+name\\s+is|mera\\s+naam|maru\\s+naam|maaru\\s+naam)\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:hai|he|che)?[.!?।]*\\s*$"""),
-        Regex("""^\\s*मेरा\\s+नाम\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:है|हैं)?[.!?।]*\\s*$"""),
-        Regex("""^\\s*(?:મારું|મારુ)\\s+નામ\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:છે)?[.!?।]*\\s*$""")
+        Regex("""(?iu)^\s*(?:my\s+name\s+is|mera\s+naam|maru\s+naam|maaru\s+naam)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:hai|he|che)?[.!?।]*\s*$"""),
+        Regex("""^\s*मेरा\s+नाम\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:है|हैं)?[.!?।]*\s*$"""),
+        Regex("""^\s*(?:મારું|મારુ)\s+નામ\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:છે)?[.!?।]*\s*$""")
     )
     val candidate = patterns.firstNotNullOfOrNull { it.matchEntire(value)?.groupValues?.getOrNull(1) }
-        ?.trim()?.replace(Regex("""\\s+"""), " ")
+        ?.trim()?.replace(Regex("""\s+"""), " ")
         ?: return null
     if (candidate.length !in 2..60) return null
     val blocked = setOf("kya", "kaun", "what", "who", "क्या", "कौन", "શું", "શુ", "કોણ")
@@ -153,4 +154,3 @@ internal fun isJarvisNameQuestion(spoken: String): Boolean {
 }
 
 }
-
