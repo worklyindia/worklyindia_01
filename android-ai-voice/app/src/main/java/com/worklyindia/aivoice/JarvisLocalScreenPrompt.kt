@@ -40,7 +40,7 @@ internal object JarvisLocalScreenPrompt {
 
     private fun isContinuationPlannerPrompt(source: String): Boolean =
         source.contains("The user gave one phone task. Continue that SAME task") &&
-            source.contains("Return JSON only:") && source.contains("\\"steps\\"")
+            source.contains("Return JSON only:") && source.contains("steps")
 
     private fun isInitialChecklistPlannerPrompt(source: String): Boolean =
         source.contains("Create a complete execution checklist for this Android phone task.")
