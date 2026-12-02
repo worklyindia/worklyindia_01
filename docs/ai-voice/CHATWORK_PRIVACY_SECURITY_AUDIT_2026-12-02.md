@@ -21,6 +21,7 @@
 7. **Diagnostics default off.** Optional JARVIS conversation diagnostics require an explicit preference. Diagnostic uploads no longer include user prompt text, AI reply text or raw error messages.
 8. **In-app privacy entry point and public ChatWork-specific policy.** The chat options include a privacy notice link; the website privacy page is distinct from the Workly job-platform privacy policy.
 9. **Unit tests added/updated** for visual routing and diagnostics opt-in.
+10. **Website relay default off.** Sign-in no longer starts the relay or automatically opts the phone into community-worker processing. The service refuses to start unless the user enables it from Settings after a dedicated data-use disclosure and notification permission. Turning it off stops the service and clears server worker availability.
 
 ### Important remaining risks / release blockers
 
