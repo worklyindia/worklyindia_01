@@ -147,7 +147,7 @@ class JarvisAdvancedCorePolicyTest {
         val route = JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, online)
         assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT, route.tier)
         assertFalse(route.fallbackAllowed)
-        assertTrue(route.reason.contains("never send screen content to a cloud AI provider"))
+        assertTrue(route.reason.contains("Never send screen content to a cloud AI provider"))
     }
 
     @Test fun visualRoutingFailsClosedWhenNoLocalModelIsReady() {
