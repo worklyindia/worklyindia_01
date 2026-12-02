@@ -84,7 +84,7 @@ Never imply these are all required for basic chat. Permission prompts must be co
 - MCP client requires HTTPS configured servers; remote tool annotations are not trusted for auto-approval; non-status operations require approval.
 - Device actions use allow-listed handlers and Android confirmation for restricted/destructive operations.
 - Screen text is treated as untrusted app data in planner prompts.
-- Diagnostics sanitisation remains defence-in-depth only; the committed change avoids sending message/reply/error-body content altogether.
+- Diagnostics sanitisation remains defence-in-depth only; JARVIS conversation diagnostics are opt-in and exclude message/reply/error-body content. Relay diagnostics now allow-list event types and metadata keys and discard free-form status/exception text on both client and server.
 
 ## Documentation and release checklist
 
