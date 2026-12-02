@@ -14,6 +14,7 @@ object JarvisPersonalIntelligence {
 
     private val signals = listOf(
         Regex("""(?iu)\bmy\s+(?:birthday|birth\s*date|dob|anniversary|family|father|mother|parents|wife|husband|son|daughter|brother|sister|cousin|grandfather|grandmother|friend|favorite|favourite|goal|project|business|job|hobby|interest|dream|plan|preference)\b"""),
+        Regex("""(?iu)\bmy\s+[\p{L}\w-]+\s+(?:goal|project|business|job|plan|dream)\b"""),
         Regex("""(?iu)\b(?:i\s+(?:live\s+in|am\s+from|work\s+at|study\s+at|prefer|like|love|enjoy|dislike|hate|want\s+to|am\s+working\s+on|am\s+building)|i'm\s+(?:from|working\s+on|building))\b"""),
         Regex("""(?iu)\b(?:mera\s+(?:naam|birthday|janamdin|goal|project)|meri\s+(?:pasand|family|birthday)|mujhe\s+.+\s+pasand|main\s+.+\s+(?:mein\s+kaam|kaam\s+karta|kaam\s+karti))\b"""),
         Regex("""(?:મારું\s+નામ|મારો\s+જન્મદિવસ|મારી\s+જન્મતારીખ|મને\s+.+\s+ગમે|હું\s+.+\s+(?:રહું|કામ\s+કરું))"""),
@@ -74,7 +75,10 @@ object JarvisPersonalIntelligence {
     }
 
     internal fun categoryOf(text: String): String? {
-        val lower = text.lowercase(Locale.ROOT)
+        val normalized = text.trim()
+        if (normalized.endsWith("?") || normalized.endsWith("؟") || normalized.endsWith("？")) return null
+        val lower = normalized.lowercase(Locale.ROOT)
+        if (listOf("what is ", "what are ", "who is ", "when is ", "where is ", "why is ", "how is ", "tell me ").any(lower::startsWith)) return null
         if (extractName(text) != null) return "profile"
         if (signals.any { it.containsMatchIn(text) }) {
             return when {
