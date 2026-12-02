@@ -89,7 +89,7 @@ object JarvisMobileCapabilitySnapshot {
         val usageAccess = usageAccessGranted(context)
         val batteryOptimized = runCatching {
             val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-            !power.isIgnoringBatteryOptimizations(context.packageName)
+            power.isIgnoringBatteryOptimizations(context.packageName).not()
         }.getOrDefault(true)
         val exactAlarms = if (Build.VERSION.SDK_INT >= 31) runCatching {
             context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
