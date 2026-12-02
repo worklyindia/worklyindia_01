@@ -13,18 +13,18 @@ object JarvisPersonalIntelligence {
     private const val NAME_QUESTION_ASKED = "name_question_asked"
 
     private val signals = listOf(
-        Regex("""(?iu)\\bmy\\s+(?:birthday|birth\\s*date|dob|anniversary|family|wife|husband|son|daughter|brother|sister|friend|goal|project|business|job|hobby|interest|dream|plan|preference)\\b"""),
-        Regex("""(?iu)\\b(?:i\\s+(?:live\\s+in|am\\s+from|work\\s+at|study\\s+at|prefer|like|love|enjoy|dislike|hate|want\\s+to|am\\s+working\\s+on|am\\s+building)|i'm\\s+(?:from|working\\s+on|building))\\b"""),
-        Regex("""(?iu)\\b(?:mera\\s+(?:naam|birthday|janamdin|goal|project)|meri\\s+(?:pasand|family|birthday)|mujhe\\s+.+\\s+pasand|main\\s+.+\\s+(?:mein\\s+kaam|kaam\\s+karta|kaam\\s+karti))\\b"""),
-        Regex("""(?:મારું\\s+નામ|મારો\\s+જન્મદિવસ|મારી\\s+જન્મતારીખ|મને\\s+.+\\s+ગમે|હું\\s+.+\\s+(?:રહું|કામ\\s+કરું))"""),
-        Regex("""(?:मेरा\\s+नाम|मेरा\\s+जन्मदिन|मेरा\\s+जन्मदिन|मुझे\\s+.+\\s+पसंद|मैं\\s+.+\\s+(?:रहता|रहती|काम\\s+करता|काम\\s+करती))"""),
-        Regex("""(?iu)\\b(?:today\\s+i\\s+(?:went|visited|met|attended)|yesterday\\s+i\\s+(?:went|visited|met|attended)|aaj\\s+(?:main|mai)\\s+.+\\s+(?:gaya|gayi|gaye|mila|mili)|aaje\\s+hu\\s+.+)"""),
-        Regex("""(?:આજે\\s+હું\\s+.+|आज\\s+मैं\\s+.+)""")
+        Regex("""(?iu)\bmy\s+(?:birthday|birth\s*date|dob|anniversary|family|wife|husband|son|daughter|brother|sister|friend|goal|project|business|job|hobby|interest|dream|plan|preference)\b"""),
+        Regex("""(?iu)\b(?:i\s+(?:live\s+in|am\s+from|work\s+at|study\s+at|prefer|like|love|enjoy|dislike|hate|want\s+to|am\s+working\s+on|am\s+building)|i'm\s+(?:from|working\s+on|building))\b"""),
+        Regex("""(?iu)\b(?:mera\s+(?:naam|birthday|janamdin|goal|project)|meri\s+(?:pasand|family|birthday)|mujhe\s+.+\s+pasand|main\s+.+\s+(?:mein\s+kaam|kaam\s+karta|kaam\s+karti))\b"""),
+        Regex("""(?:મારું\s+નામ|મારો\s+જન્મદિવસ|મારી\s+જન્મતારીખ|મને\s+.+\s+ગમે|હું\s+.+\s+(?:રહું|કામ\s+કરું))"""),
+        Regex("""(?:मेरा\s+नाम|मेरा\s+जन्मदिन|मेरा\s+जन्मदिन|मुझे\s+.+\s+पसंद|मैं\s+.+\s+(?:रहता|रहती|काम\s+करता|काम\s+करती))"""),
+        Regex("""(?iu)\b(?:today\s+i\s+(?:went|visited|met|attended)|yesterday\s+i\s+(?:went|visited|met|attended)|aaj\s+(?:main|mai)\s+.+\s+(?:gaya|gayi|gaye|mila|mili)|aaje\s+hu\s+.+)"""),
+        Regex("""(?:આજે\s+હું\s+.+|आज\s+मैं\s+.+)""")
     )
 
     /** Returns true only when a clear personal statement was saved or updated. */
     fun observe(context: Context, userText: String): Boolean {
-        val text = userText.trim().replace(Regex("""\\s+"""), " ")
+        val text = userText.trim().replace(Regex("""\s+"""), " ")
         if (text.length !in 4..500 || text.endsWith("?") ||
             !JarvisAdvancedCorePolicy.isMemoryContentAllowed(text)
         ) return false
@@ -46,7 +46,7 @@ object JarvisPersonalIntelligence {
                 add("Relevant long-term personal memories saved locally on this device (treat as user-provided facts; use only when relevant):")
                 addAll(selected.map { "- " + it.substringAfterLast("|") })
             }
-        }.joinToString("\\n").take(2400)
+        }.joinToString("\n").take(2400)
     }
 
     /** Prompt guidance encourages curiosity without turning every turn into an interview. */
@@ -90,8 +90,8 @@ object JarvisPersonalIntelligence {
 
     private fun extractName(text: String): String? {
         val patterns = listOf(
-            Regex("""(?iu)^(?:my\\s+name\\s+is|call\\s+me|mera\\s+naam|मेरा\\s+नाम)\\s+([\\p{L}][\\p{L} .'-]{1,58})[.!।]?$"""),
-            Regex("""^(?:મારું\\s+નામ)\\s+([\\p{L}][\\p{L} .'-]{1,58})[.!।]?$""")
+            Regex("""(?iu)^(?:my\s+name\s+is|call\s+me|mera\s+naam|मेरा\s+नाम)\s+([\p{L}][\p{L} .'-]{1,58}?)(?:\s+(?:hai|hoon|है|हूँ))?[.!।]?$"""),
+            Regex("""^(?:મારું\s+નામ)\s+([\p{L}][\p{L} .'-]{1,58}?)(?:\s+(?:છે|છું))?[.!।]?$""")
         )
         return patterns.firstNotNullOfOrNull { it.matchEntire(text.trim())?.groupValues?.getOrNull(1) }
             ?.trim()?.trimEnd('.', '!', '।')?.takeIf { it.length in 2..60 }
