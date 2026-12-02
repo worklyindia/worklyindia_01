@@ -129,10 +129,24 @@ object JarvisApiStore {
    rememberLastUsed(c,"local_qwen",localModelId)
    return answer
   }
-  // Online: preserve the user's configured cloud order and insert local Qwen
-  // at the exact position selected in AI API Manager (0 = first, size = last).
-  // A removed/reordered cloud entry cannot make the insertion index out of range.
-  val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,localPriority(c,providers.size)) ?: -1
+  // Route by task class and live device budget. An explicit user-selected
+  // fallback position always wins; otherwise JARVIS chooses local-first for
+  // routine/device work when the handset has headroom, and cloud-first for
+  // complex reasoning/research. The provider list order itself is never changed.
+  val deviceProfile = runCatching { JarvisRuntimeArbiter.profile(c) }.getOrNull()
+  val runtimeBudget = JarvisAdvancedCorePolicy.RuntimeBudget(
+   availableRamMb = ((deviceProfile?.availableRamMb ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong())).toInt(),
+   networkAvailable = online,
+   localModelReady = localModelId != null,
+   offlineOnly = !online,
+   severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+  )
+  val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
+  val apiPrefs = prefs(c)
+  val explicitLocalPriority = apiPrefs.contains("local_fallback_priority")
+  val automaticPriority = if (route.tier == JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT) 0 else providers.size
+  val selectedPriority = if (explicitLocalPriority) localPriority(c, providers.size) else automaticPriority
+  val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,selectedPriority) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
