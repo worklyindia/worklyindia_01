@@ -69,6 +69,9 @@ class Agent:
         return [
             {"name": "pc.get_status", "description": "Read OS, host, uptime and PC agent health.",
              "inputSchema": obj, "annotations": {"readOnlyHint": True}},
+            {"name": "pc.discover_apps", "description": "Discover installed desktop app display names from standard OS application menus. Does not launch apps or expose file paths.",
+             "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": False},
+             "annotations": {"readOnlyHint": True}},
             {"name": "pc.list_processes", "description": "List a bounded set of process names and PIDs. Avoid exposing command-line arguments.",
              "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 40}}, "additionalProperties": False},
              "annotations": {"readOnlyHint": True}},
@@ -99,6 +102,60 @@ class Agent:
             return text_result({"ok": True, "os": platform.platform(), "hostname": platform.node(),
                                 "python": platform.python_version(), "agent": "workly-jarvis-pc/1.0",
                                 "uptime_seconds": int(time.monotonic())})
+        if name == "pc.discover_apps":
+            limit = args.get("limit", 60)
+            if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+                return text_result("limit must be 1..100", True)
+            try:
+                names: set[str] = set()
+                if os.name == "nt":
+                    roots = [
+                        Path(os.environ.get("ProgramData", "C:/ProgramData")) / "Microsoft/Windows/Start Menu/Programs",
+                        Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+                    ]
+                    for root in roots:
+                        if root.is_dir():
+                            for item in root.rglob("*.lnk"):
+                                if item.is_file():
+                                    names.add(item.stem[:100])
+                                if len(names) >= limit * 3:
+                                    break
+                elif platform.system() == "Darwin":
+                    roots = [Path("/Applications"), Path.home() / "Applications"]
+                    for root in roots:
+                        if root.is_dir():
+                            for item in root.iterdir():
+                                if item.is_dir() and item.name.endswith(".app"):
+                                    names.add(item.name[:-4][:100])
+                                if len(names) >= limit * 3:
+                                    break
+                else:
+                    roots = [
+                        Path("/usr/share/applications"),
+                        Path("/usr/local/share/applications"),
+                        Path.home() / ".local/share/applications",
+                    ]
+                    for root in roots:
+                        if root.is_dir():
+                            for item in root.glob("*.desktop"):
+                                try:
+                                    content = item.read_text(encoding="utf-8", errors="replace")
+                                    if "NoDisplay=true" in content or "Hidden=true" in content:
+                                        continue
+                                    display = next((line.split("=", 1)[1].strip() for line in content.splitlines()
+                                                    if line.startswith("Name=")), "")
+                                    if display and len(display) <= 100:
+                                        names.add(display)
+                                except OSError:
+                                    continue
+                                if len(names) >= limit * 3:
+                                    break
+                ordered = sorted(names, key=str.casefold)[:limit]
+                return text_result({"apps": ordered, "count": len(ordered),
+                                    "launch_policy": "Only exact administrator-allow-listed app names can be launched.",
+                                    "discovery": "standard application menus; may omit portable or per-user apps"})
+            except (OSError, PermissionError) as exc:
+                return text_result(f"App discovery unavailable: {type(exc).__name__}", True)
         if name == "pc.list_processes":
             limit = args.get("limit", 20)
             if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 40:
