@@ -357,6 +357,8 @@ class WakeWordAssistantService : Service() {
                             // Built-in intelligence must work even when Personal Memory is empty or disabled.
                             val awayModeResult = if (memoryResult == null && roleRulesResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
                             val isPhoneCommand = MobileActionEngine.isPhoneActionRequest(userText)
+                            JarvisConversationDiagnostics.stage(this, diagnosticsSessionId,
+                                if (isPhoneCommand) "phone_action_route_selected" else "conversation_route_selected")
                             if (memoryResult == null && roleRulesResult == null && awayModeResult == null) {
                                 updateNotification(if (isPhoneCommand) "JARVIS is handling your phone command…" else "JARVIS is understanding your request…")
                             }
@@ -364,6 +366,7 @@ class WakeWordAssistantService : Service() {
                             // for non-phone tasks that genuinely need multi-step orchestration.
                             val actionStartedAt = SystemClock.elapsedRealtime()
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
+                                JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "mobile_action_dispatch_started")
                                 withBargeInMonitor(activeAudio, session) {
                                     runCatching { MobileActionEngine.execute(this, userText, jarvisConfig) }
                                         .getOrElse { failure ->
@@ -372,6 +375,7 @@ class WakeWordAssistantService : Service() {
                                         }
                                 }
                             } else null
+                            if (actionResult != null) JarvisConversationDiagnostics.stage(this, diagnosticsSessionId, "mobile_action_dispatch_finished")
                             if (actionResult != null) JarvisConversationDiagnostics.action(
                                 this, diagnosticsSessionId, userText, actionResult, jarvisConfig.provider,
                                 SystemClock.elapsedRealtime() - actionStartedAt
