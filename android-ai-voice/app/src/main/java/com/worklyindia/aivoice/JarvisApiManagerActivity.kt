@@ -60,7 +60,7 @@ class JarvisApiManagerActivity:Activity(){
      val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;setOnClickListener{run()};background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),null,null)}
      actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
     }
-    // Local Qwen is intentionally fixed as the final fallback.
+    // The selected local model is intentionally fixed as the final fallback.
     icon("×","Remove local model"){JarvisSettingsStore.setSelectedLocalQwenModel(this@JarvisApiManagerActivity,null);refreshList()}
     card.addView(actions)
    }else{
@@ -132,7 +132,7 @@ class JarvisApiManagerActivity:Activity(){
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
    localDownload.visibility=View.GONE
    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-   localHint.text=if(chosen==null)"Choose a downloaded local AI model from Platform. Test Model is optional; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Test optional · Runs locally/offline."
+   localHint.text=if(chosen==null)"Choose a downloaded local AI model from Platform. Test experimental models before relying on them; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Run Test Model before relying on experimental models · Runs locally/offline."
   }
   fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
