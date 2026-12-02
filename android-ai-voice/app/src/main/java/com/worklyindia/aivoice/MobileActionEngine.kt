@@ -677,9 +677,27 @@ ${screen.take(6500)}
                 JarvisAgentTaskManager.pause(context, "RETRY_LIMIT: Planner returned invalid actions: $validationError")
                 return "I could not safely interpret the next phone action. Your task and completed progress are saved."
             }
+            // Observe the live UI transition around every action. Accessibility
+            // window/content/scroll events wake this wait immediately; after the
+            // bounded settle window, take a fresh screen snapshot for the next
+            // planner iteration. Never assume the screen stayed unchanged.
+            val controlForMonitoring = MobileControlServiceRegistry.service
+            val screenBeforeAction = controlForMonitoring?.screenChangeSnapshot()
             val stepResult = executeRegisteredSkill(context, config, action, screen)
             val result = stepResult.output
             results.add(result)
+            if (controlForMonitoring != null && screenBeforeAction != null) {
+                val observed = controlForMonitoring.awaitScreenChange(
+                    screenBeforeAction.generation,
+                    timeoutMs = 1400L
+                )
+                if (observed.generation > screenBeforeAction.generation) {
+                    // Refresh the live screen immediately after a detected UI change.
+                    screen = runCatching {
+                        controlForMonitoring.describeActiveScreen()
+                    }.getOrDefault(screen)
+                }
+            }
             if (stepResult.sideEffectMayHaveOccurred && stepResult.verified != true) {
                 val warning = "The action may already have taken effect, but JARVIS could not verify it. I paused to prevent a duplicate action. Check the phone screen, then resume."
                 JarvisAgentTaskManager.pause(context, "WAITING_FOR_USER: $warning")
