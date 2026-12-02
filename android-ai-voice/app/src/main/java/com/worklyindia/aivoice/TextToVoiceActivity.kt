@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 import android.content.res.Configuration
 import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Bundle
+
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.Gravity
