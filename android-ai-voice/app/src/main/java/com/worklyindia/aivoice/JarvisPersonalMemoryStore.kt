@@ -111,7 +111,7 @@ class JarvisPersonalMemoryStore(context: Context) {
                     while (cursor.moveToNext()) {
                         val id = cursor.getString(0)
                         val content = cursor.getString(1)
-                        if (isClearlyLowValue(content)) stale += id
+                        if (isJarvisMemoryClearlyLowValue(content)) stale += id
                     }
                 }
                 db.beginTransaction()
@@ -125,33 +125,7 @@ class JarvisPersonalMemoryStore(context: Context) {
             }
         }
 
-    internal fun isClearlyLowValue(content: String): Boolean {
-        val value = content.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-        if (value.isBlank() || value.length > 160) return false
 
-        // Preserve dated experiences and likely durable personal knowledge.
-        if (value.startsWith("jarvis_episode|")) return false
-        val protectedSignals = listOf(
-            "birthday", "born", "family", "wife", "husband", "son", "daughter",
-            "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
-            "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
-            "workly", "chatwork", "jarvis", "i live", "my home", "my job",
-            "my company", "my name", "i went", "i visited", "i travelled",
-            "मैं गया", "मैं गई", "હું ગયો", "હું ગઈ"
-        )
-        if (protectedSignals.any(value::contains)) return false
-
-        // Only standalone filler or one-shot command fragments are eligible.
-        // No prefix matching: a sentence beginning with "okay" may contain a fact.
-        val exactJunk = setOf(
-            "hello", "hi", "hi jarvis", "hey jarvis", "good morning", "good afternoon",
-            "good evening", "good night", "thank you", "thanks", "ok", "okay",
-            "yes", "no", "haan", "ha", "nahi", "હા", "ના", "धन्यवाद",
-            "what is the weather", "weather today", "search this", "open youtube",
-            "play music", "tell me a joke", "who are you", "how are you"
-        )
-        return value.trimEnd('.', '!', '?', '।').trim() in exactJunk
-    }
 
     fun all(): List<Memory> = synchronized(lock) {
         val result = mutableListOf<Memory>()
@@ -308,4 +282,32 @@ class JarvisPersonalMemoryStore(context: Context) {
         value.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
 
     private fun open(): SQLiteDatabase = SQLiteDatabase.openOrCreateDatabase(file, null)
+}
+
+internal fun isJarvisMemoryClearlyLowValue(content: String): Boolean {
+        val value = content.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        if (value.isBlank() || value.length > 160) return false
+
+        // Preserve dated experiences and likely durable personal knowledge.
+        if (value.startsWith("jarvis_episode|")) return false
+        val protectedSignals = listOf(
+            "birthday", "born", "family", "wife", "husband", "son", "daughter",
+            "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
+            "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
+            "workly", "chatwork", "jarvis", "i live", "my home", "my job",
+            "my company", "my name", "i went", "i visited", "i travelled",
+            "मैं गया", "मैं गई", "હું ગયો", "હું ગઈ"
+        )
+        if (protectedSignals.any(value::contains)) return false
+
+        // Only standalone filler or one-shot command fragments are eligible.
+        // No prefix matching: a sentence beginning with "okay" may contain a fact.
+        val exactJunk = setOf(
+            "hello", "hi", "hi jarvis", "hey jarvis", "good morning", "good afternoon",
+            "good evening", "good night", "thank you", "thanks", "ok", "okay",
+            "yes", "no", "haan", "ha", "nahi", "હા", "ના", "धन्यवाद",
+            "what is the weather", "weather today", "search this", "open youtube",
+            "play music", "tell me a joke", "who are you", "how are you"
+        )
+        return value.trimEnd('.', '!', '?', '।').trim() in exactJunk
 }
