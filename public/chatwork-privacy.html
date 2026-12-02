@@ -49,7 +49,7 @@
 <li>Saved JARVIS memories and recent conversation context are stored in app-private local storage. Use the in-app memory controls to review or delete saved memories. Clearing chat messages does not automatically delete saved memories or imported documents.</li>
 <li>Notification history, when Notification Access is enabled, is stored locally in app-private preferences. Revoke Notification Access in Android Settings to stop future reads. Clearing app storage or uninstalling removes local app data.</li>
 <li>Optional diagnostic metadata sharing is OFF by default. If you explicitly enable it, limited operational metadata such as app/device version, provider/model, action type/status, error class, processing stage and duration may be sent to Workly through Supabase. Diagnostic uploads do not include chat text, AI replies, screen text, screenshots, microphone audio, notification contents, passwords or API keys.</li>
-<li>Some optional relay diagnostics contain operational event type, model/device version, coarse byte counts, duration and error details. Do not include personal content in support reports.</li>
+<li>Optional relay diagnostics contain only allow-listed operational event type, model/device version, model/language identifiers, coarse byte counts, duration and a coarse error category. Free-form status messages and exception text are not uploaded. The phone may keep a local relay status history for up to 24 hours.</li>
 </ul>
 
 <h2>6. Service providers and sharing</h2>
