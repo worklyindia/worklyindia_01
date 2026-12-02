@@ -4,7 +4,7 @@
 
 - Android personal facts and preferences are stored in the app-private SQLite database `jarvis_personal_memory.db`. This database is the source of truth for the original memory text and profile name.
 - `JarvisPersonalMemoryStore` performs local CRUD, normalized deduplication, bounded retention, and one-time migration from the former `chatwork_user_memory` SharedPreferences store. Legacy copies are removed only after the SQLite migration transaction commits.
-- The separate `jarvis_semantic_saved_memories.db` SQLite index stores E5-generated vectors and text chunks for retrieval. It is a rebuildable index, not the authoritative personal-memory store.
+- The separate `jarvis_semantic_personal_memory_search.db` SQLite index stores E5-generated vectors and text chunks for retrieval. It is a rebuildable index, not the authoritative personal-memory store.
 - Multilingual E5 Small ONNX runs locally. It uses `query:` and `passage:` prefixes, masked mean pooling, and normalized vectors. The retrieval path fuses semantic similarity with lexical ranking.
 - When E5 assets are missing, Qwen owns the local inference budget, RAM is low, or thermal pressure is severe, JARVIS falls back to lexical retrieval rather than claiming semantic search succeeded.
 - Indexing is bounded to the 500 most recent personal memories. Background indexing is scheduled by WorkManager; a query can also index a small bounded batch.
