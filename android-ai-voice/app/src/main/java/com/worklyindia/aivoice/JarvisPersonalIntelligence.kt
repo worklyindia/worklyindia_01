@@ -83,7 +83,7 @@ object JarvisPersonalIntelligence {
         if (signals.any { it.containsMatchIn(text) }) {
             return when {
                 listOf("birthday", "birth date", "dob", "anniversary", "જન્મદિવસ", "જન્મતારીખ", "जन्मदिन").any(lower::contains) -> "important_date"
-                listOf("prefer", "like", "love", "enjoy", "pasand", "ગમે", "पसंद").any(lower::contains) -> "preference"
+                listOf("prefer", "like", "love", "enjoy", "pasand", "ગમે", "પસંદ", "पसंद").any(lower::contains) -> "preference"
                 listOf("goal", "project", "business", "working on", "building", "dream", "લક્ષ્ય").any(lower::contains) -> "goal_or_project"
                 listOf("went", "visited", "met", "attended", "ગયો", "ગઈ", "गया", "गयी").any(lower::contains) -> "life_event"
                 else -> "personal_fact"
