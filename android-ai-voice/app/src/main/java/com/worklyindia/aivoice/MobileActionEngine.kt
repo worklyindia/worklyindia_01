@@ -1097,8 +1097,19 @@ ${screen.take(6000)}
         afterScreen: String,
         dispatchResult: String
     ): Boolean? {
-        if (afterScreen.isBlank() && action.type !in setOf("copy_text", "set_volume", "set_brightness")) return null
+        if (afterScreen.isBlank() && action.type !in setOf("copy_text", "set_volume", "set_brightness", "global", "wake_screen")) return null
         when (action.type) {
+            "global" -> {
+                if (action.target.equals("lock", ignoreCase = true)) {
+                    val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+                        ?: return null
+                    return keyguard.isKeyguardLocked
+                }
+            }
+            "wake_screen" -> {
+                val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return null
+                return power.isInteractive
+            }
             "set_volume" -> {
                 val stream = when (action.target.lowercase(Locale.ROOT)) {
                     "media" -> AudioManager.STREAM_MUSIC
