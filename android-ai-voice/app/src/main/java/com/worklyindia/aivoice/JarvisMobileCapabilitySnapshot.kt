@@ -1,5 +1,6 @@
 package com.worklyindia.aivoice
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.StatFs
 import android.provider.Settings
 
 /**
@@ -113,7 +115,26 @@ object JarvisMobileCapabilitySnapshot {
                 .count { it.activityInfo?.packageName != context.packageName }
         }.getOrDefault(0)
         val runtimePermissions = declaredRuntimePermissions(context)
-        val hasPermission = { permission: String -> runtimePermissions.any { it.name == permission } }
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memoryInfo = ActivityManager.MemoryInfo().also { activityManager.getMemoryInfo(it) }
+        val storageInfo = runCatching { StatFs(Environment.getDataDirectory().absolutePath) }.getOrNull()
+        val storageTotal = storageInfo?.totalBytes ?: 0L
+        val storageAvailable = storageInfo?.availableBytes ?: 0L
+        val batteryPercent = runCatching {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra("level", -1) ?: -1
+            val scale = intent?.getIntExtra("scale", -1) ?: -1
+            if (level >= 0 && scale > 0) (level * 100) / scale else null
+        }.getOrNull()
+        val display = context.resources.displayMetrics
+        val installedAppLabels = runCatching {
+            context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .mapNotNull { it.loadLabel(context.packageManager)?.toString()?.takeIf { label -> label.isNotBlank() } }
+                .distinct().sortedBy { it.lowercase(Locale.ROOT) }.take(100)
+        }.getOrDefault(emptyList())
+        val thermalStatus = if (Build.VERSION.SDK_INT >= 29) runCatching {
+            when (activityManager.currentThermalStatus) { 0 -> "NONE"; 1 -> "LIGHT"; 2 -> "MODERATE"; 3 -> "SEVERE"; 4 -> "CRITICAL"; 5 -> "EMERGENCY"; 6 -> "SHUTDOWN"; else -> "UNKNOWN" }
+        }.getOrDefault("UNKNOWN") else "NOT EXPOSED BY ANDROID VERSION"
         val lines = runtimePermissions.map { state ->
             val short = state.name.substringAfterLast('.')
             "- $short: ${if (state.granted) "GRANTED" else "NOT GRANTED"} — ${state.explanation}"
@@ -122,8 +143,13 @@ object JarvisMobileCapabilitySnapshot {
         return buildString {
             appendLine("JARVIS SELF-AWARENESS / ANDROID DEVICE CAPABILITY REPORT")
             appendLine("Sampled live at: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}")
-            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} / API ${Build.VERSION.SDK_INT}; security patch: ${Build.VERSION.SECURITY_PATCH}")
+            appendLine("Hardware: ${Runtime.getRuntime().availableProcessors()} logical CPU cores; ABIs: ${Build.SUPPORTED_ABIS.joinToString()}; RAM: ${memoryInfo.totalMem / (1024 * 1024)} MB total, ${memoryInfo.availMem / (1024 * 1024)} MB available; low-memory: ${memoryInfo.lowMemory}; thermal: $thermalStatus.")
+            appendLine("Internal storage: ${storageTotal / (1024L * 1024L * 1024L)} GB total, ${storageAvailable / (1024L * 1024L * 1024L)} GB available.")
+            appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.density}; ${display.densityDpi} dpi.")
+            appendLine("Battery: ${batteryPercent?.let { "$it%" } ?: "not exposed"}; battery optimization active: $batteryOptimized.")
             appendLine("Network: $network; visible launchable apps: $launchableApps (Android package visibility may limit this count).")
+            appendLine("Launchable app names visible to JARVIS (up to 100): ${installedAppLabels.joinToString(", ").ifBlank { "none exposed" }}")
             appendLine()
             appendLine("USER-GRANTED RUNTIME PERMISSIONS (manifest-declared dangerous permissions only):")
             if (lines.isEmpty()) appendLine("- No runtime dangerous permissions detected.")
