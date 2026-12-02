@@ -117,11 +117,11 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
         "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
         "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.";
     // Bharat-Tiny-LLM is Qwen2.5-based and uses the standard ChatML turn format.
-    std::string prompt = "<|im_start|>system\\n" + system_text +
-        "\\n<|im_end|>\\n<|im_start|>user\\n";
+    std::string prompt = "<|im_start|>system\n" + system_text +
+        "\n<|im_end|>\n<|im_start|>user\n";
     std::string user_content = question;
-    if (model_is_qwen3) user_content += "\\n/no_think";
-    prompt += user_content + "\\n<|im_end|>\\n<|im_start|>assistant\\n";
+    if (model_is_qwen3) user_content += "\n/no_think";
+    prompt += user_content + "\n<|im_end|>\n<|im_start|>assistant\n";
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int required = -llama_tokenize(
