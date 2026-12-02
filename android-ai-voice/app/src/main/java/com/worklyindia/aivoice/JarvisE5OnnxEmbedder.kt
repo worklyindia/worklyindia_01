@@ -72,6 +72,7 @@ class JarvisE5OnnxEmbedder(
             options.close()
         }
         session = createdSession
+        JarvisSemanticDiagnostics.modelLoaded(appContext)
     }
 
     override fun embed(text: String): FloatArray = embedPrefixed("passage: ", text)
@@ -79,6 +80,7 @@ class JarvisE5OnnxEmbedder(
     override fun embedQuery(text: String): FloatArray = embedPrefixed("query: ", text)
 
     private fun embedPrefixed(prefix: String, text: String): FloatArray {
+        val startedAt = System.nanoTime()
         require(text.isNotBlank()) { "Embedding text cannot be blank." }
         val pieces = NativeSentencePiece.encode(sentencePieceFile.absolutePath, prefix + text.take(6_000))
         // XLM-RoBERTa special token IDs: <s>=0, <pad>=1, </s>=2.
@@ -115,7 +117,9 @@ class JarvisE5OnnxEmbedder(
                 for (dimension in pooled.indices) pooled[dimension] /= count.toFloat()
                 val norm = sqrt(pooled.sumOf { it.toDouble() * it.toDouble() }).toFloat()
                 require(norm > 1e-8f && norm.isFinite()) { "E5 produced an invalid embedding." }
-                return FloatArray(pooled.size) { pooled[it] / norm }
+                val embedding = FloatArray(pooled.size) { pooled[it] / norm }
+                JarvisSemanticDiagnostics.embedding(appContext, prefix == "query: ", embedding.size, (System.nanoTime() - startedAt) / 1_000_000L)
+                return embedding
             }
         } finally {
             tensors.values.forEach { runCatching { it.close() } }
