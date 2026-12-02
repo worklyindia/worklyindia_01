@@ -67,7 +67,7 @@ class SpeechDownloadsActivity : Activity() {
         buildUi()
         refreshAll()
         // Check immediately when the user opens Downloads; automatic background model updates
-        // remain restricted to unmetered Wi-Fi, while user-started downloads allow mobile data.
+        // are restricted to mobile data only, matching the user's download preference.
         ttsExecutor.execute {
             runCatching { qwenManager.checkAndQueueUpdates() }
             runOnUiThread { refreshAll() }
@@ -196,7 +196,7 @@ class SpeechDownloadsActivity : Activity() {
             test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
             val updateText = qwenManager.updateStatus(model)
             updateStatus.text = updateText
-            updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily on Wi-Fi.") View.VISIBLE else View.GONE
+            updateStatus.visibility = if (snapshot.state == QwenModelManager.State.READY && updateText != "Automatic model updates check daily using mobile data.") View.VISIBLE else View.GONE
             val updateDownloaded = qwenManager.updateDownloadComplete(model)
             val updateTested = qwenManager.updateTested(model)
             updateAction.visibility = if (snapshot.state == QwenModelManager.State.READY && updateDownloaded) View.VISIBLE else View.GONE
@@ -1070,7 +1070,7 @@ class SpeechDownloadsActivity : Activity() {
     private fun statusToast(message:String) { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }
 
     private fun withNetworkChoice(action:(Boolean)->Unit) {
-        // User explicitly wants local AI models to download on mobile data as well as Wi-Fi.
+        // User explicitly wants local AI models to download using mobile data only.
         // Android DownloadManager is allowed on metered networks; roaming remains disabled.
         getSharedPreferences("workly_model_download_preferences", MODE_PRIVATE)
             .edit().putBoolean("allow_mobile_data", true).apply()
