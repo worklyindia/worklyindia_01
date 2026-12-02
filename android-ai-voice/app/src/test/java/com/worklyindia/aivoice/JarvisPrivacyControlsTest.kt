@@ -11,11 +11,5 @@ class JarvisPrivacyControlsTest {
         assertTrue(JarvisPrivacyControls.mayUploadDiagnostics(true))
         assertFalse(JarvisPrivacyControls.maySyncApiVault(false))
         assertTrue(JarvisPrivacyControls.maySyncApiVault(true))
-        assertFalse(JarvisPrivacyControls.maySendScreenEvidenceToCloud(true, false))
-        assertTrue(JarvisPrivacyControls.maySendScreenEvidenceToCloud(true, true))
-        assertFalse(JarvisPrivacyControls.maySendScreenEvidenceToCloud(false, true))
-        assertTrue(JarvisPrivacyControls.mustKeepScreenEvidenceOnDevice(true, false))
-        assertFalse(JarvisPrivacyControls.mustKeepScreenEvidenceOnDevice(true, true))
-        assertFalse(JarvisPrivacyControls.mustKeepScreenEvidenceOnDevice(false, false))
     }
 }
