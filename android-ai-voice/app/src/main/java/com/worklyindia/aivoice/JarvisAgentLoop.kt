@@ -126,7 +126,7 @@ class JarvisAgentLoop(
             stoppedReport()?.let { return it }
             val safeReadOnly = action.risk == JarvisActionRisk.READ_ONLY &&
                 skill.risk == JarvisSkillRisk.READ_ONLY && !skill.requiresConfirmation
-            val maxAttempts = if (safeReadOnly && action.retryable) 2 else 1
+            val maxAttempts = if (JarvisAdvancedCorePolicy.mayRetryAfterFailure(safeReadOnly, action.retryable, sideEffectMayHaveOccurred = false)) 2 else 1
             var result: JarvisActionResult? = null
             var lastError: Exception? = null
             for (attempt in 1..maxAttempts) {
