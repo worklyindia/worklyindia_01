@@ -57,4 +57,24 @@ class JarvisActionEvidenceVerifierTest {
         assertEquals(true, JarvisActionEvidenceVerifier.verifyTypedText("lo-fi beats", screen))
         assertEquals(null, JarvisActionEvidenceVerifier.verifyTypedText("jazz", screen))
     }
+
+    @Test
+    fun hindiYouTubeSongRequestsWithCommonSpeechRecognitionErrorsRouteToPhoneActions() {
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "कोई अच्छा सा हिंदी सोंग बचा सकते है युतुबे में"
+        ))
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "युतुबे ओपन करो और हिंदी सोंग चलाओ"
+        ))
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "YouTube par Hindi song baja do"
+        ))
+    }
+
+    @Test
+    fun ordinaryConversationAboutMusicDoesNotBecomePhoneActionWithoutAppTarget() {
+        assertEquals(false, MobileActionEngine.isPhoneActionRequest(
+            "मुझे हिंदी गाने पसंद हैं"
+        ))
+    }
 }
