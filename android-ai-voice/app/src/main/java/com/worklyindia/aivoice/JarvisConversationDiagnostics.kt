@@ -78,6 +78,9 @@ object JarvisConversationDiagnostics {
         durationMs: Long? = null
     ) {
         val app = context.applicationContext
+        // Diagnostics are disabled by default and may only be uploaded after an
+        // explicit user opt-in from the ChatWork privacy controls.
+        if (!JarvisPrivacyControls.isDiagnosticsSharingEnabled(app)) return
         val body = JSONObject()
             .put("session_id", sessionId)
             .put("event_type", eventType)
@@ -93,14 +96,11 @@ object JarvisConversationDiagnostics {
         fun put(name: String, value: String?) {
             if (!value.isNullOrBlank()) body.put(name, sanitize(value).take(8000))
         }
-        put("user_text", userText)
-        put("ai_reply", aiReply)
         put("provider", provider)
         put("model", model)
         put("action_name", actionName)
         put("action_status", actionStatus)
         put("error_type", errorType)
-        put("error_message", errorMessage)
         put("stage", stage)
         if (durationMs != null) body.put("duration_ms", durationMs.coerceAtLeast(0))
         executor.execute {
