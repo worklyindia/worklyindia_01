@@ -34,6 +34,17 @@ class QwenModelManager(context: Context) {
     // File size is an approximate display/storage estimate; the registry supplies the exact size
     // and SHA-256 before an update is staged.
     val models = listOf(
+        // Lightweight offline fallback for phones where the 4B model cannot
+        // safely fit in currently available RAM. Official Qwen GGUF release.
+        Model(
+            "qwen3-0.6b-q8",
+            "Qwen3-0.6B Q8_0 · Lightweight Offline",
+            639_000_000L,
+            "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf",
+            "Qwen3-0.6B-Q8_0.gguf",
+            512L * 1024 * 1024,
+            repository = "Qwen/Qwen3-0.6B-GGUF"
+        ),
         Model(
             "qwen3-4b-q4km",
             "Qwen3-4B Q4_K_M",
@@ -46,7 +57,9 @@ class QwenModelManager(context: Context) {
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
-    fun recommendedModel(availableRam: Long): Model = models.first()
+    fun recommendedModel(availableRam: Long): Model =
+        models.filter { isSupported(it, availableRam) }.maxByOrNull { it.size }
+            ?: models.minBy { it.size }
     // The old 512 MiB threshold was unsafe for a multi-gigabyte 4B model. mmap reduces
     // eager loading, but inference still needs resident weight pages, KV cache and runtime
     // memory. Require model file size plus a 1 GiB headroom, or the catalog minimum if larger.
