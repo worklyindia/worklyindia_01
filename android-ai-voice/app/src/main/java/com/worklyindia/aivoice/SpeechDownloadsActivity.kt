@@ -168,7 +168,7 @@ class SpeechDownloadsActivity : Activity() {
         }))
     }
     private fun addQwenCard(parent: LinearLayout, model: QwenModelManager.Model) {
-        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · RAM-optimized mmap · 768-token context")
+        val modelCard = card(parent, model.title + if (model.premium) " · PREMIUM" else "", model.toString() + " · memory-mapped GGUF · run Test Model before selection")
         val status = label("", 12, secondary, false).apply {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -288,7 +288,7 @@ class SpeechDownloadsActivity : Activity() {
 
     private fun runQwenModelTest(model: QwenModelManager.Model, status: TextView, trigger: Button, other: Button, isUpdate: Boolean = false) {
         if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
-            Toast.makeText(this, "Close JARVIS and Offline AI Chat before testing or replacing the Qwen model.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Close JARVIS and Offline AI Chat before testing or replacing this local model.", Toast.LENGTH_LONG).show()
             return
         }
         trigger.isEnabled = false
@@ -300,7 +300,7 @@ class SpeechDownloadsActivity : Activity() {
             val result = runCatching {
                 val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
-                check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
+                if (!isUpdate) check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
                 check(engine.loadModel(candidateFile, this)) { "Native engine could not load this model." }
                 engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
@@ -1067,7 +1067,7 @@ class SpeechDownloadsActivity : Activity() {
         if(prefs.contains("allow_mobile_data")) { action(prefs.getBoolean("allow_mobile_data",false)); return }
         if(choiceShowing) return
         choiceShowing=true
-        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("Qwen3-4B is about 2.5 GB. Wi-Fi only avoids mobile data charges.")
+        AlertDialog.Builder(this).setTitle("Allow mobile data for model downloads?").setMessage("Local AI model downloads can be several GB. Wi-Fi only avoids mobile data charges.")
             .setNegativeButton("Wi-Fi only") { _,_-> prefs.edit().putBoolean("allow_mobile_data",false).apply();choiceShowing=false;action(false) }
             .setPositiveButton("Allow mobile data") { _,_-> prefs.edit().putBoolean("allow_mobile_data",true).apply();choiceShowing=false;action(true) }
             .setOnCancelListener { choiceShowing=false }.show()
