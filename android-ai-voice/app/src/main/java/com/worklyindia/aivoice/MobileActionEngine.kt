@@ -53,7 +53,7 @@ internal fun isYouTubePlaybackRequest(request: String): Boolean {
 /** Return only a labelled clickable result from the YouTube results accessibility tree. */
 internal fun firstYouTubeResultLabel(screen: String): String? {
     val pattern = Regex(
-        """(?i)^\\s*.*clickable[^:]*:\\s*(.+?)\\s+\\[-?\\d+,-?\\d+,-?\\d+,-?\\d+\\]\\s*$"""
+        """(?i)^\s*.*clickable[^:]*:\s*(.+?)\s+\[-?\d+,-?\d+,-?\d+,-?\d+\]\s*$"""
     )
     val ignored = setOf(
         "home", "shorts", "subscriptions", "library", "history", "search",
