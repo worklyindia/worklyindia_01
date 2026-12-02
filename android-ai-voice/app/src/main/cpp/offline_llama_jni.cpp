@@ -16,14 +16,12 @@ namespace {
 std::mutex engine_mutex;
 llama_model * model = nullptr;
 bool model_is_qwen3 = false;
-bool model_is_bharat = false;
 
 void unload_model_locked() {
     if (model != nullptr) {
         llama_model_free(model);
         model = nullptr;
         model_is_qwen3 = false;
-        model_is_bharat = false;
     }
 }
 
@@ -92,7 +90,6 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeLoadModel(
     char architecture[128] = {};
     if (llama_model_meta_val_str(model, "general.architecture", architecture, sizeof(architecture)) > 0) {
         model_is_qwen3 = std::string(architecture) == "qwen3";
-        model_is_bharat = path.find("bharat-tiny-llm") != std::string::npos;
     }
     return JNI_TRUE;
 }
@@ -116,7 +113,6 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
         "Keep technical terms such as API, Android, model, and fallback in English when helpful. "
         "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
         "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.";
-    // Bharat-Tiny-LLM is Qwen2.5-based and uses the standard ChatML turn format.
     std::string prompt = "<|im_start|>system\n" + system_text +
         "\n<|im_end|>\n<|im_start|>user\n";
     std::string user_content = question;
@@ -152,9 +148,8 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     llama_sampler * sampler = llama_sampler_chain_init(sampler_params);
     // Qwen3's recommended balanced sampling keeps local answers less repetitive.
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(model_is_bharat ? 0.85f : 0.95f, 1));
-    // Bharat-Tiny-LLM recommends low-temperature Hindi/Hinglish generation.
-    llama_sampler_chain_add(sampler, llama_sampler_init_temp(model_is_bharat ? 0.3f : 0.6f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.95f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.6f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     llama_batch batch = llama_batch_get_one(tokens.data(), token_count);
