@@ -19,6 +19,14 @@ class MobileControlActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisDistributionPolicy.allowsAccessibilityAutomation(BuildConfig.FLAVOR)) {
+            setContentView(TextView(this).apply {
+                text = "Full autonomous phone-screen control is disabled in the Play Store build. Android Accessibility automation is available only in the separately distributed Direct build after its in-app disclosure and your explicit permission."
+                textSize = 16f
+                setPadding(48, 48, 48, 48)
+            })
+            return
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
