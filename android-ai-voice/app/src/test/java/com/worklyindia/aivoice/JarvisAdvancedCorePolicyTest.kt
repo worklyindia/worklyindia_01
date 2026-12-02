@@ -111,6 +111,13 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.DEVICE_ACTION, offline).tier)
     }
 
+    @Test fun offlineVisualRoutingDoesNotPretendTextOnlyQwenIsVisionCapable() {
+        val offline = JarvisAdvancedCorePolicy.RuntimeBudget(2_400, false, true, offlineOnly = true)
+        val route = JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, offline)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT, route.tier)
+        assertTrue(route.reason.contains("OCR/text extraction only"))
+    }
+
     @Test fun learningRequiresVerifiedOptedInNonSensitiveOutcome() {
         assertTrue(JarvisAdvancedCorePolicy.mayLearnFromOutcome(true, true, false, false))
         assertFalse(JarvisAdvancedCorePolicy.mayLearnFromOutcome(false, true, false, false))
