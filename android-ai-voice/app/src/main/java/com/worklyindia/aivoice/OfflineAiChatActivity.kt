@@ -762,7 +762,7 @@ class OfflineAiChatActivity : Activity() {
                     ChatWorkMobileControlService.enabled(this) ->
                         "LIVE SCREEN INSPECTION UNAVAILABLE: Android Accessibility permission is enabled, but the JARVIS Mobile Control service is not connected. Reopen ChatWork or reconnect the service in Android Accessibility settings."
                     else ->
-                        "LIVE SCREEN INSPECTION UNAVAILABLE: JARVIS Mobile Control Accessibility service is disabled. Enable ChatWork Mobile Control in Android Settings > Accessibility, then ask again."
+                        "LIVE SCREEN INSPECTION UNAVAILABLE: JARVIS Mobile Control is not active. Open Assistant Tools > Mobile Control, tap Enable / Review Accessibility permission, accept the in-app explanation, then enable ChatWork in Android Settings > Accessibility and return to JARVIS."
                 }
             } else ""
             val requestContextPrompt = if (screenContext.isBlank()) contextPrompt else {
