@@ -78,6 +78,13 @@ object VoiceRelayApi {
         }
     }
 
+    fun unregisterFcmToken(deviceToken: String) {
+        val result = post("unregister_fcm_token", JSONObject(), deviceToken = deviceToken)
+        if (result.statusCode !in 200..299) {
+            throw RelayApiException(result.statusCode, result.body.optString("error", "Could not unregister push notifications"))
+        }
+    }
+
     fun reportDiagnostic(deviceToken: String, eventType: String, message: String, detail: String = "", model: String = "") {
         val isError = eventType.contains("error", true) ||
             message.contains("failed", true) || message.contains("error", true) ||
