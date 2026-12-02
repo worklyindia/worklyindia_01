@@ -514,10 +514,10 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-                        } else if (detected != "BARGE_IN") {
-                            // Never silently fall back to LISTENING after a missed/too-short
-                            // utterance. Give an audible retry cue in both wake-word and
-                            // continuous modes so the user knows JARVIS heard the attempt.
+                        } else if (detected != "BARGE_IN" || userText.isBlank()) {
+                            // Never silently drop an empty/failed transcription, including a
+                            // barge-in interruption. Every detected voice attempt gets an
+                            // audible retry cue so the user knows JARVIS heard the attempt.
                             val retryPrompt = "Sorry, I didn't catch that. Please say it again."
                             publishVoicePreview("REPLY", retryPrompt)
                             updateNotification("Didn't catch that · Please repeat")
