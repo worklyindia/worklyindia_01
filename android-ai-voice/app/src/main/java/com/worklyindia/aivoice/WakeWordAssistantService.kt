@@ -669,9 +669,20 @@ class WakeWordAssistantService : Service() {
         if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
         when(model) {
             "indic" -> {
-                val pack=SpeechModelCatalog.indicTinyTts(language)
                 val output=java.io.File(cacheDir,"jarvis_indic_tts.wav")
-                IndicTinyTtsEngine.create(this,language).use { it.synthesizeToWav(text,output,"female") }
+                try {
+                    IndicTinyTtsEngine.create(this,language).use { it.synthesizeToWav(text,output,"female") }
+                } catch (error: Throwable) {
+                    output.delete()
+                    if (error is InterruptedException || JarvisInterruptionSignal.isRequested()) throw error
+                    // Indic character vocabularies are script-specific. If the AI
+                    // replies in Roman Hindi/Gujarati or includes an English app name,
+                    // do not let one unsupported Latin character silence the whole turn.
+                    runCatching { MobileSpeechBridge.speak(this, text, language) }
+                        .recoverCatching { MobileSpeechBridge.speak(this, text, "en-IN") }
+                        .getOrThrow()
+                    return
+                }
                 playJarvisWav(output, mood)
             }
             "kokoro" -> {
