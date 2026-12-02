@@ -312,14 +312,55 @@ class ChatWorkMobileControlService : AccessibilityService() {
                 readForegroundScreenshotText()
             } else null
             if (!ocr.isNullOrBlank()) {
-                lines.add("Visual screen pass (on-demand screenshot + local multilingual OCR; text extracted only, not a full semantic image model): " + ocr.take(6500))
-            } else if (sensitiveScreen) {
+                lines.add("Visual screen text (local multilingual OCR): " + ocr.take(6500))
+            }
+            // Coarse on-device object categories supplement text and accessibility evidence.
+            val visualObjects = if (Build.VERSION.SDK_INT >= 30 && !sensitiveScreen) {
+                readForegroundScreenshotObjects()
+            } else null
+            if (!visualObjects.isNullOrBlank()) {
+                lines.add("Visual object cues (ML Kit categories + approximate screen regions; coarse labels only): " + visualObjects.take(2400))
+            }
+            if (sensitiveScreen) {
                 lines.add("Visual screenshot OCR skipped because this screen contains a password or accessibility-sensitive field. Accessibility labels only are available.")
             } else {
                 lines.add("Visual screenshot OCR was unavailable or returned no readable text. Accessibility labels only are available; do not infer unseen pixels.")
             }
             lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun readForegroundScreenshotObjects(): String? {
+        val completed = CountDownLatch(1)
+        val output = AtomicReference<String?>()
+        try {
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                screenshotCallbackExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val hardware = screenshot.hardwareBuffer
+                        var bitmap: Bitmap? = null
+                        try {
+                            bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                            if (bitmap != null && !bitmap.isRecycled) {
+                                output.set(JarvisVisualSceneAnalyzer.describe(bitmap))
+                            }
+                        } catch (_: Exception) {
+                            output.set(null)
+                        } finally {
+                            bitmap?.let { if (!it.isRecycled) it.recycle() }
+                            runCatching { hardware.close() }
+                            completed.countDown()
+                        }
+                    }
+                    override fun onFailure(errorCode: Int) { completed.countDown() }
+                }
+            )
+            completed.await(7, TimeUnit.SECONDS)
+        } catch (_: Exception) { return null }
+        return output.get()
     }
 
     /** Avoid screenshot OCR whenever any visible password or accessibility-sensitive field exists. */
