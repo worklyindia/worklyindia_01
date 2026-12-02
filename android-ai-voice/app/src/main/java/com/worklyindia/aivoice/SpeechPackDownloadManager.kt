@@ -39,6 +39,28 @@ class SpeechPackDownloadManager(context: Context) {
     private val prefs = appContext.getSharedPreferences("speech_pack_downloads", Context.MODE_PRIVATE)
 
     init {
+        // Cancel only active legacy transfers created before the cellular-only policy.
+        // Completed files are preserved; their download records remain intact.
+        if (!prefs.getBoolean("cellular_only_download_migration_v1", false)) {
+            val legacyKeys = prefs.all.keys.filter { it.startsWith("download_id_") }
+            val edit = prefs.edit()
+            legacyKeys.forEach { key ->
+                val id = (prefs.all[key] as? Long) ?: -1L
+                if (id > 0L) {
+                    val cursor = runCatching { manager.query(DownloadManager.Query().setFilterById(id)) }.getOrNull()
+                    val active = cursor?.use {
+                        it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) in setOf(
+                            DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED
+                        )
+                    } ?: false
+                    if (active) {
+                        runCatching { manager.remove(id) }
+                        edit.remove(key)
+                    }
+                }
+            }
+            edit.putBoolean("cellular_only_download_migration_v1", true).apply()
+        }
         // Remove the retired PocketSphinx/Hark pack and cancel any queued downloads
         // left by older ChatWork versions. Vosk English is now the only wake engine.
         val retiredPackId = "chatwork-wake-word-pocketsphinx-en"
