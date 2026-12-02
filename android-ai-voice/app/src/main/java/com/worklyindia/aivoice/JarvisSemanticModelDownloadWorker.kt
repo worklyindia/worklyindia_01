@@ -31,7 +31,8 @@ class JarvisSemanticModelDownloadWorker(
             val connectivity = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val cellularNetwork = connectivity.allNetworks.firstOrNull { network ->
                 val capabilities = connectivity.getNetworkCapabilities(network)
-                capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true &&
+                capabilities != null &&
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             } ?: return@withContext Result.retry()
             setProgress(workDataOf("progress" to 0, "stage" to "Downloading multilingual semantic model over cellular data"))
