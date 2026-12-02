@@ -209,7 +209,7 @@ class WakeWordAssistantService : Service() {
                 val count = when {
                     queuedBargeIn != null -> 0
                     recorderInvalid -> AudioRecord.ERROR_INVALID_OPERATION
-                    else -> activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                    else -> runCatching { activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) }.getOrDefault(AudioRecord.ERROR_DEAD_OBJECT)
                 }
                 if (queuedBargeIn == null && count == 0) {
                     // A zero-length blocking read is not silence (silence arrives as PCM
@@ -233,10 +233,10 @@ class WakeWordAssistantService : Service() {
                     recorder = null
                     var replacement: AudioRecord? = null
                     var lastFailure: Exception? = null
-                    for (attempt in 1..5) {
+                    for (attempt in 1..8) {
                         if (!running.get()) break
                         try {
-                            Thread.sleep(350L * attempt)
+                            Thread.sleep((400L * attempt).coerceAtMost(2400L))
                             replacement = createWakeWordRecorder()
                             break
                         } catch (failure: Exception) {
@@ -244,7 +244,7 @@ class WakeWordAssistantService : Service() {
                         }
                     }
                     activeAudio = replacement ?: throw IllegalStateException(
-                        "Microphone could not reconnect after 5 attempts: ${lastFailure?.message ?: "recording was interrupted"}"
+                        "Microphone could not reconnect after 8 attempts: ${lastFailure?.message ?: "recording was interrupted"}"
                     )
                     audio = activeAudio
                     publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
@@ -364,7 +364,11 @@ class WakeWordAssistantService : Service() {
                             val actionStartedAt = SystemClock.elapsedRealtime()
                             val actionResult = if (memoryResult == null && roleRulesResult == null && awayModeResult == null && isPhoneCommand) {
                                 withBargeInMonitor(activeAudio, session) {
-                                    MobileActionEngine.execute(this, userText, jarvisConfig)
+                                    runCatching { MobileActionEngine.execute(this, userText, jarvisConfig) }
+                                        .getOrElse { failure ->
+                                            JarvisErrorReporter.report(this, failure, "phone_action_turn")
+                                            "Boss, phone action abhi complete nahi ho saka. Microphone listening jaari hai."
+                                        }
                                 }
                             } else null
                             if (actionResult != null) JarvisConversationDiagnostics.action(
@@ -387,7 +391,11 @@ class WakeWordAssistantService : Service() {
                                 actionResult == null && !JarvisLiveResearch.isFreshnessRequest(userText)
                             ) {
                                 withBargeInMonitor(activeAudio, session) {
-                                    JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig)
+                                    runCatching { JarvisAgentTeamManager.createFromVoice(this, userText, jarvisConfig) }
+                                        .getOrElse { failure ->
+                                            JarvisErrorReporter.report(this, failure, "agent_team_turn")
+                                            "AI service abhi response nahi de pa rahi. Main sun raha hoon; aap dobara bol sakte hain."
+                                        }
                                 }
                             } else null
                             if (teamResult != null) JarvisConversationDiagnostics.action(
@@ -444,7 +452,12 @@ class WakeWordAssistantService : Service() {
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 withBargeInMonitor(activeAudio, session) {
-                                    JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
+                                    runCatching {
+                                        JarvisSettingsStore.generateReply(this, JarvisSpeechText.conversationPrompt(conversation, responseLanguage), jarvisConfig)
+                                    }.getOrElse { failure ->
+                                        JarvisErrorReporter.report(this, failure, "ai_reply_turn")
+                                        "AI service abhi temporarily unavailable hai. Microphone active hai; thodi der baad phir boliye."
+                                    }
                                 }
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
@@ -782,7 +795,7 @@ class WakeWordAssistantService : Service() {
         var voiceStarted = samples.isNotEmpty()
         while (running.get() && SystemClock.elapsedRealtime() - startedAt < COMMAND_MAX_MS) {
             val count = audio.read(buffer, 0, buffer.size)
-            if (count < 0) throw IllegalStateException("Microphone read failed ($count).")
+            if (count < 0) return samples.toFloatArray()
             if (count == 0) continue
             var sum = 0.0
             for (i in 0 until count) {
@@ -828,11 +841,28 @@ class WakeWordAssistantService : Service() {
             },
             onCommandCaptured = { samples -> pendingBargeInSamples = samples }
         )
-        monitor.start()
+        // Starting the parallel wake-word monitor can fail on OEM audio stacks.
+        // Previously that exception escaped before the try/finally and left the
+        // primary AudioRecord stopped, forcing the entire JARVIS service to reconnect.
+        val monitorStarted = runCatching { monitor.start() }.isSuccess
+        if (!monitorStarted) {
+            JarvisErrorReporter.report(
+                this,
+                IllegalStateException("Barge-in monitor could not start; keeping the main microphone session."),
+                "barge_in_monitor_start"
+            )
+            if (wasRecording && running.get() && audio.state == AudioRecord.STATE_INITIALIZED &&
+                audio.recordingState != AudioRecord.RECORDSTATE_RECORDING
+            ) runCatching { audio.startRecording() }
+            return block()
+        }
         try {
             return block()
         } finally {
-            monitor.stop()
+            runCatching { monitor.stop() }
+            // Always restore the original recorder after monitor shutdown, even when
+            // the AI request or phone action throws. The main loop will recreate it
+            // in-place if Android invalidated the recorder while it was handed off.
             if (wasRecording && running.get() && audio.state == AudioRecord.STATE_INITIALIZED &&
                 audio.recordingState != AudioRecord.RECORDSTATE_RECORDING
             ) runCatching { audio.startRecording() }
