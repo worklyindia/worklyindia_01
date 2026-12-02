@@ -1350,13 +1350,28 @@ ${afterScreen.take(4500)}
                 if (firstResult.isNullOrBlank() || control?.clickVisibleText(firstResult) != true) {
                     "YouTube search for '$query' is verified, but this YouTube version did not expose a safe clickable video-result label. I cannot select a video without a visible result control."
                 } else {
-                    val playbackDeadline = android.os.SystemClock.elapsedRealtime() + 5_000L
                     var playbackVerified = false
-                    while (control != null && android.os.SystemClock.elapsedRealtime() < playbackDeadline && !playbackVerified) {
-                        screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
-                        playbackVerified = Regex("(?i)\\b(pause|pause video|video player|now playing)\\b")
-                            .containsMatchIn(screen)
-                        if (!playbackVerified) Thread.sleep(250L)
+                    fun waitForPlayback(timeoutMs: Long) {
+                        val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+                        while (control != null && android.os.SystemClock.elapsedRealtime() < deadline && !playbackVerified) {
+                            screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
+                            playbackVerified = Regex("(?i)\\b(pause|pause video|video player|now playing)\\b").containsMatchIn(screen)
+                            if (!playbackVerified) Thread.sleep(250L)
+                        }
+                    }
+                    waitForPlayback(5_000L)
+                    if (!playbackVerified && control != null) {
+                        // Some YouTube versions open the watch page without autoplay.
+                        // Tap only an exact accessible Play control, never Play All or an ad.
+                        val playControl = screen.lineSequence().mapNotNull { line ->
+                            if (!line.contains("clickable", ignoreCase = true)) null
+                            else line.substringAfter(':', "").substringBefore('[').trim().takeIf {
+                                it.equals("Play", ignoreCase = true) || it.equals("Play video", ignoreCase = true)
+                            }
+                        }.firstOrNull()
+                        if (!playControl.isNullOrBlank() && control.clickVisibleText(playControl)) {
+                            waitForPlayback(5_000L)
+                        }
                     }
                     if (playbackVerified) {
                         "Done: YouTube opened the first result for '$query' and playback was independently verified."
