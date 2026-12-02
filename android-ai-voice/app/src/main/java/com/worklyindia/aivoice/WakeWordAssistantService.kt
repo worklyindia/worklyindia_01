@@ -797,7 +797,6 @@ class WakeWordAssistantService : Service() {
 
     private fun stopAssistant() {
         stopRequested = true
-        micEnabled = false
         JarvisCrashBreadcrumbs.markCleanStop(this)
         JarvisSettingsStore.setActive(this, false)
         running.set(false)
