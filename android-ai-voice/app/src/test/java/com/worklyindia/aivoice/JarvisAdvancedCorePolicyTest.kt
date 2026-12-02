@@ -39,6 +39,18 @@ class JarvisAdvancedCorePolicyTest {
         assertTrue(directive.contains("do not send or search until clarified"))
     }
 
+    @Test fun everyBrainDirectiveRequiresAutonomousPlanningSafeRecoveryAndVerifiedCompletion() {
+        val directive = JarvisAdvancedCorePolicy.brainDecision("WhatsApp par Rahul ko hello message karo").systemDirective
+        assertTrue(directive.contains("internal plan with ordered atomic steps"))
+        assertTrue(directive.contains("registered skill/handler"))
+        assertTrue(directive.contains("Reuse permissions already granted"))
+        assertTrue(directive.contains("inspect fresh state and evidence"))
+        assertTrue(directive.contains("bounded recovery plan"))
+        assertTrue(directive.contains("never blindly repeat sends"))
+        assertTrue(directive.contains("confirmation for sensitive or irreversible actions"))
+        assertTrue(directive.contains("every required step has independent verification"))
+    }
+
     @Test fun emotionalStyleRespondsEmpatheticallyAndKeepsPlayfulRoleplaySafe() {
         val sad = JarvisAdvancedCorePolicy.brainDecision("I feel very sad today").systemDirective
         assertTrue(sad.contains("gentle and supportive"))
