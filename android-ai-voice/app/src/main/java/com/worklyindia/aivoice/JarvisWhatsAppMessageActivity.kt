@@ -39,7 +39,12 @@ class JarvisWhatsAppMessageActivity : Activity() {
             }
         }
         recipientName = intent.getStringExtra(EXTRA_RECIPIENT).orEmpty().trim()
-        messageText = intent.getStringExtra(EXTRA_MESSAGE).orEmpty().trim()
+        val typingConfig = JarvisSettingsStore.read(this)
+        messageText = JarvisTypingLanguage.prepareForTyping(
+            intent.getStringExtra(EXTRA_MESSAGE).orEmpty().trim(),
+            typingConfig.primaryLanguage,
+            typingConfig.typingLanguage
+        )
         if (recipientName.isBlank() || messageText.isBlank()) {
             announceAndFinish("WhatsApp message ke liye contact ya message text missing hai.")
             return
