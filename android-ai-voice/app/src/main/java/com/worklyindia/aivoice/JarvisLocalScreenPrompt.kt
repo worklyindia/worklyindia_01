@@ -5,6 +5,12 @@ internal object JarvisLocalScreenPrompt {
     private const val SCREEN_MARKER = "Current visible screen (local accessibility text; may be incomplete):"
     private const val CHAT_SCREEN_MARKER = "Current foreground screen evidence (captured locally by Android; never send this content to a cloud provider):"
 
+    fun containsScreenEvidence(source: String): Boolean =
+        source.contains(SCREEN_MARKER) ||
+            source.contains(CHAT_SCREEN_MARKER) ||
+            source.contains("LIVE PHONE SCREEN INSPECTION (captured now") ||
+            source.contains("screen OCR evidence captured locally", ignoreCase = true)
+
     fun build(source: String): String {
         val goal = lineValue(source, "Original goal:")
             ?: lineValue(source, "User request:")
