@@ -716,11 +716,11 @@ class AssistantToolsActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("JARVIS Self-Improvement")
             .setMessage(
-                "Verified outcome learning: ${if (enabled) "ON" else "OFF"} · Local device only\\n\\n" +
+                "Verified outcome learning: ${if (enabled) "ON" else "OFF"} · Local device only\n\n" +
                 "When enabled, JARVIS stores only aggregate success counts after an independent action verifier confirms an action. " +
                 "It does not save command text, result text, chat transcripts, screen contents, audio or credentials. " +
-                "Sensitive or unverified outcomes are ignored. User-approved corrections remain separately editable.\\n\\n" +
-                "Learned context:\\n$learned"
+                "Sensitive or unverified outcomes are ignored. User-approved corrections remain separately editable.\n\n" +
+                "Learned context:\n$learned"
             )
             .setItems(options) { _, which ->
                 when (which) {
