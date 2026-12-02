@@ -703,23 +703,39 @@ class AssistantToolsActivity : Activity() {
     }
 
     private fun selfImprovementSettings() {
+        val enabled = JarvisSelfImprovement.isEnabled(this)
         val learned = JarvisSelfImprovement.context(this).ifBlank {
-            "No action outcomes or user-approved corrections recorded yet."
+            "No verified action outcomes or user-approved corrections recorded yet."
         }
-        val options = arrayOf("Add a correction JARVIS should learn", "Review / edit / delete learned corrections", "Clear all local learning")
+        val options = arrayOf(
+            if (enabled) "Turn verified outcome learning OFF" else "Turn verified outcome learning ON",
+            "Add a correction JARVIS should learn",
+            "Review / edit / delete learned corrections",
+            "Clear all local learning"
+        )
         AlertDialog.Builder(this)
             .setTitle("JARVIS Self-Improvement")
             .setMessage(
-                "Learning: ON · Local device only\n\n" +
-                "JARVIS records coarse mobile-action outcomes automatically. Durable corrections are saved only when you explicitly enter and confirm them here. " +
-                "It does not automatically save your command text, chat transcript, screen contents, audio or passwords.\n\n" +
-                "Learned context:\n$learned"
+                "Verified outcome learning: ${if (enabled) "ON" else "OFF"} · Local device only\\n\\n" +
+                "When enabled, JARVIS stores only aggregate success counts after an independent action verifier confirms an action. " +
+                "It does not save command text, result text, chat transcripts, screen contents, audio or credentials. " +
+                "Sensitive or unverified outcomes are ignored. User-approved corrections remain separately editable.\\n\\n" +
+                "Learned context:\\n$learned"
             )
             .setItems(options) { _, which ->
                 when (which) {
-                    0 -> editSelfImprovementLesson(null)
-                    1 -> manageSelfImprovementLessons()
-                    2 -> AlertDialog.Builder(this)
+                    0 -> {
+                        JarvisSelfImprovement.setEnabled(this, !enabled)
+                        Toast.makeText(
+                            this,
+                            "Verified outcome learning ${if (enabled) "disabled" else "enabled"}.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        selfImprovementSettings()
+                    }
+                    1 -> editSelfImprovementLesson(null)
+                    2 -> manageSelfImprovementLessons()
+                    3 -> AlertDialog.Builder(this)
                         .setMessage("Clear all local action feedback and learned corrections from this device?")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Clear") { _, _ ->
