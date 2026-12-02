@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var typingLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -81,23 +81,26 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("2. Primary Conversation Language"))
   c.addView(hint("JARVIS will answer and speak in this language by default. If you speak another language that has a selected voice, JARVIS will match it."))
   primaryLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · India" to "en"),cfg.primaryLanguage);c.addView(primaryLanguage,match())
-  c.addView(section("3. Text To Voice"))
+  c.addView(section("3. Typing Language"))
+  c.addView(hint("Choose the script used when JARVIS types messages. English letters converts spoken Hindi/Gujarati text into Roman Hindi/Roman Gujarati; it does not change the language JARVIS speaks."))
+  typingLanguage=spinner(listOf("Native script · हिन्दी / ગુજરાતી" to "native","English letters · Roman Hindi / Roman Gujarati" to "en"),cfg.typingLanguage);c.addView(typingLanguage,match())
+  c.addView(section("4. Text To Voice"))
   c.addView(hint("Select a downloaded AI model or Mobile TTS · Phone voice from the model list below."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   ttsSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(ttsSummary,match())
   c.addView(button("Select Text To Voice languages"){chooseLanguages(false)},match())
-  c.addView(section("4. Voice To Text"))
+  c.addView(section("5. Voice To Text"))
   c.addView(hint("Select AI4Bharat IndicConformer INT8 or Mobile Google Mic · Android Speech Recognition from the model list below."))
   sttModel=Spinner(this);c.addView(sttModel,match())
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
-  c.addView(section("5. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("6. Call ChatWork"))
+  c.addView(section("6. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("7. Call ChatWork"))
   c.addView(hint("Start a hands-free voice conversation using your selected downloaded Voice To Text and Text To Voice models. ChatWork listens automatically after microphone permission is granted. This call does not start JARVIS background wake listening."))
   c.addView(button("☎  Call ChatWork"){startActivity(Intent(this,JarvisCallActivity::class.java))},match())
-  c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
-  c.addView(section("8. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
+  c.addView(section("8. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
+  c.addView(section("9. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
   c.addView(button("Save AI & model settings"){save(true)},match())
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "Active JARVIS"){if(isActive())deactivateConfirm() else activate()};c.addView(active,match())
   c.addView(button("Background / Battery Settings"){AlertDialog.Builder(this).setTitle("Allow JARVIS to keep listening").setMessage("On Realme / Android, open App info → Battery usage and choose Unrestricted / Allow background activity. Also allow Auto-launch if your phone provides it. Keep the JARVIS foreground notification enabled. Android and phone power controls can still stop microphone access; 24-hour uptime must be verified on your device.").setNegativeButton("Cancel",null).setPositiveButton("Open App Info"){_,_->runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}}.show()},match())
@@ -188,7 +191,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode)
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("native","en").getOrElse(typingLanguage.selectedItemPosition) { "native" })
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    refreshAvailability();true
   }.getOrElse{status.text=it.message?: "Save failed";false}
