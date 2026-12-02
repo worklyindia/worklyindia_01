@@ -157,7 +157,15 @@ class MobileControlActivity : Activity() {
     private fun horizontalScroll(toRight: Boolean) {
         val service = MobileControlServiceRegistry.service
         if (service == null) {
-            Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
+            val message = when {
+                !JarvisAccessibilityDisclosure.isAccepted(this) ->
+                    "Open Enable / Review Accessibility permission, accept the in-app explanation, then enable ChatWork in Android Accessibility settings."
+                !ChatWorkMobileControlService.enabled(this) ->
+                    "Enable ChatWork JARVIS Mobile Control in Android Settings > Accessibility."
+                else ->
+                    "Accessibility is enabled but JARVIS is not connected. Turn ChatWork Mobile Control off and on in Accessibility settings, then return here."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return
         }
         val sent = if (toRight) service.swipeScreen(0.15f, 0.5f, 0.85f, 0.5f, 420L)
