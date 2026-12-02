@@ -9,24 +9,24 @@ import org.junit.Test
 class JarvisVoiceIntentMemoryTest {
     @Test
     fun capturesExplicitNameInEnglishHindiHinglishAndGujarati() {
-        assertEquals("Vishal", JarvisVoiceMemory.parseJarvisSpokenName("My name is Vishal"))
-        assertEquals("Vishal", JarvisVoiceMemory.parseJarvisSpokenName("Mera naam Vishal hai"))
-        assertEquals("Vishalbhai", JarvisVoiceMemory.parseJarvisSpokenName("मेरा नाम Vishalbhai है"))
-        assertEquals("Vishalbhai", JarvisVoiceMemory.parseJarvisSpokenName("મારું નામ Vishalbhai છે"))
+        assertEquals("Vishal", parseJarvisSpokenName("My name is Vishal"))
+        assertEquals("Vishal", parseJarvisSpokenName("Mera naam Vishal hai"))
+        assertEquals("Vishalbhai", parseJarvisSpokenName("मेरा नाम Vishalbhai है"))
+        assertEquals("Vishalbhai", parseJarvisSpokenName("મારું નામ Vishalbhai છે"))
     }
 
     @Test
     fun nameQuestionNeverGetsMistakenForANameStatement() {
-        assertTrue(JarvisVoiceMemory.isJarvisNameQuestion("मेरा नाम क्या है"))
-        assertTrue(JarvisVoiceMemory.isJarvisNameQuestion("મારું નામ શું છે"))
-        assertNull(JarvisVoiceMemory.parseJarvisSpokenName("Mera naam kya hai"))
+        assertTrue(isJarvisNameQuestion("मेरा नाम क्या है"))
+        assertTrue(isJarvisNameQuestion("મારું નામ શું છે"))
+        assertNull(parseJarvisSpokenName("Mera naam kya hai"))
     }
 
     @Test
     fun rejectsAmbiguousAndEmptyNameStatements() {
-        assertNull(JarvisVoiceMemory.parseJarvisSpokenName(""))
-        assertNull(JarvisVoiceMemory.parseJarvisSpokenName("Mera naam kya hai"))
-        assertFalse(JarvisVoiceMemory.isJarvisNameQuestion("Mera naam Vishal hai"))
+        assertNull(parseJarvisSpokenName(""))
+        assertNull(parseJarvisSpokenName("Mera naam kya hai"))
+        assertFalse(isJarvisNameQuestion("Mera naam Vishal hai"))
     }
 
     @Test
