@@ -460,9 +460,12 @@ class WakeWordAssistantService : Service() {
                             publishVoicePreview("REPLY", acknowledgement)
                             updateNotification("JARVIS is listening for your command…")
                             withBargeInMonitor(activeAudio, session) {
+                                val acknowledgementLanguage = JarvisSpeechText.responseLanguage(
+                                    acknowledgement, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
+                                )
                                 speakWithSelectedLanguage(
                                     acknowledgement, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                    jarvisConfig.primaryLanguage, jarvisConfig.primaryLanguage
+                                    acknowledgementLanguage, jarvisConfig.primaryLanguage
                                 )
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
