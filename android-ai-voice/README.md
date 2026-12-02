@@ -20,7 +20,7 @@ This is an independent Android project. This feature branch also adds a separate
 Speech recognition is not yet guaranteed to work offline. Gujarati neural TTS is not yet integrated; its availability depends on the installed Android TTS engine.
 
 
-## Offline Workly AI models (Wi-Fi or user-approved mobile-data download)
+## Offline Workly AI models (mobile-data only)
 
 The Android app offers Qwen3-4B Q4_K_M and an experimental **Google Gemma 4 E2B QAT Q4_0** local model. Gemma remains a separate test option and is selected only after checksum verification and a successful local inference smoke test. Older Qwen 2.5 and Qwen3 0.6B downloads are pruned from the app-specific model folder when it is safe to do so. Speech-recognition and text-to-speech packs are separate and are not deleted.
 
@@ -30,7 +30,7 @@ The Android app includes an on-demand downloader for the Qwen3-4B GGUF `Q4_K_M` 
 - Approximate Hub file size: 2.50 GB decimal.
 - Source: https://huggingface.co/bartowski/Qwen_Qwen3-4B-GGUF
 - Direct download from Hugging Face; no Cloudflare/R2 dependency.
-- The model is not bundled in the APK. On first launch, the app asks whether large model downloads may use mobile data. The saved choice is applied to Qwen and speech-pack downloads. If mobile data is approved, Android DownloadManager may use Wi-Fi or mobile data; otherwise it uses unmetered Wi-Fi only.
+- The model is not bundled in the APK. All local language-model downloads and staged model updates are restricted to mobile data only using Android DownloadManager; Wi-Fi is never an allowed transport. Roaming is disabled. Mobile data charges may apply.
 - DownloadManager handles the background transfer and retry behavior; the app shows progress and can cancel/delete the model. Roaming is always disabled. Mobile data is enabled only after the user explicitly approves it.
 - Stored in app-specific external storage. No broad storage permission is requested.
 - Before download, the app checks for the model size plus 512 MB free-space headroom; after download it checks the exact size and GGUF magic.
@@ -50,13 +50,13 @@ The Sherpa-ONNX Android runtime (v2.0.1) is included, with file-backed Kotlin ad
 - AI4Bharat IndicConformer INT8 CTC (Hindi and Gujarati model files plus shared tokens).
 - Shruti sherpa-onnx/Moonshine (Hindi and Gujarati packs; each can also recognize English and code-switching).
 
-Both adapters accept 16 kHz mono Float32 PCM and expose offline transcription. The Voice-to-Text screen now exposes separate Hindi/Gujarati download actions for both packs, backed by Android DownloadManager and the saved Wi-Fi/mobile-data consent. Pack readiness checks verify every expected file size before the adapter factory opens a model. The Voice-to-Text screen now has an engine selector and native 16 kHz mono microphone capture path for either downloaded Sherpa engine. It records up to 90 seconds, converts PCM16 to Float32, and sends it to the selected local recognizer on a worker thread. Android SpeechRecognizer remains the default fallback. CI compilation and real-device Hindi/Gujarati accuracy, memory and thermal tests are still pending; do not treat the feature as device-verified until those pass.
+Both adapters accept 16 kHz mono Float32 PCM and expose offline transcription. The Voice-to-Text screen now exposes separate Hindi/Gujarati download actions for both packs, backed by Android DownloadManager. Local language-model downloads are mobile-data only. Pack readiness checks verify every expected file size before the adapter factory opens a model. The Voice-to-Text screen now has an engine selector and native 16 kHz mono microphone capture path for either downloaded Sherpa engine. It records up to 90 seconds, converts PCM16 to Float32, and sends it to the selected local recognizer on a worker thread. Android SpeechRecognizer remains the default fallback. CI compilation and real-device Hindi/Gujarati accuracy, memory and thermal tests are still pending; do not treat the feature as device-verified until those pass.
 
 Indic Tiny TTS is still not integrated into Android inference and is not exposed as a download yet. It is not a drop-in Sherpa Matcha model: its three ONNX graphs require the model's own character tokenizer, text normalizer, duration/flow decoding and Vocos ISTFT post-processing. Hindi, Gujarati and English packs are about 91 MB each. They must not be downloaded until that inference path is implemented and validated.
 
 Approximate model weights for the requested speech stack: IndicConformer Hindi+Gujarati ~395 MB; Shruti Hindi+Gujarati ~108 MB; Indic Tiny TTS Hindi+Gujarati+English ~273 MB. These are separate from the selected Qwen model. Model licensing/attribution must be retained: AI4Bharat MIT, Shruti Apache-2.0 (NOTICE required), Indic Tiny TTS CC-BY-4.0 for acoustic weights plus MIT Vocos, and Kokoro LiteRT bundle Apache-2.0.
 
-Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen3-4B Q4_K_M, experimental Gemma 4 E2B QAT Q4_0, and supported speech packs can be downloaded on demand (Wi-Fi, or mobile data if explicitly approved). Gemma 4 E2B uses a 3.35 GB file; its actual inference speed and memory stability must be tested on the realme RMX3999 before it is selected for daily JARVIS use.
+Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen3-4B Q4_K_M and experimental Gemma 4 E2B QAT Q4_0 can be downloaded on demand using mobile data only; Wi-Fi is not permitted for local language-model downloads. Gemma 4 E2B uses a 3.35 GB file; its actual inference speed and memory stability must be tested on the realme RMX3999 before it is selected for daily JARVIS use.
 
 ## Shared owner-phone voice relay (review branch only)
 
