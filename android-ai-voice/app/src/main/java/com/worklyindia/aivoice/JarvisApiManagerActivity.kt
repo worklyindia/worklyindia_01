@@ -35,7 +35,7 @@ class JarvisApiManagerActivity:Activity(){
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose any downloaded local AI model (including Qwen and Gemma 4 E2B) to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
+  content.addView(TextView(this).apply{text="JARVIS tries your saved cloud APIs first, in the order shown. A selected downloaded local model (including Qwen or Gemma 4 E2B) stays as the final fallback and can be used when the phone is offline or every API fails.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
   val vaultSyncEnabled = JarvisPrivacyControls.isApiVaultSyncEnabled(this)
   content.addView(TextView(this).apply { text = if (vaultSyncEnabled) "Cloud API key backup: ON · Your saved API credentials sync with your Workly account." else "Cloud API key backup: OFF · API credentials stay encrypted on this phone and are not uploaded."; textSize=13f; setTextColor(if (vaultSyncEnabled) 0xFF16804A.toInt() else muted); setPadding(0,dp(4),0,dp(8)) })
   content.addView(Button(this).apply { text="Manage cloud API key privacy"; isAllCaps=false; setOnClickListener { startActivity(Intent(this@JarvisApiManagerActivity, SettingsActivity::class.java)) } },LinearLayout.LayoutParams(-1,-2))
@@ -90,6 +90,11 @@ class JarvisApiManagerActivity:Activity(){
   if(to !in rows.indices)return
   val reordered=rows.toMutableList()
   val moved=reordered.removeAt(from);reordered.add(to,moved)
+  // The local model is pinned to the end; only cloud API order is user-adjustable.
+  if ("local" in reordered) {
+   reordered.remove("local")
+   reordered.add("local")
+  }
   val localIndex=reordered.indexOf("local")
   if(localIndex>=0)JarvisApiStore.setLocalPriority(this,localIndex)
   val apiIds=reordered.filter{it.startsWith("api:")}.map{it.removePrefix("api:")}
