@@ -12,6 +12,18 @@ import android.accessibilityservice.AccessibilityService
 import org.json.JSONObject
 import java.util.Locale
 
+/** Recognize successful Android dispatches even when they open a system confirmation or write the clipboard. */
+internal fun isMobileActionDispatchAccepted(actionType: String, output: String): Boolean {
+    if (output.startsWith("Done:")) return true
+    return when (actionType) {
+        "uninstall_app" -> output.startsWith("Opened Android's uninstall confirmation")
+        "play_store_search" -> output.startsWith("Opened Google Play search")
+        "copy_text" -> output.startsWith("Copied the exact requested text")
+        "open_app" -> output.startsWith("Opened ") || output.contains("launch was requested")
+        else -> false
+    }
+}
+
 /** Keep WhatsApp call requests out of the direct-message parser. */
 internal fun isWhatsAppCallIntentRequest(request: String): Boolean {
     val value = request.lowercase(Locale.ROOT)
@@ -1087,6 +1099,14 @@ ${screen.take(6000)}
     ): Boolean? {
         if (afterScreen.isBlank()) return null
         when (action.type) {
+            "copy_text" -> {
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    ?: return null
+                val actualText = runCatching {
+                    clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                }.getOrNull()
+                JarvisActionEvidenceVerifier.verifyClipboardText(action.value, actualText)?.let { return it }
+            }
             "open_app" -> JarvisAppStateVerifier.verifyOpenApp(action.target, afterScreen)?.let { return it }
             "open_settings" -> JarvisAppStateVerifier.verifySettings(action.target, afterScreen)?.let { return it }
             "type_text" -> {
@@ -1835,8 +1855,8 @@ ${afterScreen.take(4500)}
                     executor = object : JarvisMultiAppOrchestrator.StepExecutor {
                         override fun execute(step: JarvisMultiAppOrchestrator.Step): Boolean {
                             output = perform(context, config, action)
-                            actionMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
-                            return output.startsWith("Done:")
+                            actionMayHaveOccurred = isMobileActionDispatchAccepted(action.type, output) && action.type != "mcp_call"
+                            return isMobileActionDispatchAccepted(action.type, output)
                         }
                     },
                     verifier = object : JarvisMultiAppOrchestrator.StepVerifier {
@@ -1885,7 +1905,7 @@ ${afterScreen.take(4500)}
                 ).single()
                 return JarvisSkillHandlerRegistry.Execution(
                     accepted = result.status == JarvisMultiAppOrchestrator.Status.COMPLETED ||
-                        output.startsWith("Done:"),
+                        isMobileActionDispatchAccepted(action.type, output),
                     detail = (output.ifBlank { result.detail } + " Evidence: " + evidence).take(800),
                     sideEffectMayHaveOccurred = actionMayHaveOccurred &&
                         verified != true
@@ -1937,7 +1957,7 @@ ${afterScreen.take(4500)}
         }
         return RegisteredStepResult(
             output, verified, evidence,
-            sideEffectMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
+            sideEffectMayHaveOccurred = actionMayHaveOccurred && verified != true && action.type != "mcp_call"
         )
     }
 
@@ -1974,7 +1994,7 @@ ${afterScreen.take(4500)}
             "copy_text" -> {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Copied by JARVIS", action.value))
-                "Copied the exact requested text to clipboard."
+                "Done: copied the exact requested text to clipboard."
             }
             "global" -> {
                 val globalAction = when (action.target.lowercase(Locale.ROOT)) {
