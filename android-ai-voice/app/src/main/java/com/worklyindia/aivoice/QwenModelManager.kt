@@ -326,6 +326,11 @@ class QwenModelManager(context: Context) {
     fun testResult(model: Model): String? =
         prefs.getString("test_result_" + model.id, null)
 
+    /** Save a temporary environmental pause without marking a valid model test as failed. */
+    fun markTestDeferred(model: Model, reason: String) {
+        prefs.edit().putString("test_result_" + model.id, "Test paused · " + reason.take(280)).apply()
+    }
+
     @Synchronized
     fun cancelAndDelete(model: Model) {
         check(!WakeWordAssistantService.isRunning) { "Stop Hey ChatWork before deleting the local Qwen model." }
