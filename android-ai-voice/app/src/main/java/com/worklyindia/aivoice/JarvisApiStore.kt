@@ -93,7 +93,7 @@ object JarvisApiStore {
  @Synchronized
  fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
   val savedProviders=entries(c)
-  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
+  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."}
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
   val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
@@ -107,7 +107,7 @@ object JarvisApiStore {
   fun tryLocal():String {
    val manager=QwenModelManager(c)
    val model=manager.models.firstOrNull { it.id==localModelId }
-    ?: error("Select the supported Qwen3-4B local model in JARVIS AI API Manager.")
+    ?: error("Select a downloaded and tested local model in JARVIS AI Model Downloads.")
    val file=manager.file(model)
    check(manager.valid(file,model)) {
     "${model.title} is not downloaded or is incomplete. Download the selected model before using JARVIS offline."
@@ -131,7 +131,7 @@ object JarvisApiStore {
   }
   val online=hasValidatedInternet(c)
   if(!online) {
-   check(localModelId!=null) { "No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline." }
+   check(localModelId!=null) { "No internet connection and no downloaded local AI model is selected. Download and test a local model to use JARVIS offline." }
    return tryLocal()
   }
   // Route by task class and live device budget. An explicit user-selected
@@ -159,9 +159,9 @@ object JarvisApiStore {
      return tryLocal()
     }
     catch(error:Exception) {
-     val detail="Local Qwen: "+(error.message ?: "model inference failed").take(220)
+     val detail="Local model: "+(error.message ?: "model inference failed").take(220)
      failures.add(detail)
-     if(!online) throw IllegalStateException("JARVIS is offline and local Qwen could not generate a reply. "+detail,error)
+     if(!online) throw IllegalStateException("JARVIS is offline and the selected local model could not generate a reply. "+detail,error)
     }
     continue
    }
