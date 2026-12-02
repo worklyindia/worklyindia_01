@@ -174,12 +174,16 @@ class JarvisPersonalMemoryStore(context: Context) {
                     if (it.moveToFirst()) it.getString(0) else null
                 }
                 if (existingId == null) {
+                    val count = db.rawQuery("SELECT COUNT(*) FROM memories", null).use {
+                        if (it.moveToFirst()) it.getInt(0) else 0
+                    }
+                    // Never evict an older personal fact to make room for a new one.
+                    if (count >= MAX_MEMORIES) return@synchronized false
                     db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
                         arrayOf<Any?>(UUID.randomUUID().toString(), safe, normalized, now, now))
                 } else {
                     db.execSQL("UPDATE memories SET content=?,updated_at=? WHERE id=?", arrayOf<Any?>(safe, now, existingId))
                 }
-                db.execSQL("DELETE FROM memories WHERE id IN (SELECT id FROM memories ORDER BY updated_at DESC LIMIT -1 OFFSET 10000)")
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
         }
@@ -201,8 +205,14 @@ class JarvisPersonalMemoryStore(context: Context) {
                     if (it.moveToFirst()) it.getString(0) else null
                 }
                 if (oldId == null) {
-                    if (duplicateId == null) db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
-                        arrayOf<Any?>(UUID.randomUUID().toString(), safe, newNorm, System.currentTimeMillis(), System.currentTimeMillis()))
+                    if (duplicateId == null) {
+                        val count = db.rawQuery("SELECT COUNT(*) FROM memories", null).use {
+                            if (it.moveToFirst()) it.getInt(0) else 0
+                        }
+                        if (count >= MAX_MEMORIES) return@synchronized false
+                        db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
+                            arrayOf<Any?>(UUID.randomUUID().toString(), safe, newNorm, System.currentTimeMillis(), System.currentTimeMillis()))
+                    }
                 } else if (duplicateId != null && duplicateId != oldId) {
                     db.delete("memories", "id=?", arrayOf(oldId))
                 } else {
@@ -279,6 +289,10 @@ class JarvisPersonalMemoryStore(context: Context) {
         check(prefs.edit().remove("items").remove("last_saved").remove("profile_name").commit()) {
             "SQLite memory migration completed, but legacy preference cleanup failed."
         }
+    }
+
+    companion object {
+        private const val MAX_MEMORIES = 10_000
     }
 
     private fun normalize(value: String): String =
