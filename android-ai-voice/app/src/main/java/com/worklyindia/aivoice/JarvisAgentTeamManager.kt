@@ -125,11 +125,17 @@ object JarvisAgentTeamManager {
                 JarvisKnowledgeRetrieval.context(context, goal),
                 JarvisPersonalLearning.context(context),
                 JarvisSelfImprovement.context(context)
-            ).filter { it.isNotBlank() }.joinToString("\\n").take(5_000)
+            ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
             val planPrompt = """
 You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
-Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):\n${JarvisRoleRules.promptContext(context)}\nRelevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):\n$localContext\nLive Android capability and permission snapshot (sampled now; do not assume unavailable capabilities):\n${JarvisMobileCapabilitySnapshot.read(context)}\nUser task: $goal
+Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):
+${JarvisRoleRules.promptContext(context)}
+Relevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):
+$localContext
+Live Android capability and permission snapshot (sampled now; do not assume unavailable capabilities):
+${JarvisMobileCapabilitySnapshot.read(context)}
+User task: $goal
 Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
