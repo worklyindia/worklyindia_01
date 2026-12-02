@@ -312,13 +312,19 @@ class QwenModelManager(context: Context) {
         return candidate.isFile && sha256(candidate).equals(expected, ignoreCase = true)
     }
 
-    fun markTested(model: Model, passed: Boolean) {
-        prefs.edit().putBoolean("tested_" + model.id, passed).apply()
+    fun markTested(model: Model, passed: Boolean, result: String? = null) {
+        val edit = prefs.edit().putBoolean("tested_" + model.id, passed)
+        if (result.isNullOrBlank()) edit.remove("test_result_" + model.id)
+        else edit.putString("test_result_" + model.id, result.take(320))
+        edit.apply()
         if (passed) {
             prefs.edit().putString("selected_model_id", model.id).apply()
             runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, model.id) }
         }
     }
+
+    fun testResult(model: Model): String? =
+        prefs.getString("test_result_" + model.id, null)
 
     @Synchronized
     fun cancelAndDelete(model: Model) {
@@ -336,7 +342,7 @@ class QwenModelManager(context: Context) {
         val edit = prefs.edit()
         if (prefs.getString("selected_model_id", null) == model.id) edit.remove("selected_model_id")
         edit.remove("download_" + model.id).remove("installed_at_" + model.id)
-            .remove("tested_" + model.id).remove("installed_revision_" + model.id)
+            .remove("tested_" + model.id).remove("test_result_" + model.id).remove("installed_revision_" + model.id)
             .remove("update_download_" + model.id).remove("update_revision_" + model.id)
             .remove("update_sha_" + model.id).remove("update_size_" + model.id)
             .remove("update_tested_" + model.id).remove("update_note_" + model.id).apply()
