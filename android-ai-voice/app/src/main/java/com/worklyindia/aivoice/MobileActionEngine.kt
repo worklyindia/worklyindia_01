@@ -41,6 +41,34 @@ internal fun isRetryableJarvisProviderFailure(message: String): Boolean {
     ).any { marker -> text.contains(marker) }
 }
 
+/** Identify an explicit request to start media playback, not just search for it. */
+internal fun isYouTubePlaybackRequest(request: String): Boolean {
+    val value = request.lowercase(Locale.ROOT)
+    return listOf(
+        "play", "watch", "chalao", "chala do", "bajao", "sunao", "lagao",
+        "चलाओ", "बजाओ", "सुनाओ", "लगा दो", "વગાડો", "બજાવો", "ચાલુ કરો"
+    ).any(value::contains)
+}
+
+/** Return only a labelled clickable result from the YouTube results accessibility tree. */
+internal fun firstYouTubeResultLabel(screen: String): String? {
+    val pattern = Regex(
+        """(?i)^\\s*.*clickable[^:]*:\\s*(.+?)\\s+\\[-?\\d+,-?\\d+,-?\\d+,-?\\d+\\]\\s*$"""
+    )
+    val ignored = setOf(
+        "home", "shorts", "subscriptions", "library", "history", "search",
+        "explore", "music", "notifications", "sign in", "menu", "play all"
+    )
+    return screen.lineSequence().mapNotNull { line ->
+        pattern.find(line)?.groupValues?.getOrNull(1)?.trim()
+    }.firstOrNull { label ->
+        val normalized = label.lowercase(Locale.ROOT)
+        label.length in 5..180 &&
+            normalized !in ignored &&
+            listOf("sponsored", "advertisement", "skip ad", "ad ·").none(normalized::contains)
+    }
+}
+
 /** AI-planned, allow-listed on-device phone actions. */
 object MobileActionEngine {
     private data class Action(val type: String, val target: String = "", val value: String = "")
@@ -1235,6 +1263,8 @@ ${afterScreen.take(4500)}
         val normalized = normalizeQuickAppSpeech(request)
             .replace("यूटुब", "youtube")
             .replace("युटुब", "youtube")
+            .replace("યુટ્યુબ", "youtube")
+            .replace("યુટ્યુબ", "youtube")
             .replace("युतुब", "youtube")
             .replace("युट्यूब", "youtube")
             .replace("युतुबे", "youtube")
@@ -1247,6 +1277,14 @@ ${afterScreen.take(4500)}
             .replace("cur", "kar")
             .replace("innd", "and")
             .replace("सोंग", "song")
+            .replace("ગીતો", "songs")
+            .replace("ગીત", "song")
+            .replace("વગાડો", "play")
+            .replace("બજાવો", "play")
+            .replace("ચાલુ કરો", "play")
+            .replace("चलाओ", "play")
+            .replace("बजाओ", "play")
+            .replace("सुनाओ", "play")
             .replace("गाना", "song")
             .replace("गाने", "song")
             .replace("प्ले", "play")
@@ -1260,10 +1298,7 @@ ${afterScreen.take(4500)}
         if (!normalized.contains("youtube")) return null
         val searchMatch = Regex("(?i)\\b(search|find|play|watch|such)\\b").find(normalized)
             ?: return null
-        // A search followed by an explicit play/watch request is multi-step.
-        // Let the adaptive agent open a result and verify playback.
-        val afterSearchForPlayback = normalized.substring(searchMatch.range.last + 1)
-        if (Regex("(?i)\\b(play|watch)\\b").containsMatchIn(afterSearchForPlayback)) return null
+        val playRequested = isYouTubePlaybackRequest(normalized)
         // Preserve the requested category before "search"; don't search the
         // trailing instruction ("aur ek gana play karo").
         val beforeSearch = normalized.substring(0, searchMatch.range.first)
@@ -1291,15 +1326,38 @@ ${afterScreen.take(4500)}
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
             val control = MobileControlServiceRegistry.service
-            val deadline = android.os.SystemClock.elapsedRealtime() + 3_500L
+            val searchDeadline = android.os.SystemClock.elapsedRealtime() + 5_000L
+            var screen = ""
             var verified = false
-            while (control != null && android.os.SystemClock.elapsedRealtime() < deadline && !verified) {
-                val screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
+            while (control != null && android.os.SystemClock.elapsedRealtime() < searchDeadline && !verified) {
+                screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
                 verified = JarvisActionEvidenceVerifier.verifyYouTubeSearch(query, screen) == true
                 if (!verified) Thread.sleep(250L)
             }
-            if (verified) "Done: YouTube search for '$query' independently verified on the active screen."
-            else "YouTube search was opened for '$query', but the results screen could not be independently verified. Please check the screen; JARVIS will not claim search completion."
+            if (!verified) {
+                "YouTube search was opened for '$query', but the results screen could not be independently verified. Please check the screen; JARVIS will not claim completion."
+            } else if (!playRequested) {
+                "Done: YouTube search for '$query' independently verified on the active screen."
+            } else {
+                val firstResult = firstYouTubeResultLabel(screen)
+                if (firstResult.isNullOrBlank() || control?.clickVisibleText(firstResult) != true) {
+                    "YouTube search for '$query' is verified, but JARVIS could not safely identify and open the first video result. Please tap a song to play it."
+                } else {
+                    val playbackDeadline = android.os.SystemClock.elapsedRealtime() + 5_000L
+                    var playbackVerified = false
+                    while (control != null && android.os.SystemClock.elapsedRealtime() < playbackDeadline && !playbackVerified) {
+                        screen = runCatching { control.describeActiveScreen() }.getOrDefault("")
+                        playbackVerified = Regex("(?i)\\b(pause|pause video|video player|now playing)\\b")
+                            .containsMatchIn(screen)
+                        if (!playbackVerified) Thread.sleep(250L)
+                    }
+                    if (playbackVerified) {
+                        "Done: YouTube opened the first result for '$query' and playback was independently verified."
+                    } else {
+                        "YouTube opened the first result for '$query', but playback could not be independently verified. Please check the player."
+                    }
+                }
+            }
         }.getOrElse { "YouTube search open nahi ho saka: " + (it.message ?: "Android blocked the action") + "." }
     }
 
