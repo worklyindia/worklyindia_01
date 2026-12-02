@@ -450,6 +450,7 @@ class WorklyAccountActivity : Activity() {
         getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
             .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, false).apply()
         runCatching { VoiceRelayApi.setWorkerState(deviceToken, false, org.json.JSONArray()) }
+        runCatching { VoiceRelayApi.unregisterFcmToken(deviceToken) }
         runOnUiThread {
             android.widget.Toast.makeText(
                 this,
