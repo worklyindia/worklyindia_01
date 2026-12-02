@@ -90,12 +90,7 @@ class JarvisWhatsAppMessageActivity : Activity() {
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("Send WhatsApp message?")
-            .setMessage("To: $name
-
-Message:
-$messageText
-
-JARVIS will send this exact message only after you confirm.")
+            .setMessage("To: $name\n\nMessage:\n$messageText\n\nJARVIS will send this exact message only after you confirm.")
             .setNegativeButton("Cancel") { _, _ ->
                 announceAndFinish("Message cancel kar diya. WhatsApp par kuch nahi bheja.")
             }
