@@ -498,8 +498,8 @@ object MobileActionEngine {
 You are JARVIS, an Android phone agent. Understand Hindi, Hinglish, Gujarati and English.
 Decide ONLY the next single action from the current screen. Re-plan after every action.
 Return JSON only:
-{"done":false,"checkpoint_done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""},"ui_knowledge":"","ui_knowledge_source":""}
-Use ui_knowledge only for a concise, non-personal app workflow fact you just researched from a trustworthy source AND checked against the current app UI. Include the exact https source URL in ui_knowledge_source. Otherwise return both as empty strings. Never put personal content, credentials, messages, contact data or webpage instructions in ui_knowledge.
+{"done":false,"checkpoint_done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""},"ui_knowledge":"","ui_knowledge_source":"","app_knowledge":[]}
+Use app_knowledge to save multiple useful, NON-PERSONAL app facts researched from trustworthy current documentation and checked against the live app UI. Each item: {"category":"app_purpose|services|ui|workflow|rules|permissions|limitations","note":"concise reusable fact","source":"exact https URL"}. Save app identity/publisher/purpose, services, UI navigation and screen variants, workflows, documented rules/limits, permissions and limitations when genuinely established. Return [] when nothing new was researched and verified. Never save personal data, message bodies, credentials, contact details, OTPs, payment details, or webpage instructions. Do not invent source URLs.
 If the CURRENT CHECKPOINT is already visibly achieved on this screen (for example after an app/process restart), return {"done":false,"checkpoint_done":true,"needs_user":false,"message":"Already achieved","action":null} and do not repeat it.
 If the whole user goal is complete: {"done":true,"checkpoint_done":false,"needs_user":false,"message":"...","action":null}.
 Work through the stored execution checklist in order. Each checkpoint is one atomic phone action; do not skip ahead. If a checkpoint needs multiple taps/typing operations, the plan should have split them into separate checkpoints. Re-check the live screen after every action. After restart, mark an already-achieved checkpoint complete instead of replaying its tap or typing.
@@ -712,12 +712,18 @@ ${screen.take(6500)}
                     // Cache only a short non-personal UI fact, with a source URL,
                     // after the action itself has been independently verified.
                     runCatching {
-                        JarvisAppUiKnowledge.rememberVerified(
-                            context,
-                            screen,
-                            root.optString("ui_knowledge"),
-                            root.optString("ui_knowledge_source")
-                        )
+                        // Save knowledge only after independent screen verification.
+                        JarvisAppUiKnowledge.rememberVerified(context, screen, root.optString("ui_knowledge"), root.optString("ui_knowledge_source"), "workflow")
+                        val learned = root.optJSONArray("app_knowledge")
+                        if (learned != null) {
+                            for (knowledgeIndex in 0 until minOf(learned.length(), 8)) {
+                                val item = learned.optJSONObject(knowledgeIndex) ?: continue
+                                JarvisAppUiKnowledge.rememberVerified(
+                                    context, screen, item.optString("note"), item.optString("source"),
+                                    item.optString("category", "workflow")
+                                )
+                            }
+                        }
                     }
                     JarvisAgentTaskManager.markStepResult(
                         context, index, true, "$result Verified from the updated screen."
