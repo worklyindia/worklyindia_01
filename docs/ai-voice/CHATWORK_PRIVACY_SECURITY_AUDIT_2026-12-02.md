@@ -17,6 +17,7 @@
 3. **Explicit screen-inspection requests are recognised in English, Hindi, Hinglish and Gujarati.**
 4. **Screen/image analysis is local-only by policy.** The model router selects local inference for `VISUAL_ANALYSIS` even when the network is available. Cloud fallback is disabled for that class. If a tested local model is not selected/available, JARVIS must explain that screen analysis is unavailable instead of sending the screen text to a cloud provider.
 5. **Screen prompt is bounded and purpose-specific.** The chat path sends only the user's screen question and bounded current screen evidence to the local model, not the whole conversation context.
+6. **Every screen-bearing AgentLoop path is local-only.** Initial task planning, next-action planning, continuation planning, final-goal verification, checkpoint verification and before/after action verification are all recognized as screen evidence and routed through the on-device model. Each path retains its expected checklist/JSON response contract. Regression tests cover these prompt variants.
 6. **Accessibility disclosure and consent.** A separate in-app disclosure requires an affirmative “I understand and continue” action before the app opens Accessibility settings from its own Mobile Control and Permission Setup flows. The service disables itself if this consent is absent.
 7. **Diagnostics default off.** Optional JARVIS conversation diagnostics require an explicit preference. Diagnostic uploads no longer include user prompt text, AI reply text or raw error messages.
 8. **API key cloud vault default off.** The app no longer downloads or uploads API credentials on sign-in or app launch unless the user explicitly enables cloud vault sync. API manager save/delete/reorder stay local while sync is off. Settings lets the user keep or delete existing cloud copies when turning sync off.
@@ -34,7 +35,9 @@
 
 ## Screen inspection data flow
 
-1. User explicitly asks JARVIS to inspect the screen.
+The local-only boundary also applies when the user asks JARVIS to perform a phone task: live screen data is supplied to the on-device AgentLoop planner, continuation planner and verification prompts. These prompt variants are detected before provider selection. If a tested local model is not selected/available, the request fails closed rather than using a cloud fallback.
+
+1. User explicitly asks JARVIS to inspect the screen, or authorizes a phone task whose execution requires reading the current UI.
 2. `ChatWorkMobileControlService.describeActiveScreen()` selects the foreground application window and collects bounded visible accessibility labels.
 3. On Android 11+ and when no password/Android-sensitive node is detected, Android Accessibility screenshot capture is requested. Pixels are wrapped as a bitmap, passed to local OCR / coarse on-device visual analysis, then bitmap and hardware buffer are released.
 4. The OCR output is bounded and passed to the selected local model only.
