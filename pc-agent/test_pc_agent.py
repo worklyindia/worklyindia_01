@@ -11,6 +11,18 @@ class AgentPolicyTests(unittest.TestCase):
             "pc.memory_recall", "pc.memory_list", "pc.memory_forget"
         })
 
+    def test_status_reports_cross_platform_device_capability_fields(self):
+        import json
+        result = Agent({"apps": {}}).call("pc.get_status", {})
+        self.assertFalse(result["isError"])
+        payload = json.loads(result["content"][0]["text"])
+        self.assertTrue(payload["ok"])
+        self.assertIn("architecture", payload)
+        self.assertIn("logical_cpu_count", payload)
+        self.assertIn("home_disk", payload)
+        self.assertIn("memory", payload)
+        self.assertIn("capability_notes", payload)
+
     def test_app_discovery_is_read_only_and_bounded(self):
         import json
         tools = {tool["name"]: tool for tool in Agent.tools()}
