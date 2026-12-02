@@ -77,4 +77,21 @@ class JarvisActionEvidenceVerifierTest {
             "मुझे हिंदी गाने पसंद हैं"
         ))
     }
+
+    @Test
+    fun clipboardVerificationRequiresExactReadBack() {
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello"))
+        assertEquals(false, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello!"))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyClipboardText("hello", null))
+    }
+
+    @Test
+    fun successfulSystemDispatchesAreNotMisclassifiedAsFailures() {
+        assertEquals(true, isMobileActionDispatchAccepted("uninstall_app", "Opened Android's uninstall confirmation for com.example.app."))
+        assertEquals(true, isMobileActionDispatchAccepted("play_store_search", "Opened Google Play search for Maps."))
+        assertEquals(true, isMobileActionDispatchAccepted("copy_text", "Copied the exact requested text to clipboard."))
+        assertEquals(true, isMobileActionDispatchAccepted("open_app", "Opened Chrome, but independent foreground verification is unavailable."))
+        assertEquals(false, isMobileActionDispatchAccepted("copy_text", "Clipboard access failed."))
+    }
+
 }
