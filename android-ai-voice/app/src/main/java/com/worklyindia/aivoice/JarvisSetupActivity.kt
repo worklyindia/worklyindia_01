@@ -25,7 +25,7 @@ class JarvisSetupActivity:Activity(){
  private data class Language(val code:String,val label:String)
  private val sttCatalog=listOf(Language("as","Assamese"),Language("bn","Bengali"),Language("brx","Bodo"),Language("doi","Dogri"),Language("gu","Gujarati"),Language("hi","Hindi"),Language("kn","Kannada"),Language("kok","Konkani"),Language("ks","Kashmiri"),Language("mai","Maithili"),Language("ml","Malayalam"),Language("mni","Manipuri"),Language("mr","Marathi"),Language("ne","Nepali"),Language("or","Odia"),Language("pa","Punjabi"),Language("sa","Sanskrit"),Language("sat","Santali"),Language("sd","Sindhi"),Language("ta","Tamil"),Language("te","Telugu"),Language("ur","Urdu"),Language("en","English"))
  private val ttsCatalog=listOf(Language("gu","Gujarati · ગુજરાતી"),Language("hi","Hindi · हिन्दी"),Language("en","English · India"))
- private lateinit var primaryLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner;private lateinit var wakeWordModel:Spinner
+ private lateinit var primaryLanguage:Spinner;private lateinit var sttSummary:TextView;private lateinit var ttsSummary:TextView;private lateinit var status:TextView;private lateinit var active:Button;private lateinit var sttModel:Spinner;private lateinit var ttsModel:Spinner
  private var selectedStt=linkedSetOf<String>();private var selectedTts=linkedSetOf<String>();private var selectedTtsModel="itantra";private var selectedSttEngine="offline";private var selectedTtsEngine="offline";private var selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
@@ -68,7 +68,7 @@ class JarvisSetupActivity:Activity(){
   }
  }
  private fun render(){
-  val cfg=JarvisSettingsStore.read(this);selectedStt=cfg.sttLanguages.toCollection(linkedSetOf());selectedTts=cfg.ttsLanguages.toCollection(linkedSetOf());selectedTtsModel=cfg.ttsModel;selectedSttEngine=cfg.sttEngine;selectedTtsEngine=cfg.ttsEngine;selectedWakeWordModel=cfg.wakeWordModel
+  val cfg=JarvisSettingsStore.read(this);selectedStt=cfg.sttLanguages.toCollection(linkedSetOf());selectedTts=cfg.ttsLanguages.toCollection(linkedSetOf());selectedTtsModel=cfg.ttsModel;selectedSttEngine=cfg.sttEngine;selectedTtsEngine=cfg.ttsEngine;selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
   val root=LinearLayout(this).apply{orientation=1;setBackgroundColor(bg)}
   val head=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(14),dp(8),dp(14),dp(8))}
   head.addView(TextView(this).apply{text="‹";textSize=34f;setTextColor(ink);gravity=Gravity.CENTER;setOnClickListener{finish()}},LinearLayout.LayoutParams(dp(44),dp(48)))
@@ -93,7 +93,7 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("Downloaded languages for the selected model:"))
   sttSummary=TextView(this).apply{setTextColor(ink);textSize=15f;setPadding(dp(10),dp(12),dp(10),dp(12));setBackgroundColor(surface)};c.addView(sttSummary,match())
   c.addView(button("Select Voice To Text languages"){chooseLanguages(true)},match())
-  c.addView(section("5. Wake Word Detector"));c.addView(hint("Choose one English wake-word engine. Only the selected engine runs; both model packs can stay downloaded. Testing is optional; activation only requires the selected model to be downloaded."));wakeWordModel=spinner(listOf("Vosk English · Default" to WakeWordEngineFactory.DEFAULT_MODEL_ID,"PocketSphinx English · Hark" to WakeWordEngineFactory.POCKETSPHINX_MODEL_ID),selectedWakeWordModel);c.addView(wakeWordModel,match());c.addView(hint(if(WakeWordEngineFactory.isReady(this,selectedWakeWordModel)) "Selected: ${WakeWordEngineFactory.modelDisplayName(selectedWakeWordModel)} · model downloaded. Test Model is optional." else "Selected: ${WakeWordEngineFactory.modelDisplayName(selectedWakeWordModel)} · model not downloaded. Download it before activation."));c.addView(button("Download / Test Wake Word Models"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("6. Call ChatWork"))
+  c.addView(section("5. Wake Word Detector"));c.addView(hint(if(WakeWordEngineFactory.isReady(this,WakeWordEngineFactory.DEFAULT_MODEL_ID)) "Vosk English · Default wake-word engine · model downloaded. Test Model is optional." else "Vosk English · Default wake-word engine · download it before activating JARVIS. Test Model is optional."));c.addView(button("Download / Test Wake Word Model"){startActivity(Intent(this,SpeechDownloadsActivity::class.java))},match());c.addView(section("6. Call ChatWork"))
   c.addView(hint("Start a hands-free voice conversation using your selected downloaded Voice To Text and Text To Voice models. ChatWork listens automatically after microphone permission is granted. This call does not start JARVIS background wake listening."))
   c.addView(button("☎  Call ChatWork"){startActivity(Intent(this,JarvisCallActivity::class.java))},match())
   c.addView(section("7. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
@@ -181,7 +181,7 @@ class JarvisSetupActivity:Activity(){
    .show()
  }
  private fun save(show:Boolean):Boolean{
-  selectedWakeWordModel=listOf(WakeWordEngineFactory.DEFAULT_MODEL_ID,WakeWordEngineFactory.POCKETSPHINX_MODEL_ID).getOrElse(wakeWordModel.selectedItemPosition){WakeWordEngineFactory.DEFAULT_MODEL_ID}
+  selectedWakeWordModel=WakeWordEngineFactory.DEFAULT_MODEL_ID
   val oldConfig=JarvisSettingsStore.read(this)
   if(isActive() && selectedWakeWordModel!=oldConfig.wakeWordModel){status.text="Deactivate JARVIS before switching wake-word engines. Only one engine can own the microphone at a time.";return false}
   val primaryCode=listOf("hi","gu","en").getOrElse(primaryLanguage.selectedItemPosition) { "hi" }
