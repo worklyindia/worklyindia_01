@@ -538,6 +538,9 @@ New instruction: ${spokenRequest.take(700)}
 Completed action results:
 ${progress.take(2500)}
 YouTube / media screen-reading rules:
+- When the request names YouTube and asks to search, watch, or play a video/song, inspect the live foreground app window yourself through Mobile Control. Do not ask the user whether YouTube is open or whether they are on the YouTube screen; determine the app state from the accessibility tree and navigate there if needed.
+- For an explicit play/watch request, search the requested title, open the best matching visible video result, then verify that the player is active (for example, visible Pause control, player controls, or Now playing evidence). If the first result is an ad, skip it and inspect the next genuine video result. Do not stop after opening search results.
+- Ask the user only if multiple equally plausible titles remain, a sign-in/age/system dialog blocks playback, or the app exposes no actionable video controls after reasonable retries. State the exact blocker rather than asking a generic screen-location question.
 - When YouTube is foreground, inspect the current app window (not ChatWork's own window).
 - Read only labels actually exposed by Accessibility, such as video title, channel, visible buttons, search field, captions/transcript text, and comments when present.
 - If the user asks what is visually happening inside the playing video and no captions/transcript or meaningful visual description is exposed, say the video pixels are not available through Accessibility. Never guess or claim to have watched the video.
@@ -993,7 +996,7 @@ ${screen.take(6000)}
                 if (digits.length >= 7) {
                     JarvisActionEvidenceVerifier.verifyDialerNumber(action.value, afterScreen)?.let { return it }
                 }
-                JarvisActionEvidenceVerifier.verifyTypedText(action.value, afterScreen)?.let { return it }
+                JarvisActionEvidenceVerifier.verifyTypedText(JarvisTypingLanguage.prepareForTyping(action.value, config.primaryLanguage, config.typingLanguage), afterScreen)?.let { return it }
             }
             "tap_text" -> {
                 val label = action.target.lowercase(Locale.ROOT)
@@ -1823,7 +1826,8 @@ ${afterScreen.take(4500)}
             "type_text" -> {
                 if (action.value.isBlank()) return "I need the text you want entered."
                 if (action.value.length > 1500) return "I stopped: text entry is limited to 1,500 characters per command."
-                if (control?.setTextInFocusedField(action.value) == true) "Done: entered the text."
+                val typedValue = JarvisTypingLanguage.prepareForTyping(action.value, config.primaryLanguage, config.typingLanguage)
+                if (control?.setTextInFocusedField(typedValue) == true) "Done: entered the text in " + (if (config.typingLanguage == "en") "English letters." else "the selected native script.")
                 else "I couldn't find a focused text field. Tap the field first and try again."
             }
             "open_settings" -> openSettings(context, action.target)
