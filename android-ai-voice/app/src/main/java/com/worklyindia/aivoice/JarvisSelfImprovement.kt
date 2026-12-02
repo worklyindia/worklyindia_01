@@ -35,18 +35,52 @@ object JarvisSelfImprovement {
             else -> "general_action"
         }
     }
-    @Synchronized fun recordOutcome(context: Context, request: String, result: String?) {
-        if (request.isBlank() || result.isNullOrBlank()) return
-        val p = prefs(context); val categoryKey = category(request); val s = result.lowercase(Locale.ROOT)
-        val failed = listOf("failed", "could not", "couldn\u0027t", "cannot", "not connected", "not available", "error:", "unable to", "permission is missing").any { s.contains(it) }
-        val succeeded = listOf("verified", "done:", "successfully opened", "opened ", "started ", "task completed", "is now on", "is now off").any { s.contains(it) }
-        val field = when { failed -> "failures"; succeeded -> "successes"; else -> "uncertain" }
-        val counts = runCatching { JSONObject(p.getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
+    private const val KEY_ENABLED = "verified_outcome_learning_enabled"
+
+    /** Verified outcome learning is opt-in and disabled on fresh installs. */
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(key(context, KEY_ENABLED), false)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        check(prefs(context).edit().putBoolean(key(context, KEY_ENABLED), enabled).commit()) {
+            "Could not save JARVIS verified-learning setting."
+        }
+    }
+
+    /**
+     * Store only an aggregate counter after an independent action verifier confirms
+     * success. Request/result text is inspected in memory and is never persisted.
+     */
+    @Synchronized fun recordVerifiedOutcome(
+        context: Context, request: String, result: String, verified: Boolean
+    ) {
+        if (request.isBlank() || result.isBlank()) return
+        val lowerRequest = request.lowercase(Locale.ROOT)
+        val sensitive = listOf(
+            "password", "passcode", "otp", "one-time", "bank", "upi", "payment",
+            "medical", "health", "diagnos", "religion", "politic", "sexual",
+            "private", "contact", "message", "whatsapp", "sms", "call", "pin", "cvv"
+        ).any { lowerRequest.contains(it) }
+        val containsSecret = !JarvisAdvancedCorePolicy.isMemoryContentAllowed(request) ||
+            !JarvisAdvancedCorePolicy.isMemoryContentAllowed(result)
+        if (!JarvisAdvancedCorePolicy.mayLearnFromOutcome(
+                verified = verified, optedIn = isEnabled(context), sensitive = sensitive,
+                containsSecret = containsSecret
+            )) return
+        val categoryKey = category(request)
+        val p = prefs(context)
+        val counts = runCatching {
+            JSONObject(p.getString(key(context, "counts"), "{}") ?: "{}")
+        }.getOrDefault(JSONObject())
         val item = counts.optJSONObject(categoryKey) ?: JSONObject()
-        item.put(field, (item.optInt(field, 0) + 1).coerceAtMost(MAX_COUNT)); counts.put(categoryKey, item)
-        p.edit().putString(key(context, "counts"), counts.toString()).putString(key(context, "last_category"), categoryKey).apply()
+        item.put("successes", (item.optInt("successes", 0) + 1).coerceAtMost(MAX_COUNT))
+        counts.put(categoryKey, item)
+        check(p.edit().putString(key(context, "counts"), counts.toString())
+            .putString(key(context, "last_category"), categoryKey).commit()) {
+            "Could not persist verified JARVIS learning statistics."
+        }
     }
     @Synchronized fun recordCorrection(context: Context, feedback: String) {
+        if (!isEnabled(context)) return
         val s = feedback.lowercase(Locale.ROOT)
         val explicit = listOf("that was wrong", "wrong answer", "you made a mistake", "not correct", "galat hai", "galat jawab", "ye galat", "sahi nahi", "गलत है", "गलत जवाब", "यह गलत", "सही नहीं", "ખોટું છે", "સાચો નથી").any { s.contains(it) }
         if (!explicit) return
@@ -86,7 +120,7 @@ object JarvisSelfImprovement {
     fun context(context: Context): String {
         val counts = runCatching { JSONObject(prefs(context).getString(key(context, "counts"), "{}") ?: "{}") }.getOrDefault(JSONObject())
         val notes = mutableListOf<String>()
-        for (categoryKey in listOf("app_navigation", "settings", "search", "general_action")) {
+        if (isEnabled(context)) for (categoryKey in listOf("app_navigation", "settings", "search", "general_action")) {
             val item = counts.optJSONObject(categoryKey) ?: continue
             val failures = item.optInt("failures"); val corrections = item.optInt("corrections"); val successes = item.optInt("successes")
             if (failures + corrections + successes == 0) continue
