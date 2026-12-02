@@ -35,7 +35,10 @@ class JarvisApiManagerActivity:Activity(){
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose any downloaded local AI model (including Qwen and Gemma 4 E2B) to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(14))})
+  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose any downloaded local AI model (including Qwen and Gemma 4 E2B) to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
+  val vaultSyncEnabled = JarvisPrivacyControls.isApiVaultSyncEnabled(this)
+  content.addView(TextView(this).apply { text = if (vaultSyncEnabled) "Cloud API key backup: ON · Your saved API credentials sync with your Workly account." else "Cloud API key backup: OFF · API credentials stay encrypted on this phone and are not uploaded."; textSize=13f; setTextColor(if (vaultSyncEnabled) 0xFF16804A.toInt() else muted); setPadding(0,dp(4),0,dp(8)) })
+  content.addView(Button(this).apply { text="Manage cloud API key privacy"; isAllCaps=false; setOnClickListener { startActivity(Intent(this@JarvisApiManagerActivity, SettingsActivity::class.java)) } },LinearLayout.LayoutParams(-1,-2))
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root)
