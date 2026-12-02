@@ -28,6 +28,17 @@ class JarvisAdvancedCorePolicyTest {
         assertTrue(directive.contains("Boss"))
     }
 
+    @Test fun allBrainDirectivesTryRelevantContextBeforeClarifyingAndPreserveExactMessageOrSearchText() {
+        val directive = JarvisAdvancedCorePolicy.brainDecision("Hi").systemDirective
+        assertTrue(directive.contains("complete utterance"))
+        assertTrue(directive.contains("relevant recent turns"))
+        assertTrue(directive.contains("user-approved local memories"))
+        assertTrue(directive.contains("one concise, specific question"))
+        assertTrue(directive.contains("exact text the user dictated"))
+        assertTrue(directive.contains("exact query the user requested"))
+        assertTrue(directive.contains("do not send or search until clarified"))
+    }
+
     @Test fun emotionalStyleRespondsEmpatheticallyAndKeepsPlayfulRoleplaySafe() {
         val sad = JarvisAdvancedCorePolicy.brainDecision("I feel very sad today").systemDirective
         assertTrue(sad.contains("gentle and supportive"))
