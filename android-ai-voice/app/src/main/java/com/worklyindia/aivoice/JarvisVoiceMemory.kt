@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Explicit voice-operated long-term memory.
- * Data remains in the app's private SharedPreferences on this device.
+ * SQLite is the canonical local store; E5 maintains a rebuildable semantic index.
  */
 object JarvisVoiceMemory {
     private const val PREFS = "chatwork_user_memory"
@@ -21,31 +21,29 @@ object JarvisVoiceMemory {
     fun handle(context: Context, spoken: String): String? {
         val text = spoken.trim()
         if (text.isBlank()) return null
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) // pending confirmation only
+        val store = JarvisPersonalMemoryStore(context)
         val normalized = text.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
 
         if (isJarvisNameQuestion(text)) {
-            val savedName = prefs.getString(PROFILE_NAME, null)
+            val savedName = store.profileName()
             return if (savedName.isNullOrBlank()) {
                 "I don't have your name saved yet. Tell me, 'Mera naam ... hai' once and I'll remember it."
             } else "Your name is $savedName. I have it saved in JARVIS memory."
         }
 
         parseJarvisSpokenName(text)?.let { name ->
-            val previous = prefs.getString(PROFILE_NAME, null)
+            val previous = store.profileName()
             if (!name.equals(previous, ignoreCase = true)) {
-                check(prefs.edit().putString(PROFILE_NAME, name).commit()) {
-                    "Could not save your name to JARVIS long-term memory."
-                }
+                check(store.setProfileName(name)) { "Could not save your name to JARVIS long-term memory." }
             }
             return "Okay, I'll remember your name as $name."
         }
 
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
-                val clear = prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME)
-                    .putBoolean(PENDING_CLEAR, false)
-                check(clear.commit()) { "Could not clear JARVIS memories." }
+                store.clearAll()
+                check(prefs.edit().putBoolean(PENDING_CLEAR, false).remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME).commit()) { "Could not clear JARVIS memories." }
                 if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
                 return "All saved JARVIS memories have been cleared from this phone."
             }
@@ -57,8 +55,8 @@ object JarvisVoiceMemory {
         }
 
         if (normalized in listOf("what do you remember", "what do you remember about me", "read my memories", "show my memories")) {
-            val items = readItems(prefs)
-            val name = prefs.getString(PROFILE_NAME, null)?.takeIf { it.isNotBlank() }
+            val items = store.allItems()
+            val name = store.profileName()?.takeIf { it.isNotBlank() }
             val saved = listOfNotNull(name?.let { "Your name is $it" }, *items.takeLast(12).toTypedArray())
             return if (saved.isEmpty()) "I don't have any saved memories yet. Tell me a personal detail or say, remember that, followed by what you want me to remember."
                 else "Here is what I remember: " + saved.joinToString(". ")
@@ -78,13 +76,8 @@ object JarvisVoiceMemory {
             val value = text.removePrefix(localizedPrefix).trim().trimEnd('.', '!', '?', '।')
             if (value.isBlank()) return "Tell me the detail you want me to remember."
             if (value.length > MAX_ITEM_CHARS) return "That memory is too long. Please keep it under 500 characters."
-            val items = readItems(prefs).toMutableList()
-            val existing = items.indexOfFirst { it.equals(value, ignoreCase = true) }
-            if (existing >= 0) items[existing] = value else items.add(value)
-            while (items.size > MAX_ITEMS) items.removeAt(0)
-            check(prefs.edit().putString(ITEMS, items.joinToString("\n")).putString(LAST_SAVED, value).commit()) {
-                "Could not save JARVIS memory."
-            }
+            check(store.upsert(value)) { "Could not save JARVIS memory to local SQLite." }
+            prefs.edit().putString(LAST_SAVED, value).apply()
             if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
             return "Saved to my memory: $value"
         }
@@ -95,11 +88,8 @@ object JarvisVoiceMemory {
             val value = text.drop(savePrefix.length).trim().trimEnd('.', '!', '?')
             if (value.isBlank()) return "Tell me the detail after saying remember that."
             if (value.length > MAX_ITEM_CHARS) return "That memory is too long. Please keep it under 500 characters."
-            val items = readItems(prefs).toMutableList()
-            val existing = items.indexOfFirst { it.equals(value, ignoreCase = true) }
-            if (existing >= 0) items[existing] = value else items.add(value)
-            while (items.size > MAX_ITEMS) items.removeAt(0)
-            prefs.edit().putString(ITEMS, items.joinToString("\n")).putString(LAST_SAVED, value).apply()
+            check(store.upsert(value)) { "Could not save JARVIS memory to local SQLite." }
+            prefs.edit().putString(LAST_SAVED, value).apply()
             if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
             return "Saved to my memory: $value"
         }
@@ -108,34 +98,23 @@ object JarvisVoiceMemory {
         val forgetPrefix = forgetPrefixes.firstOrNull { normalized.startsWith(it) }
         if (forgetPrefix != null) {
             val target = text.drop(forgetPrefix.length).trim().trimEnd('.', '!', '?')
-            val items = readItems(prefs).toMutableList()
-            val oldCount = items.size
-            if (target.equals("my name", true) || target.equals("name", true)) {
-                val hadName = prefs.contains(PROFILE_NAME)
-                val forgetName = prefs.edit().remove(PROFILE_NAME)
-                check(forgetName.commit()) { "Could not forget the saved name." }
-                return if (hadName) "I removed your saved name from JARVIS memory." else "I don't have a saved name to remove."
+            val removed = when {
+                target.equals("my name", true) || target.equals("name", true) -> store.removeProfileName()
+                target.equals("last thing", true) || target.equals("last memory", true) || target.equals("that", true) -> store.deleteLast()
+                else -> store.deleteExact(target) || store.deleteContaining(target)
             }
-            if (target.equals("last thing", true) || target.equals("last memory", true) || target.equals("that", true)) {
-                val last = prefs.getString(LAST_SAVED, null)
-                val index = if (last == null) -1 else items.indexOfFirst { it.equals(last, true) }
-                if (index >= 0) items.removeAt(index)
-            } else {
-                val index = items.indexOfFirst { it.equals(target, true) || it.contains(target, true) }
-                if (index >= 0) items.removeAt(index)
-            }
-            prefs.edit().putString(ITEMS, items.joinToString("\n")).remove(LAST_SAVED).apply()
-            if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
-            return if (items.size == oldCount) "I couldn't find that exact memory. You can say, show my memories."
+            prefs.edit().remove(LAST_SAVED).apply()
+            if (removed && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
+            return if (!removed) "I couldn't find that exact memory. You can say, show my memories."
                 else "I removed that memory from this phone."
         }
         return null
     }
 
     fun context(context: Context, query: String? = null): String {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val items = readItems(prefs)
-        val savedName = prefs.getString(PROFILE_NAME, null)?.takeIf { it.isNotBlank() }
+        val store = JarvisPersonalMemoryStore(context)
+        val items = store.allItems()
+        val savedName = store.profileName()?.takeIf { it.isNotBlank() }
         val selected = if (items.isEmpty()) emptyList()
             else if (query.isNullOrBlank()) items.asReversed().take(12)
             else JarvisSemanticRuntime.rankTexts(context, query, items, 8)
@@ -157,19 +136,8 @@ object JarvisVoiceMemory {
      */
     fun aiUpsertMemory(context: Context, oldValue: String?, newValue: String): Boolean {
         val replacement = newValue.trim().takeIf { it.isNotBlank() && it.length <= MAX_ITEM_CHARS } ?: return false
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val items = readItems(prefs).toMutableList()
-        if (oldValue != null) {
-            val index = items.indexOfFirst { it.equals(oldValue.trim(), ignoreCase = true) }
-            if (index >= 0) items[index] = replacement else items.add(replacement)
-        } else if (items.none { it.equals(replacement, ignoreCase = true) }) {
-            items.add(replacement)
-        } else {
-            return true
-        }
-        // Deduplicate without changing the relative order of retained memories.
-        val unique = items.distinctBy { it.lowercase(Locale.ROOT) }.takeLast(MAX_ITEMS)
-        val saved = prefs.edit().putString(ITEMS, unique.joinToString("\n")).commit()
+        val store = JarvisPersonalMemoryStore(context)
+        val saved = if (oldValue != null) store.replaceExact(oldValue, replacement) else store.upsert(replacement)
         if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
         return saved
     }
@@ -180,20 +148,14 @@ object JarvisVoiceMemory {
      */
     fun aiDeleteMemory(context: Context, target: String, userApproved: Boolean = false): Boolean {
         if (!userApproved || target.isBlank()) return false
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val items = readItems(prefs).toMutableList()
-        val index = items.indexOfFirst { it.equals(target.trim(), ignoreCase = true) }
-        if (index < 0) return false
-        items.removeAt(index)
-        val saved = prefs.edit().putString(ITEMS, items.joinToString("\n")).commit()
+        val saved = JarvisPersonalMemoryStore(context).deleteExact(target)
         if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
         return saved
     }
 
-    fun allItems(context: Context): List<String> = readItems(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+    fun allItems(context: Context): List<String> = JarvisPersonalMemoryStore(context).allItems()
+}
 
-    private fun readItems(prefs: android.content.SharedPreferences): List<String> =
-        prefs.getString(ITEMS, "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
 /** Extract only explicit, high-confidence name statements; never infer a name from a question. */
 internal fun parseJarvisSpokenName(spoken: String): String? {
     val value = spoken.trim()
