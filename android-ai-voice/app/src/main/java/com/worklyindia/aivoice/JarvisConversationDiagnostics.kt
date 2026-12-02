@@ -7,6 +7,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.Locale
 import java.util.concurrent.Executors
 
 /**
@@ -28,7 +29,28 @@ object JarvisConversationDiagnostics {
 
     fun action(context: Context, sessionId: String, command: String, result: String, provider: String, durationMs: Long, actionName: String = "mobile_action") =
         record(context, sessionId, "action", userText = command, aiReply = result, provider = provider,
-            actionName = actionName, actionStatus = "result_returned", durationMs = durationMs)
+            actionName = actionName, actionStatus = classifyActionResult(result), durationMs = durationMs)
+
+    /** A returned string is not proof of execution; only explicit verifier-backed results count. */
+    fun classifyActionResult(result: String): String {
+        val value = result.lowercase(Locale.ROOT)
+        return when {
+            ("independently verified" in value && ("done:" in value || "opened and foreground" in value)) ->
+                "verified_success"
+            "paused" in value || "cancelled" in value || "canceled" in value -> "paused"
+            "could not be independently verified" in value ||
+                "couldn't be independently verified" in value ||
+                "could not be verified" in value || "needs verification" in value -> "unverified"
+            listOf("couldn't", "could not", "failed", "not connected", "android blocked", "unavailable").any { it in value } ->
+                "failed"
+            listOf("opening", "started", "search khol raha", "khol raha hoon").any { it in value } ->
+                "started_unverified"
+            else -> "result_returned"
+        }
+    }
+
+    fun isVerifiedActionResult(result: String): Boolean =
+        classifyActionResult(result) == "verified_success"
 
     fun stage(context: Context, sessionId: String, name: String, durationMs: Long? = null) =
         record(context, sessionId, "stage", stage = name, durationMs = durationMs)
