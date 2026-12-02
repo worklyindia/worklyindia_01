@@ -110,9 +110,8 @@ object JarvisAdvancedCorePolicy {
     fun selectModel(taskClass: TaskClass, budget: RuntimeBudget): ModelRoute {
         val localSafe = budget.localModelReady && budget.availableRamMb >= 1_200 && !budget.severeThermalPressure
         if (taskClass == TaskClass.VISUAL_ANALYSIS) {
-            return if (localSafe) ModelRoute(ModelTier.SPECIALIZED_VISION, "Local visual inference is ready and device headroom is sufficient.", true)
-            else if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_REASONING, "Local visual inference is unavailable; use the configured remote visual-capable route.", false)
-            else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline or constrained device: use lightweight text/OCR fallback and report reduced visual capability.", false)
+            return if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_REASONING, "Use a configured remote vision-capable provider; the installed local Qwen text model is not assumed to accept images.", false)
+            else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline visual fallback uses on-device OCR/text extraction only; disclose that full image reasoning is unavailable.", false)
         }
         if (taskClass == TaskClass.DEVICE_ACTION) {
             return if (localSafe) ModelRoute(ModelTier.LOCAL_LIGHT, "Keep device-action planning local when a safe local model is available.", true)
