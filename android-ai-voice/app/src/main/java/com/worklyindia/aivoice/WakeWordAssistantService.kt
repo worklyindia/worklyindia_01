@@ -120,7 +120,6 @@ class WakeWordAssistantService : Service() {
             JarvisCrashBreadcrumbs.recordStage(this, "worker_started")
             // Restore the signed-in profile name before the first spoken turn.
             // This is a best-effort authenticated read; offline local memory still works.
-            runCatching { JarvisVoiceMemory.syncProfileNameFromAccount(this) }
             runAssistantLoop()
         }
         return START_STICKY
