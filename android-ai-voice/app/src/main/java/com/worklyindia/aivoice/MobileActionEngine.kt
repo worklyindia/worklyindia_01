@@ -676,7 +676,22 @@ ${screen.take(6500)}
             if (root.optBoolean("done", false)) {
                 val message = root.optString("message").ifBlank { "Requested task appears complete." }
                 val finalScreen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
-                val completionVerified = verifyTaskCompletion(context, config, task.request, finalScreen)
+                var completionVerified = verifyTaskCompletion(context, config, task.request, finalScreen)
+                // UI transitions can lag behind the action result. Re-read only the
+                // current screen (never repeat a side-effecting action) before pausing.
+                if (completionVerified == null) {
+                    repeat(3) {
+                        if (completionVerified != null) return@repeat
+                        Thread.sleep(450L)
+                        val refreshedScreen = MobileControlServiceRegistry.service
+                            ?.describeActiveScreen().orEmpty()
+                        if (refreshedScreen.isNotBlank()) {
+                            completionVerified = verifyTaskCompletion(
+                                context, config, task.request, refreshedScreen
+                            )
+                        }
+                    }
+                }
                 if (completionVerified != true) {
                     val reason = if (completionVerified == false)
                         "The final screen does not yet prove the requested goal is complete."
@@ -1195,23 +1210,35 @@ ${afterScreen.take(4500)}
     fun isPhoneActionRequest(request: String): Boolean {
         val value = normalizeQuickAppSpeech(request)
         if (value.isBlank()) return false
+        val youtubeMention = listOf("youtube", "यूट्यूब", "युतुबे", "युटुबे", "यूटुबे", "યુટ્યુબ")
+            .any(value::contains)
+        val mediaMention = listOf(
+            "song", "songs", "music", "video", "gaana", "gana", "गाना", "गाने",
+            "सोंग", "सॉन्ग", "गीत", "ગીત", "ગીતો"
+        ).any(value::contains)
+        val mediaPlaybackLanguage = listOf(
+            "play", "baj", "bacha", "sunao", "chala", "बजा", "बचा", "बजाओ",
+            "बजा सकते", "बचा सकते", "सुनाओ", "चलाओ", "वगાડો", "બજાવો", "વગાડો"
+        ).any(value::contains)
         val knownApp = listOf(
-            "youtube", "facebook", "instagram", "whatsapp", "messenger", "telegram",
+            "youtube", "यूट्यूब", "युतुबे", "युटुबे", "यूटुबे", "યુટ્યુબ",
+            "facebook", "instagram", "whatsapp", "messenger", "telegram",
             "spotify", "chrome", "google", "google maps", "maps", "gmail", "email", "mail"
         ).any { value.contains(it) } || Regex("(?i)\\b(fb|insta)\\b").containsMatchIn(value)
-        // Hindi STT frequently leaves these action words in Devanagari. Keep
-        // multi-step media/search requests on the phone-action path instead of
-        // letting the conversation model merely narrate what it intends to do.
+        // ASR can confuse बजा/बचा and spell YouTube as युतुबे. A media request
+        // mentioning YouTube plus a song and a playback verb is still a device action.
+        if (youtubeMention && mediaMention && mediaPlaybackLanguage) return true
         val appAction = listOf(
             "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
             "search", "sarch", "serch", "surch", "find", "play", "watch", "song", "video", "gaana", "gana",
             "dhundo", "dhoondo", "khojo", "call", "phone call", "voice call",
             "audio call", "video call", "ring", "कॉल", "फोन", "वॉइस कॉल",
             "ऑडियो कॉल", "वीडियो कॉल", "चलाओ", "सर्च", "खोज", "ढूंढ", "प्ले",
-            "गाना", "गाने", "सॉन्ग", "वीडियो", "मेल", "ईमेल", "देखें", "देखो"
+            "गाना", "गाने", "सोंग", "सॉन्ग", "वीडियो", "बजा", "बचा", "सुनाओ",
+            "मेल", "ईमेल", "देखें", "देखो"
         ).any { value.contains(it) }
         return isWhatsAppMessageIntent(value) ||
-            (knownApp && (appAction || value.length <= 45)) ||
+            (knownApp && (appAction || value.length <= 70)) ||
             Regex("(?i)^(please\\s+)?(open|launch|start|khol|kholo|khol do|chalao|tap|scroll)\\b").containsMatchIn(value) ||
             Regex("(?i)^.+\\s+(kholo|khol do|open karo|open kare|launch karo|start karo|chalao)$").containsMatchIn(value) ||
             listOf("wifi settings", "bluetooth settings", "phone settings", "notification settings", "display settings", "location settings").any { value.contains(it) }
@@ -1354,11 +1381,13 @@ ${afterScreen.take(4500)}
             .lowercase(Locale.ROOT)
             .replace("यूटुब", "youtube")
             .replace("युटुब", "youtube")
-            .replace("યુટ્યુબ", "youtube")
-            .replace("યુટ્યુબ", "youtube")
             .replace("युतुब", "youtube")
-        return normalized.contains("youtube") ||
-            normalized.contains("યુટ્યુબ") || normalized.contains("यूट्यूब")
+            .replace("युतुबे", "youtube")
+            .replace("युटुबे", "youtube")
+            .replace("यूटुबे", "youtube")
+            .replace("યુટ્યુબ", "youtube")
+            .replace("यूट्यूब", "youtube")
+        return normalized.contains("youtube")
     }
 
     private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
