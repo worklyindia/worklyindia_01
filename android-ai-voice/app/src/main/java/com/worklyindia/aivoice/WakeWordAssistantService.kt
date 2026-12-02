@@ -371,10 +371,12 @@ class WakeWordAssistantService : Service() {
                             // Only independently verifier-backed action success may update local learning.
                             // The learning store persists aggregate counters only, never command/result text.
                             if (actionResult != null) {
-                                JarvisSelfImprovement.recordVerifiedOutcome(
-                                    this, userText, actionResult,
-                                    verified = JarvisConversationDiagnostics.isVerifiedActionResult(actionResult)
-                                )
+                                runCatching {
+                                    JarvisSelfImprovement.recordVerifiedOutcome(
+                                        this, userText, actionResult,
+                                        verified = JarvisConversationDiagnostics.isVerifiedActionResult(actionResult)
+                                    )
+                                }.onFailure { JarvisErrorReporter.report(this, it, "verified_outcome_learning") }
                             }
                             val teamStartedAt = SystemClock.elapsedRealtime()
                             val teamResult = if (
