@@ -20,7 +20,6 @@ import android.os.StatFs
 class JarvisDownloadModelActivity : ComponentActivity() {
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
-    private lateinit var wifiButton: Button
     private lateinit var mobileButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,20 +48,14 @@ class JarvisDownloadModelActivity : ComponentActivity() {
             setPadding(0, 0, 0, 18)
         })
         root.addView(TextView(this).apply {
-            text = "NETWORK OPTIONS"
+            text = "MOBILE DATA ONLY"
             textSize = 14f
             setPadding(0, 0, 0, 8)
         })
-        wifiButton = Button(this).apply {
-            text = "Download on Wi-Fi · Recommended"
-            isAllCaps = false
-            setOnClickListener { confirmDownload(false) }
-        }
-        root.addView(JarvisUiStyle.styleButton(this, wifiButton), JarvisUiStyle.buttonParams(this))
         mobileButton = Button(this).apply {
             text = "Download using Mobile Data"
             isAllCaps = false
-            setOnClickListener { confirmDownload(true) }
+            setOnClickListener { confirmDownload() }
         }
         root.addView(JarvisUiStyle.styleButton(this, mobileButton), JarvisUiStyle.buttonParams(this))
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -114,24 +107,20 @@ class JarvisDownloadModelActivity : ComponentActivity() {
         }
     }
 
-    private fun confirmDownload(mobileData: Boolean) {
+    private fun confirmDownload() {
         if (JarvisSemanticModelManager.isInstalled(this)) {
             Toast.makeText(this, "The semantic memory model is already installed.", Toast.LENGTH_LONG).show()
             refreshInstalledState()
             return
         }
-        val network = if (mobileData) "Mobile Data or Wi-Fi" else "unmetered Wi-Fi only"
-        val message = if (mobileData)
-            "This download is approximately 475 MB plus a small tokenizer file. Mobile data charges may apply. Continue using Mobile Data or Wi-Fi?"
-        else
-            "The download is approximately 475 MB plus a small tokenizer file. It will wait until an unmetered Wi-Fi connection is available."
+        val message = "This download is approximately 475 MB plus a small tokenizer file. It will use a cellular mobile-data connection only; Wi-Fi will not be used. Mobile data charges may apply. Continue?"
         AlertDialog.Builder(this)
-            .setTitle(if (mobileData) "Confirm Mobile Data Download" else "Confirm Wi-Fi Download")
+            .setTitle("Confirm Mobile Data Download")
             .setMessage(message)
             .setNegativeButton("Not now", null)
             .setPositiveButton("Start Download") { _, _ ->
-                JarvisSemanticModelManager.enqueueDownload(this, mobileData)
-                status.text = "Download queued. Network policy: $network.\n\n" + currentStorageText()
+                JarvisSemanticModelManager.enqueueDownload(this)
+                status.text = "Download queued. Network policy: mobile data only.\n\n" + currentStorageText()
                 Toast.makeText(this, "Semantic model download queued.", Toast.LENGTH_LONG).show()
             }.show()
     }
@@ -144,14 +133,13 @@ class JarvisDownloadModelActivity : ComponentActivity() {
                 val percent = work.progress.getInt("progress", 0).coerceIn(0, 100)
                 progress.progress = percent
                 when (work.state) {
-                    WorkInfo.State.ENQUEUED -> status.text = "Waiting for the selected network connection.\n\n" + currentStorageText()
+                    WorkInfo.State.ENQUEUED -> status.text = "Waiting for a cellular mobile-data connection. Wi-Fi is not used.\n\n" + currentStorageText()
                     WorkInfo.State.RUNNING -> status.text = "Downloading and verifying model: $percent%\n\n" + currentStorageText()
                     WorkInfo.State.SUCCEEDED -> {
                         progress.progress = 100
                         status.text = if (JarvisSemanticModelManager.isInstalled(this))
                             "Download complete. Model files passed SHA-256 verification and are ready for local semantic search.\n\n" + currentStorageText()
                         else "Download finished, but model verification is not complete. Please retry."
-                        wifiButton.isEnabled = !JarvisSemanticModelManager.isInstalled(this)
                         mobileButton.isEnabled = !JarvisSemanticModelManager.isInstalled(this)
                     }
                     WorkInfo.State.FAILED -> {
