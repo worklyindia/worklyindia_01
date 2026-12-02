@@ -1770,7 +1770,7 @@ ${afterScreen.take(4500)}
                 val orchestrator = JarvisMultiAppOrchestrator(
                     executor = object : JarvisMultiAppOrchestrator.StepExecutor {
                         override fun execute(step: JarvisMultiAppOrchestrator.Step): Boolean {
-                            output = perform(context, action)
+                            output = perform(context, config, action)
                             actionMayHaveOccurred = output.startsWith("Done:") && action.type != "mcp_call"
                             return output.startsWith("Done:")
                         }
@@ -1877,7 +1877,7 @@ ${afterScreen.take(4500)}
         )
     }
 
-    private fun perform(context: Context, action: Action): String {
+    private fun perform(context: Context, config: JarvisSettingsStore.Config, action: Action): String {
         val control = MobileControlServiceRegistry.service
         return when (action.type) {
             "open_app" -> openApp(context, action.target)
@@ -2101,6 +2101,7 @@ ${afterScreen.take(4500)}
         val pm = context.packageManager
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val query = normalizeAppName(name)
+        fun appLabel(info: android.content.pm.ResolveInfo) = info.loadLabel(pm).toString()
         // Read-only inventory of apps Android exposes as launchable to this app.
         // This intentionally avoids QUERY_ALL_PACKAGES and does not inspect private app data.
         if (query in setOf("list apps", "show apps", "my apps", "installed apps", "all apps", "apps list", "mere apps", "mobile apps", "app list")) {
@@ -2113,7 +2114,6 @@ ${afterScreen.take(4500)}
                 visibleApps.joinToString("; ") { it.first }.take(5_000)
         }
         val whatsappQuery = query.contains("whatsapp") || query == "wa" || query.contains("wa business")
-        fun appLabel(info: android.content.pm.ResolveInfo) = info.loadLabel(pm).toString()
         fun appKey(info: android.content.pm.ResolveInfo): String =
             normalizeAppName(appLabel(info) + " " + info.activityInfo.packageName)
         val candidates = if (whatsappQuery) {
