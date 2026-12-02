@@ -64,6 +64,7 @@ class ChatWorkAgentActivity : Activity() {
         }
         addAction("Create plan") { createPlan(goal.text.toString()) }
         addAction("Advanced Task Mode") { runAdvancedTask(goal.text.toString()) }
+        addAction("Check phone capabilities") { showCapabilityReport() }
         addAction("Task progress") {
             content.removeAllViews()
             content.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
@@ -152,6 +153,7 @@ class ChatWorkAgentActivity : Activity() {
         val localModelId = JarvisSettingsStore.selectedLocalQwenModel(this)
         val localModel = QwenModelManager(this).models.firstOrNull { it.id == localModelId }
         val plannerLabel = localModel?.title ?: "JARVIS AI API fallback order"
+        val capabilitySnapshot = JarvisMobileCapabilitySnapshot.read(this)
         plannerRunning = true
         pendingGoal = ""
         pendingSteps = emptyList()
@@ -167,6 +169,10 @@ class ChatWorkAgentActivity : Activity() {
                 val prompt = """
                     Create a practical, safe task plan for this goal:
                     $goal
+
+                    Current Android device capabilities and permission state:
+                    $capabilitySnapshot
+                    Only plan actions supported by these capabilities. If a required permission or service is unavailable, explain that setup is needed instead of assuming access.
 
                     Reply in the same language and writing style as the goal.
                     Give 3 to 6 short numbered steps only.
@@ -236,6 +242,14 @@ class ChatWorkAgentActivity : Activity() {
             text = "Plan approved and saved to local audit history. No actions were executed."
             textSize = 16f
         })
+    }
+
+    private fun showCapabilityReport() {
+        val report = JarvisMobileCapabilitySnapshot.read(this) + "\\n\\n" + JarvisDeviceContext.snapshot(this)
+        AlertDialog.Builder(this).setTitle("JARVIS · Phone readiness")
+            .setMessage(report)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private data class SafeAction(val label: String, val details: String, val intent: Intent)
