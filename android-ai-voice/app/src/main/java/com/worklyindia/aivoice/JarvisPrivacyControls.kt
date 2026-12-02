@@ -6,6 +6,7 @@ import android.content.Context
 object JarvisPrivacyControls {
     private const val PREFS = "chatwork_privacy_controls"
     private const val KEY_DIAGNOSTICS = "share_diagnostic_metadata"
+    private const val KEY_API_VAULT_SYNC = "api_vault_cloud_sync_enabled"
 
     fun isDiagnosticsSharingEnabled(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -18,6 +19,18 @@ object JarvisPrivacyControls {
         ) { "Could not save the diagnostics privacy setting." }
     }
 
-    /** Pure policy seam for tests and every diagnostics upload path. */
+    fun isApiVaultSyncEnabled(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_API_VAULT_SYNC, false)
+
+    fun setApiVaultSyncEnabled(context: Context, enabled: Boolean) {
+        check(
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_API_VAULT_SYNC, enabled).commit()
+        ) { "Could not save the cloud API vault privacy setting." }
+    }
+
+    /** Pure policy seams for tests and every upload path. */
     fun mayUploadDiagnostics(optedIn: Boolean): Boolean = optedIn
+    fun maySyncApiVault(optedIn: Boolean): Boolean = optedIn
 }
