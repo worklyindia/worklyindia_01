@@ -75,7 +75,7 @@ class ChatWorkMobileControlService : AccessibilityService() {
     // can wait for a real UI transition instead of relying only on fixed sleeps.
     @Volatile private var screenChangeGeneration: Long = 0L
     @Volatile private var lastScreenChangePackage: String = ""
-    private val screenChangeMonitor = Object()
+    private val screenChangeMonitor = java.lang.Object()
 
     data class ScreenChangeSnapshot(
         val generation: Long,
