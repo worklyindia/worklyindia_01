@@ -768,7 +768,8 @@ class WakeWordAssistantService : Service() {
         if (!running.get()) return
         continuousConversation = continuous
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, continuous).apply()
-        runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop(); it.startRecording() } }
+        // Keep the foreground AudioRecord session running; the worker switches
+        // between wake-phrase spotting and speech-activity detection on its next frame.
         val message = if (continuous) "Continuous conversation · speak without wake word" else "Wake-word mode · say ${JarvisSettingsStore.read(this).wakeWordPhrase} first"
         updateNotification(message)
         publishStatus(STATUS_LISTENING, message)
