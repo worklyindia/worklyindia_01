@@ -78,6 +78,26 @@ object JarvisVoiceMemory {
             return "This will delete all saved JARVIS memories from this phone. Say confirm to delete them, or cancel to keep them."
         }
 
+        val localizedSavePrefixes = listOf(
+            "याद रखना कि ", "याद रखना ", "मत भूलना कि ", "मत भूलना ",
+            "યાદ રાખજો કે ", "યાદ રાખજો ", "યાદ રાખવું કે ", "યાદ રાખવું "
+        )
+        val localizedPrefix = localizedSavePrefixes.firstOrNull { text.startsWith(it) }
+        if (localizedPrefix != null) {
+            val value = text.removePrefix(localizedPrefix).trim().trimEnd('.', '!', '?', '।')
+            if (value.isBlank()) return "Tell me the detail you want me to remember."
+            if (value.length > MAX_ITEM_CHARS) return "That memory is too long. Please keep it under 500 characters."
+            val items = readItems(prefs).toMutableList()
+            val existing = items.indexOfFirst { it.equals(value, ignoreCase = true) }
+            if (existing >= 0) items[existing] = value else items.add(value)
+            while (items.size > MAX_ITEMS) items.removeAt(0)
+            check(prefs.edit().putString(ITEMS, items.joinToString("\n")).putString(LAST_SAVED, value).commit()) {
+                "Could not save JARVIS memory."
+            }
+            if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
+            return "Saved to my memory: $value"
+        }
+
         val savePrefixes = listOf("remember that ", "remember ", "save this ", "don't forget that ", "dont forget that ", "don't forget ", "dont forget ")
         val savePrefix = savePrefixes.firstOrNull { normalized.startsWith(it) }
         if (savePrefix != null) {
