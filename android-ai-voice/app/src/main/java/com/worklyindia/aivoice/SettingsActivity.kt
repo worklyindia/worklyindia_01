@@ -91,7 +91,6 @@ class SettingsActivity : Activity() {
                 if (relayEnabled) disableWebsiteRelay() else requestWebsiteRelayEnable(tokenReady)
             }
         })
-        content.addView(relay)
 
         val connection = card()
         connection.addView(label("Workly India account", 19, primary, true))
@@ -139,9 +138,6 @@ class SettingsActivity : Activity() {
                 prefs.edit().remove(VoiceRelayService.EVENTS_KEY).apply(); render()
             }
         })
-        content.addView(connection)
-        content.addView(diagnostics)
-        content.addView(history)
         content.addView(label("Privacy & reliability", 17, primary, true))
         content.addView(label("Website relay is OFF by default. When enabled, it receives website-requested text/audio jobs and returns local model results to Workly. You can stop it here at any time. A local activity history is kept for up to 24 hours; server-side relay history has a separate limited retention window.", 12, secondary, false))
     }
