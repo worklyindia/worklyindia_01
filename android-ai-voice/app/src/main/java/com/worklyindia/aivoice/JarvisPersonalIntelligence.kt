@@ -36,7 +36,6 @@ object JarvisPersonalIntelligence {
 
     /** Relevant local SQLite memories, including recoverable archive entries. */
     fun context(context: Context, query: String): String {
-        if (!JarvisConversationMemory.isEnabled(context)) return ""
         val store = JarvisPersonalMemoryStore(context)
         val memories = store.allItems().filter { it.startsWith("JARVIS_PERSONAL|") || it.startsWith("JARVIS_EPISODE|") }
         val selected = JarvisKnowledgeRetrieval.rankTexts(query, memories, 8)
