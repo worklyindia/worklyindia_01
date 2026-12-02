@@ -19,9 +19,10 @@
 5. **Screen prompt is bounded and purpose-specific.** The chat path sends only the user's screen question and bounded current screen evidence to the local model, not the whole conversation context.
 6. **Accessibility disclosure and consent.** A separate in-app disclosure requires an affirmative “I understand and continue” action before the app opens Accessibility settings from its own Mobile Control and Permission Setup flows. The service disables itself if this consent is absent.
 7. **Diagnostics default off.** Optional JARVIS conversation diagnostics require an explicit preference. Diagnostic uploads no longer include user prompt text, AI reply text or raw error messages.
-8. **In-app privacy entry point and public ChatWork-specific policy.** The chat options include a privacy notice link; the website privacy page is distinct from the Workly job-platform privacy policy.
-9. **Unit tests added/updated** for visual routing and diagnostics opt-in.
-10. **Website relay default off.** Sign-in no longer starts the relay or automatically opts the phone into community-worker processing. The service refuses to start unless the user enables it from Settings after a dedicated data-use disclosure and notification permission. Turning it off stops the service and clears server worker availability.
+8. **API key cloud vault default off.** The app no longer downloads or uploads API credentials on sign-in or app launch unless the user explicitly enables cloud vault sync. API manager save/delete/reorder stay local while sync is off. Settings lets the user keep or delete existing cloud copies when turning sync off.
+9. **In-app privacy entry point and public ChatWork-specific policy.** The chat options include a privacy notice link; the website privacy page is distinct from the Workly job-platform privacy policy.
+10. **Unit tests added/updated** for visual routing, diagnostics opt-in and API-vault opt-in.
+11. **Website relay default off.** Sign-in no longer starts the relay or automatically opts the phone into community-worker processing. The service refuses to start unless the user enables it from Settings after a dedicated data-use disclosure and notification permission. Turning it off stops the service and clears server worker availability.
 
 ### Important remaining risks / release blockers
 
