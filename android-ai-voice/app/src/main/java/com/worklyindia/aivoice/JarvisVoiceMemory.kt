@@ -185,4 +185,3 @@ internal fun isJarvisNameQuestion(spoken: String): Boolean {
         value.contains("मेरा नाम बताओ") || value.contains("मुझे मेरा नाम बताओ")
 }
 
-}
