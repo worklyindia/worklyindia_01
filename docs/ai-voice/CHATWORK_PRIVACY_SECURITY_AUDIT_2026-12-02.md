@@ -22,7 +22,7 @@
 8. **API key cloud vault default off.** The app no longer downloads or uploads API credentials on sign-in or app launch unless the user explicitly enables cloud vault sync. API manager save/delete/reorder stay local while sync is off. Settings lets the user keep or delete existing cloud copies when turning sync off.
 9. **In-app privacy entry point and public ChatWork-specific policy.** The chat options include a privacy notice link; the website privacy page is distinct from the Workly job-platform privacy policy.
 10. **Unit tests added/updated** for visual routing, diagnostics opt-in and API-vault opt-in.
-11. **Website relay default off.** Sign-in no longer starts the relay or automatically opts the phone into community-worker processing. The service refuses to start unless the user enables it from Settings after a dedicated data-use disclosure and notification permission. Turning it off stops the service and clears server worker availability.
+11. **Website relay default off.** Sign-in no longer starts the relay or automatically opts the phone into community-worker processing. The service refuses to start unless the user enables it from Settings after a dedicated data-use disclosure and notification permission. FCM registration is created only after opt-in and removed on opt-out. Turning it off stops the service and clears server worker availability.
 
 ### Important remaining risks / release blockers
 
