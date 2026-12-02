@@ -1876,7 +1876,6 @@ ${afterScreen.take(4500)}
         return runCatching {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launch)
-            JarvisPersonalLearning.recordAppLaunch(context, chosen.activityInfo.packageName, appLabel(chosen))
             val control = MobileControlServiceRegistry.service
             if (control == null) {
                 "Opened ${appLabel(chosen)}, but independent foreground verification is unavailable. Enable JARVIS Mobile Control to verify app launches."
@@ -1889,6 +1888,11 @@ ${afterScreen.take(4500)}
                     if (!verified) Thread.sleep(200L)
                 }
                 if (verified) {
+                    // Record app usage only after independent foreground verification.
+                    // A launch request alone is not evidence that the app actually opened.
+                    JarvisPersonalLearning.recordAppLaunch(
+                        context, chosen.activityInfo.packageName, appLabel(chosen)
+                    )
                     // Learn only from an explicit JARVIS app-selection command whose
                     // foreground result was independently verified. Passive app
                     // switching is not a reliable signal of user preference.
