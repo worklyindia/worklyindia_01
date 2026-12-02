@@ -43,7 +43,7 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(15, "Phone state access (Away Mode)", "OPTIONAL", "Lets JARVIS detect that a cellular call is ringing while Away Mode is ON and alert you. It does not answer calls, record calls, or send messages to callers."),
         Row(16, "Default digital assistant app", "OPTIONAL · RECOMMENDED", "Choose ChatWork as Android default assistant. Android will ask you to confirm; Google Assistant can be selected again any time."),
         Row(17, "Access onscreen text & screenshots", "USER-CONTROLLED", "After ChatWork is selected as the default assistant, open Android Voice Input / Digital Assistant settings and enable Access onscreen text and Access screenshots if your device exposes these switches. Android controls these grants; ChatWork cannot switch them on silently.")
-    )
+    ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
