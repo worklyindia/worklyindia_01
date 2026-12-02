@@ -237,8 +237,10 @@ class MobileControlActivity : Activity() {
             "Accessibility control: enabled and connected"
         } else if (ChatWorkMobileControlService.enabled(this)) {
             "Accessibility permission is enabled. Waiting for Android to connect the service."
+        } else if (!JarvisAccessibilityDisclosure.isAccepted(this)) {
+            "Accessibility control: not ready. Tap Enable / Review Accessibility permission, accept the explanation, then enable ChatWork in Android Accessibility settings."
         } else {
-            "Accessibility control: disabled"
+            "Accessibility control: disabled. Enable ChatWork JARVIS Mobile Control in Android Settings > Accessibility."
         }
     }
 
