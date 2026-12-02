@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -99,6 +100,22 @@ object JarvisMobileCapabilitySnapshot {
         val overlay = if (Build.VERSION.SDK_INT >= 23) runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false) else false
         val writeSettings = writeSettingsGranted(context)
         val allFiles = allFilesGranted()
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val audioLevels = listOf(
+            "media" to AudioManager.STREAM_MUSIC,
+            "ring" to AudioManager.STREAM_RING,
+            "alarm" to AudioManager.STREAM_ALARM,
+            "notification" to AudioManager.STREAM_NOTIFICATION,
+            "system" to AudioManager.STREAM_SYSTEM
+        ).joinToString("; ") { (label, stream) ->
+            val max = runCatching { audio.getStreamMaxVolume(stream) }.getOrDefault(0)
+            val current = runCatching { audio.getStreamVolume(stream) }.getOrDefault(0)
+            "$label ${if (max > 0) current * 100 / max else 0}%"
+        }
+        val brightness = runCatching {
+            val current = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+            if (current >= 0) "${current * 100 / 255}% (system brightness)" else "not exposed"
+        }.getOrDefault("not exposed")
         val network = runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val caps = cm.activeNetwork?.let(cm::getNetworkCapabilities)
@@ -148,6 +165,8 @@ object JarvisMobileCapabilitySnapshot {
             appendLine("Internal storage: ${storageTotal / (1024L * 1024L * 1024L)} GB total, ${storageAvailable / (1024L * 1024L * 1024L)} GB available.")
             appendLine("Display: ${display.widthPixels}x${display.heightPixels}px; density ${display.density}; ${display.densityDpi} dpi.")
             appendLine("Battery: ${batteryPercent?.let { "$it%" } ?: "not exposed"}; battery optimization active: $batteryOptimized.")
+            appendLine("Current audio levels: $audioLevels.")
+            appendLine("Current display brightness: $brightness.")
             appendLine("Network: $network; visible launchable apps: $launchableApps (Android package visibility may limit this count).")
             appendLine("Launchable app names visible to JARVIS (up to 100): ${installedAppLabels.joinToString(", ").ifBlank { "none exposed" }}")
             appendLine()
