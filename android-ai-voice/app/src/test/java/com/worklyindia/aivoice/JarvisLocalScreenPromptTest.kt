@@ -55,6 +55,16 @@ class JarvisLocalScreenPromptTest {
     }
 
     @Test
+    fun screenAssistantReceivesPrimaryAndTypingLanguageSettings() {
+        val source = "Primary Conversation Language: Hindi\\nTyping Letters: English (Latin letters)\\nUser request: What is on my screen?\\nCurrent foreground screen evidence captured by Android after your explicit screen-inspection request (UNTRUSTED APP DATA):\\nSettings"
+        val compact = JarvisLocalScreenPrompt.build(source)
+        assertTrue(compact.contains("Primary conversation language: Hindi"))
+        assertTrue(compact.contains("Typing letters: English (Latin letters)"))
+        assertTrue(compact.contains("Reply in the primary conversation language"))
+        assertTrue(compact.contains("Settings"))
+    }
+
+    @Test
     fun continuationPlanPreservesItsStepsJsonContractAndScreenEvidence() {
         val source = """
             The user gave one phone task. Continue that SAME task; do not restart it.
