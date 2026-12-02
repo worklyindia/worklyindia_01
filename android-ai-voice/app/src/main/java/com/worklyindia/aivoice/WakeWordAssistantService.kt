@@ -196,9 +196,15 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 val queuedBargeIn = pendingBargeInSamples
-                val count = if (queuedBargeIn == null) activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) else 0
-                if (queuedBargeIn == null && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    throw IllegalStateException("Android microphone recorder is no longer in RECORDING state.")
+                // AudioRecord can leave RECORDING state after an OEM/audio-route
+                // interruption. Feed that condition into the same bounded reconnect
+                // path as a negative read result instead of terminating the service.
+                val recorderInvalid = queuedBargeIn == null &&
+                    activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING
+                val count = when {
+                    queuedBargeIn != null -> 0
+                    recorderInvalid -> AudioRecord.ERROR_INVALID_OPERATION
+                    else -> activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 }
                 if (queuedBargeIn == null && count == 0) {
                     // A zero-length blocking read is not silence (silence arrives as PCM
