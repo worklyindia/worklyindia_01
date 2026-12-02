@@ -451,12 +451,9 @@ class WakeWordAssistantService : Service() {
                         } else if (detected != "BARGE_IN" && !continuousConversation) {
                             // A wake-word-only utterance is a valid conversational turn:
                             // acknowledge it aloud instead of silently timing out.
-                            val acknowledgement = when (jarvisConfig.primaryLanguage.lowercase(Locale.ROOT)) {
-                                "hi", "hindi" -> "जी, मैं सुन रहा हूँ। बताइए, क्या मदद चाहिए?"
-                                "gu", "gujarati" -> "હા, હું સાંભળી રહ્યો છું. કહો, શું મદદ કરું?"
-                                "hinglish" -> "Haan, main sun raha hoon. Bataiye, kya help chahiye?"
-                                else -> "Yes, I'm listening. How can I help?"
-                            }
+                            // Keep the wake-word acknowledgement short, friendly and consistent
+                            // across configured languages, as requested by the user.
+                            val acknowledgement = "Yes boss! Bataiye, kya karna hai?"
                             publishVoicePreview("REPLY", acknowledgement)
                             updateNotification("JARVIS is listening for your command…")
                             withBargeInMonitor(activeAudio, session) {
