@@ -201,7 +201,7 @@ class WakeWordAssistantService : Service() {
                 }
                 val queuedBargeIn = pendingBargeInSamples
                 val count = if (queuedBargeIn == null) activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) else 0
-                if (queuedBargeIn == null && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                if (queuedBargeIn == null && micEnabled && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IllegalStateException("Android microphone recorder is no longer in RECORDING state.")
                 }
                 if (queuedBargeIn == null && count == 0) {
@@ -215,6 +215,7 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 if (count > 0) consecutiveEmptyReads = 0
+                if (queuedBargeIn == null && count < 0 && !micEnabled) continue
                 if (queuedBargeIn == null && count < 0) {
                     // Android can invalidate AudioRecord after an input-route change,
                     // Bluetooth handoff or temporary microphone interruption. Recover
