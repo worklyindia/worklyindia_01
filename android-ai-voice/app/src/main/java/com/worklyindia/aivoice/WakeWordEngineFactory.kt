@@ -1,8 +1,6 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
-import edu.cmu.pocketsphinx.Decoder
-import edu.cmu.pocketsphinx.Hypothesis
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -14,12 +12,10 @@ import java.util.Locale
 import java.util.zip.ZipInputStream
 
 /**
- * On-device wake-word engines. Exactly one selected engine is opened per session.
- * Vosk remains the default; PocketSphinx is the Hark-compatible second option.
+ * On-device JARVIS wake-word engine. Vosk English is the sole supported engine.
  */
 object WakeWordEngineFactory {
     const val DEFAULT_MODEL_ID = "chatwork-wake-word-vosk-en"
-    const val POCKETSPHINX_MODEL_ID = "chatwork-wake-word-pocketsphinx-en"
     const val SAMPLE_RATE = 16_000
     const val WAKE_PHRASE = "JARVIS"
 
@@ -60,41 +56,15 @@ object WakeWordEngineFactory {
         }
     }
 
-    private class PocketSphinxSession(
-        private val decoder: Decoder,
-        private val wakePhrase: String
-    ) : WakeSession {
-        override fun accept(samples: ShortArray, count: Int): String? {
-            require(count in 1..samples.size) { "Invalid microphone sample count: $count" }
-            check(decoder.processRaw(samples, count.toLong(), false, false) >= 0) {
-                "PocketSphinx could not process microphone audio."
-            }
-            val text = runCatching { decoder.hyp()?.hypstr.orEmpty() }.getOrDefault("")
-            return text.takeIf { matchesWakePhrase(it, wakePhrase) }
-        }
-
-        override fun reset() {
-            runCatching { decoder.endUtt() }
-            decoder.startUtt()
-        }
-
-        override fun close() {
-            runCatching { decoder.endUtt() }
-            runCatching { decoder.delete() }
-        }
-    }
-
-    fun supportedModelIds(): List<String> = listOf(DEFAULT_MODEL_ID, POCKETSPHINX_MODEL_ID)
+    fun supportedModelIds(): List<String> = listOf(DEFAULT_MODEL_ID)
 
     fun modelDisplayName(modelId: String): String = when (modelId) {
         DEFAULT_MODEL_ID -> "Vosk English"
-        POCKETSPHINX_MODEL_ID -> "PocketSphinx English · Hark"
         else -> "Unknown wake-word engine"
     }
 
     fun modelPack(modelId: String): SpeechModelCatalog.Pack = when (modelId) {
         DEFAULT_MODEL_ID -> SpeechModelCatalog.chatWorkWakeWord()
-        POCKETSPHINX_MODEL_ID -> SpeechModelCatalog.pocketSphinxWakeWord()
         else -> throw IllegalArgumentException("Unsupported JARVIS wake-word model: $modelId")
     }
 
@@ -110,7 +80,6 @@ object WakeWordEngineFactory {
                 isCompatibleVoskDirectory(dir) ||
                     File(downloadDir, ARCHIVE_NAME).let { it.isFile && it.length() == 41_205_931L }
             }
-            POCKETSPHINX_MODEL_ID -> isCompatiblePocketSphinxDirectory(downloadDir)
             else -> false
         }
     }
@@ -127,7 +96,6 @@ object WakeWordEngineFactory {
         }
         return when (modelId) {
             DEFAULT_MODEL_ID -> openVosk(manager, pack, normalizedPhrase)
-            POCKETSPHINX_MODEL_ID -> openPocketSphinx(manager, pack, normalizedPhrase)
             else -> error("Unsupported JARVIS wake-word model.")
         }
     }
@@ -153,60 +121,6 @@ object WakeWordEngineFactory {
         }
     }
 
-    private fun openPocketSphinx(
-        manager: SpeechPackDownloadManager,
-        pack: SpeechModelCatalog.Pack,
-        phrase: String
-    ): Session {
-        val root = manager.modelDirectory(pack)
-        check(isCompatiblePocketSphinxDirectory(root)) {
-            "The PocketSphinx English model is incomplete. Delete it and download it again."
-        }
-        val acoustic = File(root, "models/en-us-ptm")
-        val sourceDictionary = File(root, "models/lm/words.dic")
-        val runtimeDirectory = File(root, "runtime").apply { mkdirs() }
-        val dictionary = File(runtimeDirectory, "words.dic")
-        sourceDictionary.copyTo(dictionary, overwrite = true)
-        // JARVIS is a product wake phrase and may not be present in every upstream CMU dictionary revision.
-        val dictionaryText = dictionary.readText(Charsets.UTF_8)
-        if (!Regex("(?im)^JARVIS\\s").containsMatchIn(dictionaryText)) {
-            dictionary.appendText("JARVIS JH AA R V IH S\\n", Charsets.UTF_8)
-        }
-        // PocketSphinx's SWIG-generated Decoder JNI methods are not self-loading.
-        // Load the AAR's native bridge explicitly before the first native call.
-        try {
-            System.loadLibrary("pocketsphinx_jni")
-        } catch (error: UnsatisfiedLinkError) {
-            throw IllegalStateException(
-                "PocketSphinx native runtime is missing for ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "this device"}. " +
-                    "Reinstall the latest ChatWork build with the PocketSphinx ARM64 runtime.",
-                error
-            )
-        }
-        val config = Decoder.defaultConfig()
-        config.setString("-hmm", acoustic.absolutePath)
-        config.setString("-dict", dictionary.absolutePath)
-        config.setFloat("-samprate", SAMPLE_RATE.toDouble())
-
-        // Configure PocketSphinx keyword spotting explicitly while retaining a permissive
-        // posterior threshold; overly large thresholds can prevent normal speech
-        // from being accepted as the wake phrase.
-        val tuning = HarkKeywordTuning.DEFAULT
-        config.setFloat("-kws_threshold", tuning.threshold.toDouble())
-        config.setFloat("-kws_plp", tuning.phoneLoopProbability.toDouble())
-        config.setInt("-kws_delay", tuning.delayFrames)
-        val decoder = Decoder(config)
-        return try {
-            decoder.setKeyphrase("chatwork_wake_word", phrase)
-            decoder.setSearch("chatwork_wake_word")
-            decoder.startUtt()
-            Session(PocketSphinxSession(decoder, phrase))
-        } catch (error: Throwable) {
-            runCatching { decoder.delete() }
-            throw error
-        }
-    }
-
     fun normalizePhrase(value: String): String =
         value.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
 
@@ -216,39 +130,12 @@ object WakeWordEngineFactory {
             normalized.startsWith("$wakePhrase ") || normalized.endsWith(" $wakePhrase")
     }
 
-    /**
-     * Permissive PocketSphinx keyword threshold for a single-word wake phrase. Higher values are stricter and can suppress valid detections.
-     * Threshold, phone-loop probability and delay must be tuned together; setting
-     * only -kws_threshold does not reproduce Hark's recognizer configuration.
-     */
-    private data class HarkKeywordTuning(
-        val threshold: Float,
-        val phoneLoopProbability: Float,
-        val delayFrames: Int
-    ) {
-        companion object {
-            val DEFAULT = HarkKeywordTuning(
-                threshold = 1e-20f,
-                phoneLoopProbability = 0.9f,
-                delayFrames = 40
-            )
-        }
-    }
-
     private fun isCompatibleVoskDirectory(dir: File): Boolean =
         File(dir, "am/final.mdl").isFile &&
             File(dir, "conf/mfcc.conf").isFile &&
             File(dir, "graph/HCLr.fst").isFile &&
             File(dir, "graph/Gr.fst").isFile &&
             File(dir, "graph/phones/word_boundary.int").isFile
-
-    private fun isCompatiblePocketSphinxDirectory(root: File): Boolean =
-        File(root, "models/en-us-ptm/mdef").isFile &&
-            File(root, "models/en-us-ptm/means").isFile &&
-            File(root, "models/en-us-ptm/variances").isFile &&
-            File(root, "models/en-us-ptm/sendump").isFile &&
-            File(root, "models/en-us-ptm/feat.params").isFile &&
-            File(root, "models/lm/words.dic").isFile
 
     private fun installArchive(downloadDir: File, modelDir: File) {
         if (isCompatibleVoskDirectory(modelDir)) return
