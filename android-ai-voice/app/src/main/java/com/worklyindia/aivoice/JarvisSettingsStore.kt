@@ -136,14 +136,21 @@ object JarvisSettingsStore {
   // Cloud API providers are the primary brain for all tasks, including explicit
   // screen inspection. The selected local model remains the final fallback or
   // offline route; OCR evidence alone never forces local-only inference.
-  if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
-  check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
+  // Prefer the configured API Manager provider chain. If it is empty, preserve
+  // the legacy Gemini/Groq API path even when a local model is selected; local AI
+  // is only the fallback after the configured cloud provider fails or is offline.
+  if(JarvisApiStore.entries(c).isNotEmpty()) return JarvisApiStore.generateReply(c,prompt,localId)
+  if(cfg.apiKey.isBlank()) {
+   check(localId!=null){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup, or select a downloaded local model."}
+   return JarvisApiStore.generateReply(c,prompt,localId)
+  }
   val gem=cfg.provider=="gemini"
   val providerId=if(gem)"gemini" else "groq"
   val cooldownPrefs=c.getSharedPreferences("chatwork_jarvis_api_manager",Context.MODE_PRIVATE)
   val cooldownUntil=cooldownPrefs.getLong("cooldown_"+providerId,0L)
-  check(cooldownUntil<=System.currentTimeMillis()) {
-   "${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire."
+  if(cooldownUntil>System.currentTimeMillis()) {
+   if(localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
+   error("${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire.")
   }
   val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   var h:HttpURLConnection?=null
@@ -178,6 +185,7 @@ object JarvisSettingsStore {
    val retryAfterSeconds=retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
    val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
    if(effectiveCooldown>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+effectiveCooldown).apply()
+   if(localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
    throw error
   }finally{h?.disconnect()}
  }
