@@ -34,15 +34,6 @@ class QwenModelManager(context: Context) {
     // Local language models are separate downloadable choices. A model becomes selectable only after its local inference smoke test passes.
     val models = listOf(
         Model(
-            "bharat-tiny-llm-1-5b-q4km",
-            "Bharat-Tiny-LLM 1.5B Q4_K_M · Hindi/Hinglish",
-            1_120_000_000L,
-            "https://huggingface.co/eulogik/Bharat-Tiny-LLM-GGUF/resolve/main/bharat-tiny-llm-q4_k_m.gguf",
-            "bharat-tiny-llm-q4_k_m.gguf",
-            1_536L * 1024 * 1024,
-            repository = "eulogik/Bharat-Tiny-LLM-GGUF"
-        ),
-        Model(
             "qwen3-4b-q4km",
             "Qwen3-4B Q4_K_M",
             2_500_000_000L,
@@ -56,11 +47,8 @@ class QwenModelManager(context: Context) {
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
     fun recommendedModel(availableRam: Long): Model =
         models.firstOrNull { isSupported(it, availableRam) } ?: models.first()
-    // Bharat-Tiny-LLM is a 1.12 GB Q4 checkpoint. Keep 1.5 GB free before
-    // attempting it so Android has headroom for the llama.cpp context and UI.
     fun requiredAvailableRam(model: Model): Long =
-        if (model.id == "bharat-tiny-llm-1-5b-q4km") maxOf(model.minFreeRam, 1_536L * 1024 * 1024)
-        else requiredQwenAvailableRam(model.size, model.minFreeRam)
+        requiredQwenAvailableRam(model.size, model.minFreeRam)
 
     fun isSupported(model: Model, availableRam: Long) = availableRam >= requiredAvailableRam(model)
 
@@ -360,6 +348,31 @@ class QwenModelManager(context: Context) {
     @Synchronized
     fun removeLegacyModels(): Boolean {
         if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) return false
+        // Remove the retired Bharat-Tiny-LLM model once. Only its exact app-managed
+        // download/update filenames and DownloadManager IDs are touched.
+        if (!prefs.getBoolean("bharat_tiny_model_removed_v1", false)) {
+            val retiredId = "bharat-tiny-llm-1-5b-q4km"
+            val retiredFile = "bharat-tiny-llm-q4_k_m.gguf"
+            val retiredDownload = prefs.getLong("download_" + retiredId, -1L)
+            val retiredUpdate = prefs.getLong("update_download_" + retiredId, -1L)
+            if (retiredDownload > 0) dm.remove(retiredDownload)
+            if (retiredUpdate > 0) dm.remove(retiredUpdate)
+            listOf(retiredFile, "$retiredFile.update", "$retiredFile.previous").forEach { name ->
+                val target = File(dir, name)
+                if (target.exists() && !target.delete()) return false
+            }
+            if (JarvisSettingsStore.selectedLocalQwenModel(app) == retiredId) {
+                runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+            }
+            val retiredPrefs = prefs.edit()
+            listOf("download_", "installed_at_", "tested_", "test_result_", "installed_revision_",
+                "update_download_", "update_revision_", "update_sha_", "update_size_",
+                "update_tested_", "update_note_").forEach { prefix -> retiredPrefs.remove(prefix + retiredId) }
+            if (prefs.getString("selected_model_id", null) == retiredId) retiredPrefs.remove("selected_model_id")
+            check(retiredPrefs.putBoolean("bharat_tiny_model_removed_v1", true).commit()) {
+                "Could not save retired Bharat-Tiny cleanup state."
+            }
+        }
         // Remove the retired Gemma E2B model once, including its exact app-managed
         // download/update files and stale selection metadata. Never scan or delete user files.
         if (!prefs.getBoolean("gemma4_model_removed_v1", false)) {
