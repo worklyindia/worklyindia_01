@@ -129,8 +129,8 @@ class JarvisAdvancedCorePolicyTest {
     }
 
     @Test fun selectedLocalModelIsPlacedAfterAllSavedApiProviders() {
-        assertEquals(3, resolveLocalFallbackPosition(providerCount = 3, localSelected = true, requestedPosition = 3))
-        assertEquals(null, resolveLocalFallbackPosition(providerCount = 3, localSelected = false, requestedPosition = 3))
+        assertEquals(3, resolveLocalFallbackPosition(providerCount = 3, localSelected = true, requestedPosition = 3) ?: -1)
+        assertNull(resolveLocalFallbackPosition(providerCount = 3, localSelected = false, requestedPosition = 3))
     }
 
     @Test fun modelRoutingAdaptsToTaskNetworkRamAndThermalBudget() {
