@@ -477,7 +477,7 @@ object MobileActionEngine {
                 return results.joinToString(" ").ifBlank { "JARVIS task paused for your new instruction." }
             }
             JarvisAgentTaskManager.markStepRunning(context, index)
-            val screen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
+            var screen = MobileControlServiceRegistry.service?.describeActiveScreen().orEmpty()
             val progress = JarvisAgentTaskManager.current(context)?.steps
                 ?.filter { it.state == JarvisAgentTaskManager.StepState.SUCCEEDED }
                 ?.joinToString("\n") { it.result }.orEmpty()
