@@ -1,6 +1,12 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
 import java.util.Locale
 
 /**
@@ -13,6 +19,8 @@ object JarvisVoiceMemory {
     private const val PENDING_CLEAR = "voice_pending_clear"
     private const val LAST_SAVED = "voice_last_saved"
     private const val PROFILE_NAME = "profile_name"
+    private const val PROFILE_NAME_USER_ID = "profile_name_user_id"
+    private const val PROFILE_NAME_SYNC_BLOCKED_USER = "profile_name_sync_blocked_user"
     private const val MAX_ITEMS = 100
     private const val MAX_ITEM_CHARS = 500
     private const val MAX_CONTEXT_CHARS = 3500
@@ -42,7 +50,9 @@ object JarvisVoiceMemory {
 
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
-                prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME).putBoolean(PENDING_CLEAR, false).commit().also { check(it) { "Could not clear JARVIS memories." } }
+                prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME)
+                    .putString(PROFILE_NAME_SYNC_BLOCKED_USER, authenticatedUserId(context) ?: "*")
+                    .putBoolean(PENDING_CLEAR, false).commit().also { check(it) { "Could not clear JARVIS memories." } }
                 if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
                 return "All saved JARVIS memories have been cleared from this phone."
             }
@@ -89,7 +99,9 @@ object JarvisVoiceMemory {
             val oldCount = items.size
             if (target.equals("my name", true) || target.equals("name", true)) {
                 val hadName = prefs.contains(PROFILE_NAME)
-                check(prefs.edit().remove(PROFILE_NAME).commit()) { "Could not forget the saved name." }
+                check(prefs.edit().remove(PROFILE_NAME)
+                    .putString(PROFILE_NAME_SYNC_BLOCKED_USER, authenticatedUserId(context) ?: "*")
+                    .commit()) { "Could not forget the saved name." }
                 return if (hadName) "I removed your saved name from JARVIS memory." else "I don't have a saved name to remove."
             }
             if (target.equals("last thing", true) || target.equals("last memory", true) || target.equals("that", true)) {
@@ -127,6 +139,54 @@ object JarvisVoiceMemory {
         return result.toString()
     }
 
+    /**
+     * Best-effort import of the signed-in user's own profile name. Uses the current
+     * authenticated session and the profiles table's RLS; never uses a service key.
+     * A user-requested forget blocks re-import for that same account.
+     */
+    fun syncProfileNameFromAccount(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val token = SecureDeviceTokenStore.readAccessToken(context) ?: return false
+        val userId = authenticatedUserId(token) ?: return false
+        if (prefs.getString(PROFILE_NAME_SYNC_BLOCKED_USER, null) in setOf(userId, "*")) return false
+        val existingName = prefs.getString(PROFILE_NAME, null)
+        val savedForUser = prefs.getString(PROFILE_NAME_USER_ID, null)
+        if (!existingName.isNullOrBlank() && (savedForUser == null || savedForUser == userId)) return true
+        val encodedUserId = URLEncoder.encode(userId, Charsets.UTF_8.name())
+        val url = URL(BuildConfig.SUPABASE_URL.trimEnd('/') +
+            "/rest/v1/profiles?select=full_name&user_id=eq.$encodedUserId&limit=1")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 3_500
+            readTimeout = 3_500
+            setRequestProperty("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            if (connection.responseCode !in 200..299) return false
+            val rows = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            val name = rows.optJSONObject(0)?.optString("full_name")?.trim().orEmpty()
+            if (name.isBlank() || name.length > 100) return false
+            check(prefs.edit().putString(PROFILE_NAME, name).putString(PROFILE_NAME_USER_ID, userId).commit()) {
+                "Could not persist the signed-in profile name."
+            }
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun authenticatedUserId(context: Context): String? =
+        SecureDeviceTokenStore.readAccessToken(context)?.let(::authenticatedUserId)
+
+    private fun authenticatedUserId(accessToken: String): String? = runCatching {
+        val payload = accessToken.split('.').getOrNull(1) ?: return null
+        val decoded = Base64.decode(payload, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        JSONObject(String(decoded, Charsets.UTF_8)).optString("sub").takeIf { it.isNotBlank() }
+    }.getOrNull()
     fun allItems(context: Context): List<String> = readItems(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
 
     private fun readItems(prefs: android.content.SharedPreferences): List<String> =
