@@ -1097,8 +1097,33 @@ ${screen.take(6000)}
         afterScreen: String,
         dispatchResult: String
     ): Boolean? {
-        if (afterScreen.isBlank() && action.type != "copy_text") return null
+        if (afterScreen.isBlank() && action.type !in setOf("copy_text", "set_volume", "set_brightness")) return null
         when (action.type) {
+            "set_volume" -> {
+                val stream = when (action.target.lowercase(Locale.ROOT)) {
+                    "media" -> AudioManager.STREAM_MUSIC
+                    "ring" -> AudioManager.STREAM_RING
+                    "alarm" -> AudioManager.STREAM_ALARM
+                    "notification" -> AudioManager.STREAM_NOTIFICATION
+                    "system" -> AudioManager.STREAM_SYSTEM
+                    else -> return null
+                }
+                val percent = action.value.toIntOrNull() ?: return null
+                val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return null
+                val max = audio.getStreamMaxVolume(stream)
+                val expected = ((percent / 100f) * max).toInt().coerceIn(0, max)
+                val actual = runCatching { audio.getStreamVolume(stream) }.getOrNull()
+                JarvisActionEvidenceVerifier.verifyIntegerState(expected, actual)?.let { return it }
+            }
+            "set_brightness" -> {
+                if (!Settings.System.canWrite(context)) return null
+                val percent = action.value.toIntOrNull() ?: return null
+                val expected = (percent * 255 / 100).coerceIn(0, 255)
+                val actual = runCatching {
+                    Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+                }.getOrNull()?.takeIf { it >= 0 }
+                JarvisActionEvidenceVerifier.verifyIntegerState(expected, actual)?.let { return it }
+            }
             "copy_text" -> {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     ?: return null
