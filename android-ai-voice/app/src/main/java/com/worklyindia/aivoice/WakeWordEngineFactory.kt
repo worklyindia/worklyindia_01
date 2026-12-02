@@ -188,10 +188,9 @@ object WakeWordEngineFactory {
         config.setString("-dict", dictionary.absolutePath)
         config.setFloat("-samprate", SAMPLE_RATE.toDouble())
 
-        // Match Hark's PocketSphinx keyword-spotting setup instead of relying on
-        // PocketSphinx defaults. The old integration only set kws_threshold and
-        // silently inherited kws_plp/kws_delay, which made its behaviour differ
-        // from the upstream Hark listener.
+        // Configure PocketSphinx keyword spotting explicitly while retaining a permissive
+        // posterior threshold; overly large thresholds can prevent normal speech
+        // from being accepted as the wake phrase.
         val tuning = HarkKeywordTuning.DEFAULT
         config.setFloat("-kws_threshold", tuning.threshold.toDouble())
         config.setFloat("-kws_plp", tuning.phoneLoopProbability.toDouble())
@@ -218,7 +217,7 @@ object WakeWordEngineFactory {
     }
 
     /**
-     * Hark's KeywordTuning default (sensitivity 4) for a single-word wake phrase.
+     * Permissive PocketSphinx keyword threshold for a single-word wake phrase. Higher values are stricter and can suppress valid detections.
      * Threshold, phone-loop probability and delay must be tuned together; setting
      * only -kws_threshold does not reproduce Hark's recognizer configuration.
      */
@@ -229,7 +228,7 @@ object WakeWordEngineFactory {
     ) {
         companion object {
             val DEFAULT = HarkKeywordTuning(
-                threshold = 1e-3f,
+                threshold = 1e-20f,
                 phoneLoopProbability = 0.9f,
                 delayFrames = 40
             )
