@@ -348,7 +348,7 @@ class WakeWordAssistantService : Service() {
                             // Explicit user corrections update only local aggregate feedback counters.
                             JarvisSelfImprovement.recordCorrection(this, userText)
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
-                            // Let the owner open editable role/rule settings by voice.
+                            // Automatically retain clear first-person dated experiences (for example, “aaj main Ahmedabad gaya tha”).\n                            runCatching { JarvisAutoEpisodicMemory.observe(this, userText) }\n                                .onFailure { JarvisErrorReporter.report(this, it, "episodic_memory_persist") }\n                            // Let the owner open editable role/rule settings by voice.
                             val roleRulesResult = if (memoryResult == null) JarvisRoleRules.handleVoiceCommand(this, userText) else null
                             // Built-in intelligence must work even when Personal Memory is empty or disabled.
                             val awayModeResult = if (memoryResult == null && roleRulesResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
@@ -406,6 +406,7 @@ class WakeWordAssistantService : Service() {
                                 updateNotification("JARVIS is checking current information and sources…")
                                 val researchContext = listOf(
                                     JarvisVoiceMemory.context(this, userText),
+                                    JarvisAutoEpisodicMemory.context(this, userText),
                                     JarvisPersonalLearning.context(this),
                                     JarvisSelfImprovement.context(this),
                                     JarvisRoleRules.promptContext(this),
@@ -429,13 +430,14 @@ class WakeWordAssistantService : Service() {
                             val answerText = memoryResult ?: roleRulesResult ?: awayModeResult ?: actionResult ?: researchResult ?: teamResult ?: run {
                                 updateNotification("JARVIS is thinking with ${jarvisConfig.provider.uppercase(Locale.ROOT)}…")
                                 val memoryContext = JarvisVoiceMemory.context(this, userText)
+                                val episodicContext = JarvisAutoEpisodicMemory.context(this, userText)
                                 val knowledgeContext = JarvisKnowledgeRetrieval.context(this, userText)
                                 val learnedContext = JarvisPersonalLearning.context(this)
                                 val improvementContext = JarvisSelfImprovement.context(this)
                                 val roleAndRules = JarvisRoleRules.promptContext(this)
                                 val deviceContext = "LIVE ANDROID PERMISSIONS AND CAPABILITY SELF-AWARENESS (read at this turn):\n$deviceCapabilityContext\n\nTeach the user how to enable a missing permission only when the requested task needs it. Name the exact permission/service, explain what it enables and its privacy impact, then direct them to ChatWork → JARVIS System Permissions. Never say access is granted unless the live status says so. Distinguish app capability from permission readiness and platform restrictions."
                                 val moodContext = JarvisMoodContinuity.promptContext(this)
-                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules, deviceContext, moodContext).filter { it.isNotBlank() }.joinToString("\n")
+                                val allMemoryContext = listOf(memoryContext, episodicContext, knowledgeContext, learnedContext, improvementContext, roleAndRules, deviceContext, moodContext).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 withBargeInMonitor(activeAudio, session) {
