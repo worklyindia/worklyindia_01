@@ -445,6 +445,8 @@ class WorklyAccountActivity : Activity() {
         SecureDeviceTokenStore.save(this, deviceToken)
         // Account pairing registers this phone but never silently enables the
         // background voice relay or community-worker processing.
+        getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false).apply()
         getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
             .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, false).apply()
         runCatching { VoiceRelayApi.setWorkerState(deviceToken, false, org.json.JSONArray()) }
