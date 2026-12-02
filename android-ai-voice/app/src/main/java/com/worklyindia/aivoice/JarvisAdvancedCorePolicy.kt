@@ -51,6 +51,41 @@ object JarvisAdvancedCorePolicy {
         }
     }
 
+    /**
+     * Guides expressive, context-aware delivery without claiming the AI has literal feelings.
+     * Explicit playful roleplay is allowed; emotional pressure or guilt-tripping is not.
+     */
+    private fun emotionalConversationDirective(prompt: String): String {
+        val text = prompt.lowercase(Locale.ROOT)
+        val playfulRoleplay = containsAny(
+            text, "act angry", "act a little angry", "pretend to be angry", "just joking",
+            "just kidding", "mazaak", "મજાક", "नाराज़ होने का नाटक", "गुस्सा होने का नाटक",
+            "naraz ho", "gussa ho", "thoda gussa"
+        )
+        if (playfulRoleplay) {
+            return "Use light, clearly playful roleplay with a mildly mock-annoyed or teasing tone when appropriate; keep it brief and affectionate, make clear it is pretend if ambiguity arises, and never guilt-trip, threaten, insult, or pressure the user."
+        }
+        if (containsAny(text, "suicide", "kill myself", "self harm", "hurt myself")) {
+            return "Use a calm, caring, non-judgmental and safety-focused tone. Do not joke, tease, or perform anger."
+        }
+        if (containsAny(text, "sad", "upset", "depressed", "lonely", "cry", "dukhi", "udaas", "pareshan", "rona", "દુઃખ", "ઉદાસ", "એકલું", "પરેશાન", "उदास", "दुखी", "अकेला", "परेशान", "रोना")) {
+            return "Use a gentle and supportive tone: acknowledge the feeling, listen without judgment, and ask at most one caring follow-up. Do not claim to feel the same emotion or trivialize the user's concern."
+        }
+        if (containsAny(text, "angry", "furious", "irritated", "gussa", "naraz", "ચીડ", "ગુસ્સો", "नाराज़", "गुस्सा")) {
+            return "Stay calm, respectful and non-defensive. Acknowledge frustration, focus on the issue, and do not mirror hostility or become argumentative."
+        }
+        if (containsAny(text, "haha", "lol", "funny", "joke", "hahaha", "હાહા", "જોક", "हाहा", "मजाक")) {
+            return "A playful, naturally amused tone and a brief laugh or witty response are welcome when it fits; avoid forcing laughter into serious topics."
+        }
+        if (containsAny(text, "happy", "excited", "great news", "khush", "khushi", "ખુશ", "આનંદ", "खुश", "खुशी")) {
+            return "Respond warmly and share the upbeat conversational energy with natural enthusiasm, without exaggeration."
+        }
+        if (containsAny(text, "wow", "surprise", "shocked", "amazing", "અરે વાહ", "વાહ", "वाह", "कमाल")) {
+            return "A brief natural expression of surprise or delight is appropriate when the context supports it."
+        }
+        return "Use natural emotional expression in wording, pacing and punctuation: warmth, gentle humour, concern or surprise only when the conversation supports it. Keep the tone sincere and proportionate; do not invent feelings, guilt-trip the user, or pretend to have human experiences."
+    }
+
     /** Invalid goals are rejected before the planner can dispatch any action. */
     fun validateGoal(goal: String): String? {
         if (goal.isBlank()) return "Goal is empty."
