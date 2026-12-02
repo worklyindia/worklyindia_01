@@ -441,6 +441,9 @@ class WorklyAccountActivity : Activity() {
 
     private fun connectAndOpen(accessToken: String, refreshToken: String) {
         SecureDeviceTokenStore.saveAuthSession(this, accessToken, refreshToken)
+        // Re-consent account-scoped cloud sharing after every sign-in/account switch.
+        JarvisPrivacyControls.setApiVaultSyncEnabled(this, false)
+        JarvisPrivacyControls.setDiagnosticsSharingEnabled(this, false)
         val deviceToken = VoiceRelayApi.registerDevice(accessToken, WorkerDeviceMetrics.deviceDisplayName(this))
         SecureDeviceTokenStore.save(this, deviceToken)
         // Account pairing registers this phone but never silently enables the
