@@ -54,3 +54,8 @@ Implementation requirements:
 6. Clearly disclose that transient processing still occurs and that infrastructure providers may process network/operational metadata.
 
 This no-retention policy is a required acceptance criterion, not a claim that the current UI already performs live speech processing. It reduces stored data and privacy risk, but does not remove free-tier compute, bandwidth, concurrency, request-duration or quota limits.
+
+
+## ChatWork privacy and security audit
+
+Read [CHATWORK_PRIVACY_SECURITY_AUDIT_2026-12-02.md](CHATWORK_PRIVACY_SECURITY_AUDIT_2026-12-02.md) before changing permissions, AI routing, Accessibility, microphone/camera, notification access, relay or diagnostic behaviour. The app-specific public policy is [chatwork-privacy.html](../../public/chatwork-privacy.html). The audit lists current data flows, restricted permissions, Google Play blockers and required real-device/network verification.
