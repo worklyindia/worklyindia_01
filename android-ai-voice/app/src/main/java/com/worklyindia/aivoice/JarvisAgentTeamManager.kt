@@ -173,10 +173,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
             "$statusLine $teamLabel. ${outcome.report.take(500)} Agent Team Manager mein poori report dekh sakte hain."
         } catch (error: Exception) {
-            JarvisErrorReporter.report(context, error, "agent_team_manager")
-            val message = error.message ?: error.javaClass.simpleName
-            updateStatus(context, id, "FAILED", "Manager failed: $message")
-            "Agent Manager ko kaam karte waqt dikkat aayi: $message"
+            val recovery = JarvisSelfHealing.recover(context, error, "agent_team_manager")
+            val message = recovery.userMessage
+            updateStatus(context, id, "NEEDS_USER", "Task safely paused for review. $message")
+            "Agent Manager ka task safely pause kar diya. $message"
         }
     }
 
