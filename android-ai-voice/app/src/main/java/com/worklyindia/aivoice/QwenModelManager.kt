@@ -43,24 +43,23 @@ class QwenModelManager(context: Context) {
             repository = "Qwen/Qwen3-4B-GGUF"
         ),
         Model(
-            "gemma4-e2b-qat-q4",
-            "Google Gemma 4 E2B QAT Q4_0 · Experimental",
-            3_349_516_256L,
-            "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf",
-            "gemma-4-E2B_q4_0-it.gguf",
-            2_048L * 1024 * 1024,
-            repository = "google/gemma-4-E2B-it-qat-q4_0-gguf",
-            expectedSha256 = "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+            "bharat-tiny-llm-1-5b-q4km",
+            "Bharat-Tiny-LLM 1.5B Q4_K_M · Hindi",
+            1_120_000_000L,
+            "https://huggingface.co/eulogik/Bharat-Tiny-LLM-GGUF/resolve/main/bharat-tiny-llm-q4_k_m.gguf",
+            "bharat-tiny-llm-q4_k_m.gguf",
+            1_536L * 1024 * 1024,
+            repository = "eulogik/Bharat-Tiny-LLM-GGUF"
         )
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
     fun recommendedModel(availableRam: Long): Model =
         models.firstOrNull { isSupported(it, availableRam) } ?: models.first()
-    // Gemma 4 E2B is a separate experimental 3.35 GB QAT checkpoint. Require
-    // at least 2 GB currently free before attempting it on a 6 GB-class handset.
+    // Bharat-Tiny-LLM is a 1.12 GB Q4 checkpoint. Keep 1.5 GB free before
+    // attempting it so Android has headroom for the llama.cpp context and UI.
     fun requiredAvailableRam(model: Model): Long =
-        if (model.id == "gemma4-e2b-qat-q4") maxOf(model.minFreeRam, 2_048L * 1024 * 1024)
+        if (model.id == "bharat-tiny-llm-1-5b-q4km") maxOf(model.minFreeRam, 1_536L * 1024 * 1024)
         else requiredQwenAvailableRam(model.size, model.minFreeRam)
 
     fun isSupported(model: Model, availableRam: Long) = availableRam >= requiredAvailableRam(model)
@@ -361,6 +360,31 @@ class QwenModelManager(context: Context) {
     @Synchronized
     fun removeLegacyModels(): Boolean {
         if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) return false
+        // Remove the retired Gemma E2B model once, including its exact app-managed
+        // download/update files and stale selection metadata. Never scan or delete user files.
+        if (!prefs.getBoolean("gemma4_model_removed_v1", false)) {
+            val retiredId = "gemma4-e2b-qat-q4"
+            val retiredFile = "gemma-4-E2B_q4_0-it.gguf"
+            val retiredDownload = prefs.getLong("download_" + retiredId, -1L)
+            val retiredUpdate = prefs.getLong("update_download_" + retiredId, -1L)
+            if (retiredDownload > 0) dm.remove(retiredDownload)
+            if (retiredUpdate > 0) dm.remove(retiredUpdate)
+            listOf(retiredFile, "$retiredFile.update", "$retiredFile.previous").forEach { name ->
+                val target = File(dir, name)
+                if (target.exists() && !target.delete()) return false
+            }
+            if (JarvisSettingsStore.selectedLocalQwenModel(app) == retiredId) {
+                runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+            }
+            val retiredPrefs = prefs.edit()
+            listOf("download_", "installed_at_", "tested_", "test_result_", "installed_revision_",
+                "update_download_", "update_revision_", "update_sha_", "update_size_",
+                "update_tested_", "update_note_").forEach { prefix -> retiredPrefs.remove(prefix + retiredId) }
+            if (prefs.getString("selected_model_id", null) == retiredId) retiredPrefs.remove("selected_model_id")
+            check(retiredPrefs.putBoolean("gemma4_model_removed_v1", true).commit()) {
+                "Could not save retired Gemma cleanup state."
+            }
+        }
         if (prefs.getBoolean("legacy_qwen_models_pruned_v1", false)) return true
         val legacy = listOf(
             "0.5b" to "qwen2.5-0.5b-instruct-q4_k_m.gguf",
