@@ -39,7 +39,7 @@ class JarvisSemanticIndexWorker(
             if (JarvisSemanticRuntime.indexAll(applicationContext, chunks, "documents") == null) {
                 return@withContext Result.retry()
             }
-            if (JarvisSemanticRuntime.indexAll(applicationContext, memories, "saved_memories") == null) {
+            if (JarvisSemanticRuntime.indexAll(applicationContext, memories, "personal_memory_search") == null) {
                 return@withContext Result.retry()
             }
             Result.success()
