@@ -405,6 +405,7 @@ class WakeWordAssistantService : Service() {
                             ) {
                                 updateNotification("JARVIS is checking current information and sources…")
                                 val researchContext = listOf(
+                                    JarvisVoiceMemory.context(this, userText),
                                     JarvisPersonalLearning.context(this),
                                     JarvisSelfImprovement.context(this),
                                     JarvisRoleRules.promptContext(this),
