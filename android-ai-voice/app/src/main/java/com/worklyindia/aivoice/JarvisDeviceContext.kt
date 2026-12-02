@@ -75,7 +75,7 @@ object JarvisDeviceContext {
             appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("Battery: ${percent?.let { "$it%" } ?: "Unavailable"}; $chargingText")
             appendLine("Power saver: ${if (powerManager.isPowerSaveMode) "On" else "Off"}")
-            appendLine("Available RAM: ${memory.availMem / (1024L * 1024L)} MB of ${memory.totalMem / (1024L * 1024L)} MB")
+            appendLine("Physical RAM available: ${memory.availMem / (1024L * 1024L)} MB of ${memory.totalMem / (1024L * 1024L)} MB (Android system RAM; storage-backed RAM expansion is not included)")
             appendLine("Network: $network")
             append("Privacy: approximate device context only; no GPS/location, personal contacts, or microphone state is collected here.")
         }
