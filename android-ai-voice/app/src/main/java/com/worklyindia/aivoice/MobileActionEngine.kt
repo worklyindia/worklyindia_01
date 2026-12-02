@@ -1296,7 +1296,7 @@ ${afterScreen.take(4500)}
             .replace(Regex("\\s+"), " ")
             .trim()
         if (!normalized.contains("youtube")) return null
-        val searchMatch = Regex("(?i)\\b(search|find|play|watch|such)\\b").find(normalized)
+        val searchMatch = Regex("(?i)\\b(search|find|play|watch|such|chalao|chala|bajao|sunao|lagao)\\b").find(normalized)
             ?: return null
         val playRequested = isYouTubePlaybackRequest(normalized)
         // Preserve the requested category before "search"; don't search the
