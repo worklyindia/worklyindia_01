@@ -133,13 +133,9 @@ object JarvisSettingsStore {
  @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   val localId=selectedLocalQwenModel(c)
-  if (JarvisLocalScreenPrompt.containsScreenEvidence(prompt) ||
-      JarvisAdvancedCorePolicy.brainDecision(prompt).taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS) {
-   check(localId != null) {
-    "For privacy, JARVIS never sends screen or image content to cloud AI. Download and select a tested local model to analyze this screen."
-   }
-   return JarvisApiStore.generateReply(c, prompt, localId, forceLocalOnly = true).trim()
-  }
+  // Cloud API providers are the primary brain for all tasks, including explicit
+  // screen inspection. The selected local model remains the final fallback or
+  // offline route; OCR evidence alone never forces local-only inference.
   if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini"
