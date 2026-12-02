@@ -368,6 +368,14 @@ class WakeWordAssistantService : Service() {
                                 this, diagnosticsSessionId, userText, actionResult, jarvisConfig.provider,
                                 SystemClock.elapsedRealtime() - actionStartedAt
                             )
+                            // Only independently verifier-backed action success may update local learning.
+                            // The learning store persists aggregate counters only, never command/result text.
+                            if (actionResult != null) {
+                                JarvisSelfImprovement.recordVerifiedOutcome(
+                                    this, userText, actionResult,
+                                    verified = JarvisConversationDiagnostics.isVerifiedActionResult(actionResult)
+                                )
+                            }
                             val teamStartedAt = SystemClock.elapsedRealtime()
                             val teamResult = if (
                                 memoryResult == null && roleRulesResult == null && awayModeResult == null &&
@@ -506,7 +514,12 @@ class WakeWordAssistantService : Service() {
         } catch (error: Exception) {
             JarvisConversationDiagnostics.error(this, diagnosticsSessionId, "wake_word_assistant", error)
             JarvisCrashBreadcrumbs.recordStage(this, "handled_kotlin_exception", error.javaClass.simpleName + ": " + (error.message ?: ""))
-            JarvisErrorReporter.report(this, error, "wake_word_assistant")
+            val recovery = JarvisSelfHealing.recover(this, error, "wake_word_assistant")
+            runCatching {
+                JarvisAgentTaskManager.current(this)?.takeIf {
+                    it.state == JarvisAgentTaskManager.State.RUNNING
+                }?.let { JarvisAgentTaskManager.pause(this, recovery.userMessage) }
+            }
             if (running.get()) {
                 val detail = error.message ?: error.javaClass.simpleName
                 if (!reachedListeningState) {
@@ -526,7 +539,7 @@ class WakeWordAssistantService : Service() {
                 } else {
                     // Once listening has successfully started, preserve the user's
                     // active choice and retry transient runtime/audio interruptions.
-                    publishStatus(STATUS_ERROR, "JARVIS microphone/session error · reconnecting: $detail", detail)
+                    publishStatus(STATUS_ERROR, "JARVIS recovery · reconnecting: ${recovery.userMessage}", detail)
                 }
             }
             running.set(false)
