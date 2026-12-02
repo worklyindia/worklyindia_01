@@ -106,28 +106,42 @@ object JarvisApiStore {
   val failures=mutableListOf<String>()
   fun tryLocal():String {
    val manager=QwenModelManager(c)
-   val model=manager.models.firstOrNull{it.id==localModelId} ?: error("Selected local Qwen model is not in the model catalog.")
-   val file=manager.file(model)
-   check(manager.valid(file,model)){"${model.title} is missing or incomplete. Open Download Models and download it again."}
    val memoryInfo=android.app.ActivityManager.MemoryInfo()
    (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
-   check(manager.isSupported(model,memoryInfo.availMem)) {
-    val requiredGb = manager.requiredAvailableRam(model).toDouble() / (1024.0 * 1024.0 * 1024.0)
-    "Qwen3-4B needs about ${String.format(java.util.Locale.US, "%.1f", requiredGb)} GB of currently available RAM for a safe load attempt. Close background apps or use a cloud provider; the model stays safely stored."
+   val candidates=manager.models
+    .filter { manager.valid(manager.file(it),it) }
+    .sortedWith(compareBy<QwenModelManager.Model> { if(it.id==localModelId) 0 else 1 }.thenByDescending { it.size })
+   check(candidates.isNotEmpty()) {
+    "No downloaded local Qwen model is ready. Download the lightweight Qwen3-0.6B model before turning mobile data off."
    }
-   val engine=OfflineAiEngine()
-   try {
-    check(engine.loadModel(file, c)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
-    val localPrompt = "System: $system\nUser: ${prompt.take((1_700 - system.length).coerceAtLeast(200))}\nAssistant:"
-    return engine.generate(localPrompt)
-   } finally { engine.unload() }
+   val rejected=mutableListOf<String>()
+   for(model in candidates) {
+    if(!manager.isSupported(model,memoryInfo.availMem)) {
+     val requiredGb=manager.requiredAvailableRam(model).toDouble()/(1024.0*1024.0*1024.0)
+     rejected += "${model.title} needs about ${String.format(java.util.Locale.US,"%.1f",requiredGb)} GB free RAM."
+     continue
+    }
+    val engine=OfflineAiEngine()
+    try {
+     check(engine.loadModel(manager.file(model),c)) {
+      "${model.title} could not load. Android may be under memory pressure."
+     }
+     val localPrompt="System: $system\nUser: ${prompt.take((1_700-system.length).coerceAtLeast(200))}\nAssistant:"
+     val answer=engine.generate(localPrompt)
+     rememberLastUsed(c,"local_qwen",model.id)
+     return answer
+    } catch(error:Exception) {
+     rejected += "${model.title}: ${error.message ?: "local inference failed"}"
+    } finally { engine.unload() }
+   }
+   error("No installed local model fits the current RAM budget. " +
+    rejected.joinToString(" ") +
+    " Download Qwen3-0.6B over Wi-Fi for offline replies; your existing Qwen3-4B file is kept safe.")
   }
   val online=hasValidatedInternet(c)
   if(!online) {
    check(localModelId!=null) { "No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline." }
-   val answer=tryLocal()
-   rememberLastUsed(c,"local_qwen",localModelId)
-   return answer
+   return tryLocal()
   }
   // Route by task class and live device budget. An explicit user-selected
   // fallback position always wins; otherwise JARVIS chooses local-first for
@@ -151,9 +165,7 @@ object JarvisApiStore {
   for(slot in 0 until total) {
    if(slot==localAt) {
     try {
-     val answer = tryLocal()
-     rememberLastUsed(c, "local_qwen", localModelId ?: "local")
-     return answer
+     return tryLocal()
     }
     catch(error:Exception) {
      val detail="Local Qwen: "+(error.message ?: "model inference failed").take(220)
