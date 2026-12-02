@@ -9,6 +9,7 @@ object JarvisMoodContinuity {
         NEUTRAL("neutral", "natural", 1.00f, 1.00f),
         HAPPY("happy", "upbeat", 1.04f, 1.04f),
         PLAYFUL("playful", "playful", 1.05f, 1.03f),
+        PLAYFUL_ANGRY("playful_angry", "mock-annoyed and teasing", 0.98f, 0.95f),
         CALM("calm", "calm", 0.96f, 0.98f),
         SAD_SUPPORT("sad_support", "gentle and supportive", 0.94f, 0.97f),
         SURPRISED("surprised", "brightly surprised", 1.03f, 1.02f)
@@ -30,20 +31,23 @@ object JarvisMoodContinuity {
     @Synchronized fun observe(context: Context, userText: String, assistantText: String): State {
         val user = userText.lowercase(Locale.ROOT)
         val answer = assistantText.lowercase(Locale.ROOT)
-        val detected = when {
-            contains(user, "suicide", "kill myself", "self harm", "hurt myself") -> Mood.CALM
-            contains(user, "sad", "upset", "depressed", "lonely", "cry", "dukhi", "udaas", "pareshan", "rona", "ઉદાસ", "દુઃખ", "પરેશાન", "उदास", "दुखी", "परेशान", "रोना") -> Mood.SAD_SUPPORT
-            contains(user, "angry", "furious", "irritated", "gussa", "naraz", "ગુસ્સો", "નારાજ", "गुस्सा", "नाराज़") -> Mood.CALM
-            contains(user, "haha", "lol", "joke", "funny", "mazaak", "મજાક", "हंसी", "मजाक") -> Mood.PLAYFUL
-            contains(user, "happy", "excited", "great news", "khush", "khushi", "ખુશ", "આનંદ", "खुश", "खुशी") -> Mood.HAPPY
-            contains(user, "wow", "amazing", "surprise", "અરે વાહ", "वाह", "कमाल") -> Mood.SURPRISED
-            contains(answer, "haha", "😂", "😄", "😆") -> Mood.PLAYFUL
-            else -> null
-        }
+        val detected = classify(user, answer)
         val previous = current(context)
         val next = if (detected != null) State(detected, 2, 3) else if (previous.turnsRemaining > 1) previous.copy(turnsRemaining = previous.turnsRemaining - 1) else State(Mood.NEUTRAL, 0, 0)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MOOD, next.mood.key).putInt(KEY_INTENSITY, next.intensity).putInt(KEY_TURNS, next.turnsRemaining).apply()
         return next
+    }
+
+    internal fun classify(user: String, answer: String): Mood? = when {
+        contains(user, "suicide", "kill myself", "self harm", "hurt myself") -> Mood.CALM
+        contains(user, "sad", "upset", "depressed", "lonely", "cry", "dukhi", "udaas", "pareshan", "rona", "ઉદાસ", "દુઃખ", "પરેશાન", "उदास", "दुखी", "परेशान", "रोना") -> Mood.SAD_SUPPORT
+        contains(user, "act angry", "pretend angry", "thoda gussa", "mazaak mein gussa", "મજાકમાં ગુસ્સો", "मजाक में गुस्सा") -> Mood.PLAYFUL_ANGRY
+        contains(user, "angry", "furious", "irritated", "gussa", "naraz", "ગુસ્સો", "નારાજ", "गुस्सा", "नाराज़") -> Mood.CALM
+        contains(user, "haha", "lol", "joke", "funny", "mazaak", "મજાક", "हंसी", "मजाक") -> Mood.PLAYFUL
+        contains(user, "happy", "excited", "great news", "khush", "khushi", "ખુશ", "આનંદ", "खुश", "खुशी") -> Mood.HAPPY
+        contains(user, "wow", "amazing", "surprise", "અરે વાહ", "वाह", "कमाल") -> Mood.SURPRISED
+        contains(answer, "haha", "😂", "😄", "😆") -> Mood.PLAYFUL
+        else -> null
     }
 
     fun promptContext(context: Context): String {
