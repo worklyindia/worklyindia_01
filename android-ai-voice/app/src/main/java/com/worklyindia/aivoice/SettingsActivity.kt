@@ -95,7 +95,10 @@ class SettingsActivity : Activity() {
         val connection = card()
         connection.addView(label("Workly India account", 19, primary, true))
         connection.addView(label(if (tokenReady) "✓ Secure account registration active" else "⚠ Sign-in required", 15, if (tokenReady) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true))
-        connection.addView(label("Connection: " + if (online) "Connected" else "Checking / reconnecting", 16, if (online) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true))
+        connection.addView(label(
+            "Connection: " + if (!relayEnabled) "Relay off" else if (online) "Connected" else "Checking / reconnecting",
+            16, if (!relayEnabled) secondary else if (online) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true
+        ))
         connection.addView(label(status, 14, secondary, false))
         connection.addView(label("Last successful relay check: " + if (heartbeat > 0) time(heartbeat) + " (" + age(heartbeat) + ")" else "Not recorded yet", 13, secondary, false))
         connection.addView(label("Transport: outbound HTTPS · Relay: Supabase · Poll interval: 1 second", 12, secondary, false))
