@@ -221,7 +221,13 @@ class SpeechDownloadsActivity : Activity() {
             }
             when (snapshot.state) {
                 QwenModelManager.State.READY -> {
-                    status.visibility = View.GONE
+                    val savedTest = qwenManager.testResult(model)
+                    status.visibility = if (savedTest.isNullOrBlank()) View.GONE else View.VISIBLE
+                    if (!savedTest.isNullOrBlank()) {
+                        status.text = savedTest
+                        status.setTextColor(android.graphics.Color.rgb(35, 135, 75))
+                    }
+                    test.text = "Test Again"
                     action.text = "Delete"
                     action.isEnabled = true
                     action.setOnClickListener {
@@ -243,7 +249,11 @@ class SpeechDownloadsActivity : Activity() {
                 }
                 QwenModelManager.State.NEEDS_TEST -> {
                     status.visibility = View.VISIBLE
-                    status.text = "Download complete · Run the local inference test before this model can be used."
+                    val previousFailure = qwenManager.testResult(model)
+                    status.text = if (previousFailure.isNullOrBlank())
+                        "Download complete · Run the local inference test before this model can be used."
+                    else "Test failed · $previousFailure"
+                    if (!previousFailure.isNullOrBlank()) status.setTextColor(android.graphics.Color.rgb(190, 45, 45))
                     action.text = "Test Model"
                     action.isEnabled = true
                     action.setOnClickListener { runQwenModelTest(model, status, action, test) }
@@ -313,15 +323,17 @@ class SpeechDownloadsActivity : Activity() {
             }
             runCatching { engine.unload() }
             if (result.isSuccess && !result.getOrNull().isNullOrBlank()) {
-                if (isUpdate) qwenManager.markUpdateTested(model, true) else qwenManager.markTested(model, true)
+                if (isUpdate) qwenManager.markUpdateTested(model, true) else qwenManager.markTested(model, true, "✓ Test passed successfully · Model loaded and generated a response on this phone.")
                 runOnUiThread {
-                    status.text = if (isUpdate) "Update passed · checksum, GGUF and local inference verified. Tap Install Update." else "Test passed · Local model load and inference succeeded."
+                    status.text = if (isUpdate) "Update passed · checksum, GGUF and local inference verified. Tap Install Update." else "✓ Test passed successfully · Model loaded and generated a response on this phone."
                     refreshAll()
                 }
             } else {
-                if (isUpdate) qwenManager.markUpdateTested(model, false) else qwenManager.markTested(model, false)
+                val failureMessage = (result.exceptionOrNull()?.message ?: "The model returned an empty response.").replace(Regex("\\s+"), " ").take(260)
+                if (isUpdate) qwenManager.markUpdateTested(model, false) else qwenManager.markTested(model, false, failureMessage)
                 runOnUiThread {
-                    status.text = "Test failed · ${result.exceptionOrNull()?.message ?: "The model returned an empty response."}"
+                    status.text = "Test failed · $failureMessage"
+                    status.setTextColor(android.graphics.Color.rgb(190, 45, 45))
                     trigger.isEnabled = true
                     other.isEnabled = true
                     refreshAll()
