@@ -22,7 +22,7 @@ object JarvisAdvancedCorePolicy {
     fun brainDecision(prompt: String): BrainDecision {
         val text = prompt.lowercase(Locale.ROOT)
         val taskClass = when {
-            containsAny(text, "screenshot", "screen par", "image mein", "photo mein", "read this screen", "ocr", "વિડિઓ", "સ્ક્રીન", "स्क्रीन", "तस्वीर", "छवि") ->
+            containsAny(text, "screenshot", "screen par", "screen inspection", "inspect screen", "read screen", "read this screen", "current foreground screen", "current visible screen", "current phone screen", "screen evidence", "live phone screen inspection", "image mein", "photo mein", "ocr", "વિડિઓ", "સ્ક્રીન", "स्क્રીન", "तस्वीर", "छवि") ->
                 TaskClass.VISUAL_ANALYSIS
             containsAny(text, "whatsapp", "open app", "tap", "click", "send message", "call ", "settings", "bluetooth", "wifi", "फोन", "ऐप खोल", "મેસેજ મોકલ", "એપ ખોલ") ->
                 TaskClass.DEVICE_ACTION
