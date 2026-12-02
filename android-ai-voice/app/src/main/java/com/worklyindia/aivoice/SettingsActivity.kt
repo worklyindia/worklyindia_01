@@ -93,6 +93,73 @@ class SettingsActivity : Activity() {
             }
         })
 
+        val apiVaultEnabled = JarvisPrivacyControls.isApiVaultSyncEnabled(this)
+        val apiVault = card()
+        apiVault.addView(label("Cloud API key backup & sync", 19, primary, true))
+        apiVault.addView(label(
+            if (apiVaultEnabled) "ON · Provider credentials sync with your Workly account's encrypted Supabase vault."
+            else "OFF · API keys stay encrypted on this phone and are not uploaded to Workly's cloud vault.",
+            14, if (apiVaultEnabled) 0xFF22A06B.toInt() else secondary, true
+        ))
+        apiVault.addView(label(
+            "Enabling uploads your saved provider API keys to your Workly account so they can sync across devices. The server encrypts keys using a secret held in Supabase Vault; the phone keeps its own Android Keystore-encrypted copy. If both places have the same provider, this phone's current key wins; cloud-only providers are added.",
+            12, secondary, false
+        ))
+        apiVault.addView(Button(this).apply {
+            text = if (apiVaultEnabled) "Manage / turn off cloud sync" else "Review data use & enable cloud sync"
+            isAllCaps = false
+            setOnClickListener {
+                if (!apiVaultEnabled) {
+                    AlertDialog.Builder(this@SettingsActivity)
+                        .setTitle("Enable cloud API key backup?")
+                        .setMessage("Your saved AI provider API keys and provider settings will be sent over HTTPS to your Workly account's Supabase vault and encrypted server-side. They will be available to your signed-in devices. Workly will not receive your AI conversation content through this vault feature; chat prompts go to the AI provider selected for that request. Enable only if you want cross-device API key sync.")
+                        .setNegativeButton("Keep on this phone", null)
+                        .setPositiveButton("Enable encrypted sync") { _, _ ->
+                            JarvisPrivacyControls.setApiVaultSyncEnabled(this@SettingsActivity, true)
+                            Thread({
+                                runCatching { JarvisApiCloudSync.syncFromCloud(this@SettingsActivity) }
+                                    .onFailure { error ->
+                                        JarvisPrivacyControls.setApiVaultSyncEnabled(this@SettingsActivity, false)
+                                        runOnUiThread {
+                                            android.widget.Toast.makeText(this@SettingsActivity, "Cloud API sync could not be enabled: " + (error.message ?: "sync failed"), android.widget.Toast.LENGTH_LONG).show()
+                                            render()
+                                        }
+                                    }
+                                    .onSuccess { runOnUiThread { render() } }
+                            }, "ChatWork-api-vault-sync").start()
+                        }
+                        .show()
+                } else {
+                    AlertDialog.Builder(this@SettingsActivity)
+                        .setTitle("Turn off cloud API key sync?")
+                        .setMessage("Turning sync off keeps the local encrypted API keys on this phone and prevents future uploads/downloads. Existing cloud copies remain unless you choose Delete cloud copies.")
+                        .setNegativeButton("Cancel", null)
+                        .setNeutralButton("Keep cloud copy & turn off") { _, _ ->
+                            JarvisPrivacyControls.setApiVaultSyncEnabled(this@SettingsActivity, false)
+                            render()
+                        }
+                        .setPositiveButton("Delete cloud copies & turn off") { _, _ ->
+                            Thread({
+                                runCatching { JarvisApiCloudSync.deleteCloudVault(this@SettingsActivity) }
+                                    .onFailure { error ->
+                                        runOnUiThread {
+                                            android.widget.Toast.makeText(this@SettingsActivity, "Cloud copies could not be deleted: " + (error.message ?: "delete failed"), android.widget.Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                    .onSuccess {
+                                        JarvisPrivacyControls.setApiVaultSyncEnabled(this@SettingsActivity, false)
+                                        runOnUiThread {
+                                            android.widget.Toast.makeText(this@SettingsActivity, "Cloud API copies deleted. Local encrypted keys remain on this phone.", android.widget.Toast.LENGTH_LONG).show()
+                                            render()
+                                        }
+                                    }
+                            }, "ChatWork-api-vault-delete").start()
+                        }
+                        .show()
+                }
+            }
+        })
+
         val connection = card()
         connection.addView(label("Workly India account", 19, primary, true))
         connection.addView(label(if (tokenReady) "✓ Secure account registration active" else "⚠ Sign-in required", 15, if (tokenReady) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true))
