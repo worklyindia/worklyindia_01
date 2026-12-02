@@ -12,6 +12,7 @@ object JarvisVoiceMemory {
     private const val ITEMS = "items"
     private const val PENDING_CLEAR = "voice_pending_clear"
     private const val LAST_SAVED = "voice_last_saved"
+    private const val PROFILE_NAME = "profile_name"
     private const val MAX_ITEMS = 100
     private const val MAX_ITEM_CHARS = 500
     private const val MAX_CONTEXT_CHARS = 3500
@@ -21,6 +22,23 @@ object JarvisVoiceMemory {
         if (text.isBlank()) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val normalized = text.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+        if (isJarvisNameQuestion(text)) {
+            val savedName = prefs.getString(PROFILE_NAME, null)
+            return if (savedName.isNullOrBlank()) {
+                "I don't have your name saved yet. Tell me, 'Mera naam ... hai' once and I'll remember it."
+            } else "Your name is $savedName. I have it saved in JARVIS memory."
+        }
+
+        parseJarvisSpokenName(text)?.let { name ->
+            val previous = prefs.getString(PROFILE_NAME, null)
+            if (!name.equals(previous, ignoreCase = true)) {
+                check(prefs.edit().putString(PROFILE_NAME, name).commit()) {
+                    "Could not save your name to JARVIS long-term memory."
+                }
+            }
+            return "Okay, I'll remember your name as $name."
+        }
 
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
@@ -105,4 +123,34 @@ object JarvisVoiceMemory {
 
     private fun readItems(prefs: android.content.SharedPreferences): List<String> =
         prefs.getString(ITEMS, "").orEmpty().split('\n').map { it.trim() }.filter { it.isNotBlank() }
+/** Extract only explicit, high-confidence name statements; never infer a name from a question. */
+internal fun parseJarvisSpokenName(spoken: String): String? {
+    val value = spoken.trim()
+    if (value.isBlank() || isJarvisNameQuestion(value)) return null
+    val patterns = listOf(
+        Regex("""(?iu)^\\s*(?:my\\s+name\\s+is|mera\\s+naam|maru\\s+naam|maaru\\s+naam)\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:hai|he|che)?[.!?।]*\\s*$"""),
+        Regex("""^\\s*मेरा\\s+नाम\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:है|हैं)?[.!?।]*\\s*$"""),
+        Regex("""^\\s*(?:મારું|મારુ)\\s+નામ\\s+([\\p{L}][\\p{L}'’-]*(?:\\s+[\\p{L}][\\p{L}'’-]*){0,2})\\s*(?:છે)?[.!?।]*\\s*$""")
+    )
+    val candidate = patterns.firstNotNullOfOrNull { it.matchEntire(value)?.groupValues?.getOrNull(1) }
+        ?.trim()?.replace(Regex("""\\s+"""), " ")
+        ?: return null
+    if (candidate.length !in 2..60) return null
+    val blocked = setOf("kya", "kaun", "what", "who", "क्या", "कौन", "શું", "શુ", "કોણ")
+    if (candidate.lowercase(Locale.ROOT) in blocked) return null
+    return candidate
 }
+
+internal fun isJarvisNameQuestion(spoken: String): Boolean {
+    val value = spoken.trim().lowercase(Locale.ROOT)
+    return value.contains("what is my name") || value.contains("what's my name") ||
+        value.contains("do you remember my name") || value.contains("tell me my name") ||
+        value.contains("mera naam kya") || value.contains("mera naam bata") ||
+        value.contains("maru naam shu") || value.contains("maru naam su") ||
+        value.contains("મારું નામ શું") || value.contains("મારુ નામ શુ") ||
+        value.contains("મારું નામ કહો") || value.contains("मेरा नाम क्या") ||
+        value.contains("मेरा नाम बताओ") || value.contains("मुझे मेरा नाम बताओ")
+}
+
+}
+
