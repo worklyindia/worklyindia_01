@@ -200,11 +200,11 @@ object JarvisSemanticRuntime {
 
     fun rankTexts(context: Context, query: String, items: List<String>, limit: Int = 8): List<String>? {
         if (items.isEmpty()) {
-            JarvisSemanticMemory(context, namespace = "saved_memories").retainIds(emptySet())
+            JarvisSemanticMemory(context, namespace = "personal_memory_search").retainIds(emptySet())
             return emptyList()
         }
         val chunks = items.takeLast(MAX_INDEXED_CHUNKS).mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
-        val semantic = rank(context, query, chunks, limit * 2, namespace = "saved_memories") ?: run {
+        val semantic = rank(context, query, chunks, limit * 2, namespace = "personal_memory_search") ?: run {
             JarvisSemanticDiagnostics.fallback(context, "E5 unavailable; lexical memory retrieval selected")
             return null
         }
@@ -229,7 +229,7 @@ object JarvisSemanticRuntime {
 
     private fun chunkId(chunk: JarvisKnowledgeChunk): String {
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("${chunk.source}\u0000${chunk.index}\u0000${chunk.text}".toByteArray(Charsets.UTF_8))
+            .digest("${chunk.source}\u0000${chunk.text}".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 }
