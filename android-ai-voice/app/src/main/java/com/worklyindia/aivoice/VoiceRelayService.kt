@@ -46,6 +46,7 @@ class VoiceRelayService : Service() {
             val pairedToken = SecureDeviceTokenStore.read(this)
             if (!pairedToken.isNullOrBlank()) Thread({
                 runCatching { VoiceRelayApi.setWorkerState(pairedToken, false, org.json.JSONArray()) }
+                runCatching { VoiceRelayApi.unregisterFcmToken(pairedToken) }
             }, "ChatWork-relay-disable-stale-worker").start()
             setStatus("Website voice relay is OFF. Enable it from ChatWork Settings after reviewing the data-use notice.")
             stopSelf(startId)
@@ -627,6 +628,7 @@ class VoiceRelayService : Service() {
         const val STATUS_PREFS = "workly_ai_voice_status"
         const val STATUS_KEY = "server_status"
         const val RELAY_ENABLED_KEY = "website_voice_relay_enabled"
+        const val RELAY_PRIVACY_MIGRATION_KEY = "relay_privacy_optin_migration_v1"
         const val LAST_POLL_KEY = "last_successful_relay_poll"
         const val EVENTS_KEY = "recent_activity_events"
         const val POLL_INTERVAL_MS = 1_000L
