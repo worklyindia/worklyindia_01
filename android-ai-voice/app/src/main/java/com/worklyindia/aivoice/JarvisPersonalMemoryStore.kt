@@ -39,7 +39,7 @@ class JarvisPersonalMemoryStore(context: Context) {
     fun all(): List<Memory> = synchronized(lock) {
         val result = mutableListOf<Memory>()
         open().use { db ->
-            db.rawQuery("SELECT id,content,created_at,updated_at FROM memories ORDER BY created_at ASC", null).use { c ->
+            db.rawQuery("SELECT id,content,created_at,updated_at FROM memories ORDER BY updated_at ASC", null).use { c ->
                 while (c.moveToNext()) result += Memory(c.getString(0), c.getString(1), c.getLong(2), c.getLong(3))
             }
         }
