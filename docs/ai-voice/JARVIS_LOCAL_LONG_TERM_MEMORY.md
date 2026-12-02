@@ -27,3 +27,21 @@
 - The E5 diagnostics panel reports model asset verification, ONNX session state, embedding counts/dimensions, semantic searches/hits, indexed vector counts, fallback counts/reasons, and inference latency. It does not record memory text, prompts, or vectors.
 - SQLite persists across ordinary app restarts and app updates. Android uninstall, clearing ChatWork app data, device loss, or storage corruption can still remove local-only memories. Export/restore backup is a separate future safeguard and is not implied by local SQLite persistence.
 - CI compilation/unit tests and real-device retrieval/thermal/RAM behavior must be checked independently. A successful build alone does not prove E5 retrieval quality or RMX3999 performance.
+## Advanced JARVIS autonomy and learning safeguards
+
+The advanced core now has a deterministic task classifier and adaptive model-tier policy:
+- Routine conversation prefers the selected local Qwen model when the runtime budget permits; otherwise it uses the configured cloud order.
+- Complex reasoning and freshness-sensitive research prefer configured cloud reasoning routes while preserving the user's provider ordering and explicit local-fallback priority.
+- Device actions remain constrained by the registered skill catalog, live permission/capability checks, confirmation gates, and independent verification.
+- The local Qwen text model is never treated as a vision model. Offline visual work is limited to on-device OCR/text extraction; full image reasoning requires a configured vision-capable route.
+- Runtime routing checks available RAM and severe thermal pressure. The Qwen model manager still performs its own model-specific RAM/file validation before loading.
+
+Verified self-improvement is opt-in and disabled on fresh installs. When enabled, only aggregate success counters are retained after the action diagnostics classify an independently verified result. Command and result text are evaluated transiently and are not stored by the learning counter. Sensitive requests, credential-like text, and unverified outcomes are ignored. User-entered corrections remain separately editable local guidance.
+
+The voice service delegates runtime failures to the self-healing policy. It releases reclaimable semantic/local-model resources for memory pressure, reports a classified recovery message, and pauses a running task journal rather than replaying an uncertain action. This does not guarantee Android will keep the microphone service alive; foreground-service policy, user permissions, OEM battery management and device testing still apply.
+
+The PC companion is a separate local agent. Its cross-platform unit suite runs on Windows, Linux and macOS. A passing PC suite does not prove a PC is connected to a particular phone or that a real-world PC action succeeded; live connection and action verification remain necessary.
+
+## Verification boundary
+
+CI build/test success is necessary but not sufficient. Real RMX3999 Android 16 tests are still required for microphone/background lifecycle, local Qwen memory pressure, E5 indexing/retrieval, notification delivery, accessibility/OCR, and end-to-end phone/PC workflows. Never label a feature production-verified solely because its code exists or a CI workflow is queued.
