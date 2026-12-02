@@ -34,7 +34,63 @@ class JarvisPersonalMemoryStore(context: Context) {
             )""".trimIndent())
         }
         migrateLegacyPreferences()
-        cleanupLowValueMemories()
+        runDailyMaintenance()
+    }
+
+    data class Health(
+        val activeMemories: Int,
+        val databaseBytes: Long,
+        val oldestMemoryAt: Long?,
+        val newestMemoryAt: Long?,
+        val lastCleanupAt: Long?
+    )
+
+    data class MaintenanceReport(
+        val deletedLowValue: Int,
+        val activeMemories: Int,
+        val databaseBytes: Long,
+        val ranAt: Long
+    )
+
+    /** Run at most once per day when the local memory store is opened. */
+    fun runDailyMaintenance(nowMillis: Long = System.currentTimeMillis()): MaintenanceReport =
+        synchronized(lock) {
+            val lastRun = open().use { db ->
+                db.rawQuery("SELECT value FROM memory_meta WHERE key='last_low_value_cleanup_at'", null).use {
+                    if (it.moveToFirst()) it.getString(0).toLongOrNull() ?: 0L else 0L
+                }
+            }
+            val deleted = if (nowMillis - lastRun >= 24L * 60L * 60L * 1000L || lastRun > nowMillis) {
+                cleanupLowValueMemories(nowMillis)
+            } else 0
+            open().use { db ->
+                db.execSQL(
+                    "INSERT OR REPLACE INTO memory_meta(key,value) VALUES('last_low_value_cleanup_at',?)",
+                    arrayOf(nowMillis.toString())
+                )
+            }
+            val snapshot = health()
+            MaintenanceReport(deleted, snapshot.activeMemories, snapshot.databaseBytes, nowMillis)
+        }
+
+    /** Read-only storage health; memory text is never exposed by this summary. */
+    fun health(): Health = synchronized(lock) {
+        open().use { db ->
+            var count = 0
+            var oldest: Long? = null
+            var newest: Long? = null
+            db.rawQuery("SELECT COUNT(*),MIN(created_at),MAX(updated_at) FROM memories", null).use {
+                if (it.moveToFirst()) {
+                    count = it.getInt(0)
+                    if (!it.isNull(1)) oldest = it.getLong(1)
+                    if (!it.isNull(2)) newest = it.getLong(2)
+                }
+            }
+            val last = db.rawQuery("SELECT value FROM memory_meta WHERE key='last_low_value_cleanup_at'", null).use {
+                if (it.moveToFirst()) it.getString(0).toLongOrNull() else null
+            }
+            Health(count, file.length(), oldest, newest, last)
+        }
     }
 
     /**
@@ -69,25 +125,32 @@ class JarvisPersonalMemoryStore(context: Context) {
             }
         }
 
-    private fun isClearlyLowValue(content: String): Boolean {
-        val value = content.trim().lowercase(Locale.ROOT)
-        // Keep all dated personal episodes, profile facts, plans and commitments.
+    internal fun isClearlyLowValue(content: String): Boolean {
+        val value = content.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        if (value.isBlank() || value.length > 160) return false
+
+        // Preserve dated experiences and likely durable personal knowledge.
         if (value.startsWith("jarvis_episode|")) return false
-        val durableSignals = listOf(
+        val protectedSignals = listOf(
             "birthday", "born", "family", "wife", "husband", "son", "daughter",
-            "prefer", " पसंद", "પસંદ", "મને ગમે", "i like", "i love",
-            "goal", "project", "meeting", "appointment", "deadline", "remind",
-            "અમદાવાદ", "ahmedabad", "workly", "chatwork", "jarvis",
-            "i live", "my home", "my job", "my company", "my name"
+            "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
+            "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
+            "workly", "chatwork", "jarvis", "i live", "my home", "my job",
+            "my company", "my name", "i went", "i visited", "i travelled",
+            "मैं गया", "मैं गई", "હું ગયો", "હું ગઈ"
         )
-        if (durableSignals.any { value.contains(it) }) return false
-        val transientSignals = listOf(
-            "hello", "hi jarvis", "hey jarvis", "good morning", "good night",
-            "thank you", "thanks", "ok", "okay", "yes", "no",
+        if (protectedSignals.any(value::contains)) return false
+
+        // Only standalone filler or one-shot command fragments are eligible.
+        // No prefix matching: a sentence beginning with "okay" may contain a fact.
+        val exactJunk = setOf(
+            "hello", "hi", "hi jarvis", "hey jarvis", "good morning", "good afternoon",
+            "good evening", "good night", "thank you", "thanks", "ok", "okay",
+            "yes", "no", "haan", "ha", "nahi", "હા", "ના", "धन्यवाद",
             "what is the weather", "weather today", "search this", "open youtube",
             "play music", "tell me a joke", "who are you", "how are you"
         )
-        return transientSignals.any { value == it || value.startsWith("$it ") }
+        return value.trimEnd('.', '!', '?', '।').trim() in exactJunk
     }
 
     fun all(): List<Memory> = synchronized(lock) {
