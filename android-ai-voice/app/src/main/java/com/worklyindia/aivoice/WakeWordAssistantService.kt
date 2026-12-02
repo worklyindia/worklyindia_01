@@ -448,6 +448,28 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
+                        } else if (detected != "BARGE_IN" && !continuousConversation) {
+                            // A wake-word-only utterance is a valid conversational turn:
+                            // acknowledge it aloud instead of silently timing out.
+                            val acknowledgement = when (jarvisConfig.primaryLanguage.lowercase(Locale.ROOT)) {
+                                "hi", "hindi" -> "जी, मैं सुन रहा हूँ। बताइए, क्या मदद चाहिए?"
+                                "gu", "gujarati" -> "હા, હું સાંભળી રહ્યો છું. કહો, શું મદદ કરું?"
+                                "hinglish" -> "Haan, main sun raha hoon. Bataiye, kya help chahiye?"
+                                else -> "Yes, I'm listening. How can I help?"
+                            }
+                            publishVoicePreview("REPLY", acknowledgement)
+                            updateNotification("JARVIS is listening for your command…")
+                            withBargeInMonitor(activeAudio, session) {
+                                speakWithSelectedLanguage(
+                                    acknowledgement, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
+                                    jarvisConfig.primaryLanguage, jarvisConfig.primaryLanguage
+                                )
+                            }
+                            if (bargeInWakeDetected || pendingBargeInSamples != null) {
+                                if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
+                                continue
+                            }
+                            discardPlaybackAudio(activeAudio, buffer)
                         } else {
                             updateNotification("No command recognized · Listening for ${jarvisConfig.wakeWordPhrase}")
                         }
