@@ -165,9 +165,9 @@ internal fun parseJarvisSpokenName(spoken: String): String? {
     val value = spoken.trim()
     if (value.isBlank() || isJarvisNameQuestion(value)) return null
     val patterns = listOf(
-        Regex("""(?iu)^\s*(?:my\s+name\s+is|mera\s+naam|maru\s+naam|maaru\s+naam)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:hai|he|che)?[.!?।]*\s*$"""),
-        Regex("""^\s*मेरा\s+नाम\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:है|हैं)?[.!?।]*\s*$"""),
-        Regex("""^\s*(?:મારું|મારુ)\s+નામ\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2})\s*(?:છે)?[.!?।]*\s*$""")
+        Regex("""(?iu)^\s*(?:my\s+name\s+is|mera\s+naam|maru\s+naam|maaru\s+naam)\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2}?)\s*(?:hai|he|che)?[.!?।]*\s*$"""),
+        Regex("""^\s*मेरा\s+नाम\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2}?)\s*(?:है|हैं)?[.!?।]*\s*$"""),
+        Regex("""^\s*(?:મારું|મારુ)\s+નામ\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){0,2}?)\s*(?:છે)?[.!?।]*\s*$""")
     )
     val candidate = patterns.firstNotNullOfOrNull { it.matchEntire(value)?.groupValues?.getOrNull(1) }
         ?.trim()?.replace(Regex("""\s+"""), " ")
