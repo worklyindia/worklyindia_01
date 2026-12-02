@@ -1338,13 +1338,17 @@ ${afterScreen.take(4500)}
                 if (!verified) Thread.sleep(250L)
             }
             if (!verified) {
-                "YouTube search was opened for '$query', but the results screen could not be independently verified. Please check the screen; JARVIS will not claim completion."
+                if (control == null) {
+                    "YouTube search for '$query' was opened, but JARVIS Mobile Control is not connected, so I cannot inspect the foreground app. Enable JARVIS Mobile Control for automatic screen reading and playback."
+                } else {
+                    "YouTube search for '$query' was opened, but Android did not expose matching video-result labels. I cannot safely select a video without a visible result control."
+                }
             } else if (!playRequested) {
                 "Done: YouTube search for '$query' independently verified on the active screen."
             } else {
                 val firstResult = firstYouTubeResultLabel(screen)
                 if (firstResult.isNullOrBlank() || control?.clickVisibleText(firstResult) != true) {
-                    "YouTube search for '$query' is verified, but JARVIS could not safely identify and open the first video result. Please tap a song to play it."
+                    "YouTube search for '$query' is verified, but this YouTube version did not expose a safe clickable video-result label. I cannot select a video without a visible result control."
                 } else {
                     val playbackDeadline = android.os.SystemClock.elapsedRealtime() + 5_000L
                     var playbackVerified = false
@@ -1357,7 +1361,7 @@ ${afterScreen.take(4500)}
                     if (playbackVerified) {
                         "Done: YouTube opened the first result for '$query' and playback was independently verified."
                     } else {
-                        "YouTube opened the first result for '$query', but playback could not be independently verified. Please check the player."
+                        "YouTube opened the first result for '$query', but the player did not expose a visible playing or pause state. I cannot honestly confirm playback."
                     }
                 }
             }
