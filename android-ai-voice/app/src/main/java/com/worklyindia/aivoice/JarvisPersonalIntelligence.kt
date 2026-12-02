@@ -13,7 +13,7 @@ object JarvisPersonalIntelligence {
     private const val NAME_QUESTION_ASKED = "name_question_asked"
 
     private val signals = listOf(
-        Regex("""(?iu)\bmy\s+(?:birthday|birth\s*date|dob|anniversary|family|wife|husband|son|daughter|brother|sister|friend|goal|project|business|job|hobby|interest|dream|plan|preference)\b"""),
+        Regex("""(?iu)\bmy\s+(?:birthday|birth\s*date|dob|anniversary|family|father|mother|parents|wife|husband|son|daughter|brother|sister|cousin|grandfather|grandmother|friend|favorite|favourite|goal|project|business|job|hobby|interest|dream|plan|preference)\b"""),
         Regex("""(?iu)\b(?:i\s+(?:live\s+in|am\s+from|work\s+at|study\s+at|prefer|like|love|enjoy|dislike|hate|want\s+to|am\s+working\s+on|am\s+building)|i'm\s+(?:from|working\s+on|building))\b"""),
         Regex("""(?iu)\b(?:mera\s+(?:naam|birthday|janamdin|goal|project)|meri\s+(?:pasand|family|birthday)|mujhe\s+.+\s+pasand|main\s+.+\s+(?:mein\s+kaam|kaam\s+karta|kaam\s+karti))\b"""),
         Regex("""(?:મારું\s+નામ|મારો\s+જન્મદિવસ|મારી\s+જન્મતારીખ|મને\s+.+\s+ગમે|હું\s+.+\s+(?:રહું|કામ\s+કરું))"""),
@@ -56,7 +56,7 @@ object JarvisPersonalIntelligence {
             .getBoolean(NAME_QUESTION_ASKED, false)
         return buildString {
             append("Personal intelligence: learn the user gradually from clear first-person statements; use local personal memories only when relevant. ")
-            append("Be genuinely curious like a thoughtful personal assistant: when the user shares a meaningful experience, new goal, preference or ongoing problem, you may ask one natural, specific follow-up question that helps understand it better. ")
+            append("Be genuinely curious like a thoughtful personal assistant: when the user shares a meaningful experience, new goal, preference or ongoing problem, ask one natural, specific follow-up question when it would help understand or support them better. ")
             append("Do not interrogate, ask generic questions on every turn, repeat a question, invent personal facts, or pressure the user to share private information. ")
             append("Occasionally offer a useful observation or next step based on remembered goals, but distinguish facts from guesses. ")
             append("Address the user as Boss naturally and sparingly; do not overuse it. Never claim to have human feelings.")
