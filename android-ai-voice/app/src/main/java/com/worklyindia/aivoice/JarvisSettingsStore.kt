@@ -133,9 +133,18 @@ object JarvisSettingsStore {
  @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   val localId=selectedLocalQwenModel(c)
-  // Cloud API providers are the primary brain for all tasks, including explicit
-  // screen inspection. The selected local model remains the final fallback or
-  // offline route; OCR evidence alone never forces local-only inference.
+  val screenEvidence=JarvisLocalScreenPrompt.containsScreenEvidence(prompt)
+  val cloudScreenOptIn=JarvisPrivacyControls.isCloudScreenAnalysisEnabled(c)
+  // Screen OCR/accessibility text stays on-device by default. API-first routing
+  // is enabled for screen evidence only after a separate, explicit user opt-in.
+  if(JarvisPrivacyControls.mustKeepScreenEvidenceOnDevice(screenEvidence,cloudScreenOptIn)) {
+   check(localId!=null) {
+    "Screen text stays on this phone by default. Select a downloaded and tested local model, or explicitly enable Cloud screen analysis in JARVIS → Privacy & data use."
+   }
+   return JarvisApiStore.generateReply(c,prompt,localId,forceLocalOnly=true)
+  }
+  // Cloud API providers are the primary brain for ordinary tasks and for screen
+  // evidence only when the user explicitly enabled Cloud screen analysis.
   if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
   check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
   val gem=cfg.provider=="gemini"
