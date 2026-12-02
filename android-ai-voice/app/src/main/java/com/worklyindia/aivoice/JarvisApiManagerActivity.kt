@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -100,14 +101,24 @@ class JarvisApiManagerActivity:Activity(){
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null){
   val providers=JarvisApiStore.catalog
   val qwenManager=QwenModelManager(this)
-  val downloaded=qwenManager.models.filter{m->val state=qwenManager.snapshot(m).state;state==QwenModelManager.State.READY||state==QwenModelManager.State.NEEDS_TEST}
-  // Downloaded local models, including Gemma 4 E2B, appear directly beside cloud providers in the same Platform list.
-  val labels=providers.map{it.label}+downloaded.map{it.title}
+  // Every supported local model appears in the same Platform picker, even before download.
+  // Selection is enabled only after the local inference smoke test passes.
+  val localModels=qwenManager.models
+  fun modelStateLabel(m:QwenModelManager.Model):String = when(qwenManager.snapshot(m).state){
+   QwenModelManager.State.READY -> " · Ready"
+   QwenModelManager.State.NEEDS_TEST -> " · Downloaded · Test required"
+   QwenModelManager.State.RUNNING -> " · Downloading"
+   QwenModelManager.State.PENDING -> " · Queued · Mobile data"
+   QwenModelManager.State.PAUSED -> " · Paused · Mobile data"
+   QwenModelManager.State.FAILED -> " · Download failed"
+   else -> " · Not downloaded"
+  }
+  val labels=providers.map{it.label}+localModels.map{it.title+modelStateLabel(it)}
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val provider=Spinner(this).apply{
    adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,labels)
    val savedLocal=JarvisSettingsStore.selectedLocalQwenModel(this@JarvisApiManagerActivity)
-   val localIndex=downloaded.indexOfFirst{it.id==savedLocal}
+   val localIndex=localModels.indexOfFirst{it.id==savedLocal}
    setSelection(if(existingId==null && localIndex>=0)providers.size+localIndex else providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))
    isEnabled=existingId==null
   }
@@ -130,11 +141,32 @@ class JarvisApiManagerActivity:Activity(){
    accountIdLabel.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    accountId.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
-   localDownload.visibility=View.GONE
-   val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-   localHint.text=if(chosen==null)"Choose a downloaded local AI model from Platform. Test experimental models before relying on them; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Run Test Model before relying on experimental models · Runs locally/offline."
+   val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size)
+   val state=chosen?.let{qwenManager.snapshot(it).state}
+   localDownload.visibility=if(chosen!=null && state!=QwenModelManager.State.READY)View.VISIBLE else View.GONE
+   localDownload.text=when(state){
+    QwenModelManager.State.NOT_DOWNLOADED,QwenModelManager.State.FAILED -> "Download using Mobile Data"
+    QwenModelManager.State.NEEDS_TEST -> "Open Downloads · Test Model"
+    QwenModelManager.State.RUNNING,QwenModelManager.State.PENDING,QwenModelManager.State.PAUSED -> "View Download Progress"
+    else -> "Download using Mobile Data"
+   }
+   localHint.text=when(state){
+    QwenModelManager.State.READY -> chosen!!.title+" · Tested and ready · Runs locally/offline · No API key needed."
+    QwenModelManager.State.NEEDS_TEST -> chosen!!.title+" downloaded. Run Test Model in Downloads before selecting it."
+    QwenModelManager.State.RUNNING,QwenModelManager.State.PENDING,QwenModelManager.State.PAUSED -> chosen!!.title+" is downloading/queued. Downloads use mobile data only."
+    else -> (chosen?.title?: "Choose a local model")+" · Download on mobile data, then run Test Model. Experimental Gemma needs sufficient free RAM and storage."
+   }
   }
   fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
+  localDownload.setOnClickListener{
+   val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size) ?: return@setOnClickListener
+   when(qwenManager.snapshot(chosen).state){
+    QwenModelManager.State.NOT_DOWNLOADED,QwenModelManager.State.FAILED -> runCatching{qwenManager.startDownload(chosen)}.onSuccess{
+     Toast.makeText(this,chosen.title+" download queued using mobile data only.",Toast.LENGTH_LONG).show()
+    }.onFailure{Toast.makeText(this,it.message?: "Could not start mobile-data download.",Toast.LENGTH_LONG).show()}
+    else -> startActivity(Intent(this,SpeechDownloadsActivity::class.java))
+   }
+  }
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(position<providers.size&&existingId==null)updateDefaults();showMode()}
@@ -149,8 +181,12 @@ class JarvisApiManagerActivity:Activity(){
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    if(provider.selectedItemPosition>=providers.size){
-    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-    if(chosen==null){Toast.makeText(this,"Choose a downloaded local AI model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size)
+    if(chosen==null){Toast.makeText(this,"Choose a local model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    if(qwenManager.snapshot(chosen).state!=QwenModelManager.State.READY){
+     Toast.makeText(this,"Download and pass Test Model first. Selection is enabled only after a successful local test.",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
     JarvisSettingsStore.setSelectedLocalQwenModel(this,chosen.id)
     if(!getSharedPreferences("chatwork_jarvis_api_manager",MODE_PRIVATE).contains("local_fallback_priority"))JarvisApiStore.setLocalPriority(this,JarvisApiStore.entries(this).size)
     dialog.dismiss();refreshList()
