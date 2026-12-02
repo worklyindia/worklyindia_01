@@ -65,6 +65,8 @@ class ChatWorkAgentActivity : Activity() {
         addAction("Create plan") { createPlan(goal.text.toString()) }
         addAction("Advanced Task Mode") { runAdvancedTask(goal.text.toString()) }
         addAction("Check phone capabilities") { showCapabilityReport() }
+        addAction("Learn & manage permissions") { startActivity(Intent(this, JarvisPermissionSetupActivity::class.java)) }
+        addAction("What can JARVIS do?") { showCapabilityReport() }
         addAction("Task progress") {
             content.removeAllViews()
             content.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
@@ -245,7 +247,7 @@ class ChatWorkAgentActivity : Activity() {
     }
 
     private fun showCapabilityReport() {
-        val report = JarvisMobileCapabilitySnapshot.read(this) + "\\n\\n" + JarvisDeviceContext.snapshot(this)
+        val report = JarvisMobileCapabilitySnapshot.read(this) + "\n\n" + JarvisDeviceContext.snapshot(this) + "\n\n" + JarvisMobileCapabilitySnapshot.permissionHelp(this)
         AlertDialog.Builder(this).setTitle("JARVIS · Phone readiness")
             .setMessage(report)
             .setPositiveButton("OK", null)
