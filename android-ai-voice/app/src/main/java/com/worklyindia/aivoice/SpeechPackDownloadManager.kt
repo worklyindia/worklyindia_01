@@ -56,7 +56,7 @@ class SpeechPackDownloadManager(context: Context) {
         }
     }
 
-    fun start(pack: SpeechModelCatalog.Pack, allowMobileData: Boolean): Snapshot {
+    fun start(pack: SpeechModelCatalog.Pack, allowMobileData: Boolean = true): Snapshot {
         prefs.edit().remove(testedKey(pack.id)).apply()
         pack.files.forEachIndexed { index, modelFile ->
             val target = targetFile(pack, modelFile.relativePath)
@@ -69,11 +69,9 @@ class SpeechPackDownloadManager(context: Context) {
                 .setTitle("${pack.title} (${index + 1}/${pack.files.size})")
                 .setDescription("Downloading offline speech model")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setAllowedNetworkTypes(
-                    if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE
-                    else DownloadManager.Request.NETWORK_WIFI
-                )
-                .setAllowedOverMetered(allowMobileData)
+                // Every offline speech/model asset is cellular-only, regardless of legacy caller preferences.
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
                     appContext,
