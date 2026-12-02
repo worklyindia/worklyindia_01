@@ -94,6 +94,55 @@ object JarvisAdvancedCorePolicy {
     fun remoteToolRequiresApproval(name: String, readOnlyHint: Boolean, destructiveHint: Boolean): Boolean =
         !isTrustedRemoteReadOnlyTool(name, readOnlyHint, destructiveHint)
 
+    enum class ModelTier { LOCAL_LIGHT, CLOUD_FAST, CLOUD_REASONING, SPECIALIZED_VISION, SPECIALIZED_SPEECH, LOCAL_EMBEDDING }
+
+    data class RuntimeBudget(
+        val availableRamMb: Int,
+        val networkAvailable: Boolean,
+        val localModelReady: Boolean,
+        val offlineOnly: Boolean = false,
+        val severeThermalPressure: Boolean = false
+    )
+
+    data class ModelRoute(val tier: ModelTier, val reason: String, val fallbackAllowed: Boolean)
+
+    /** Select a model class from task intent and live device constraints, never from model marketing labels. */
+    fun selectModel(taskClass: TaskClass, budget: RuntimeBudget): ModelRoute {
+        val localSafe = budget.localModelReady && budget.availableRamMb >= 1_200 && !budget.severeThermalPressure
+        if (taskClass == TaskClass.VISUAL_ANALYSIS) {
+            return if (localSafe) ModelRoute(ModelTier.SPECIALIZED_VISION, "Local visual inference is ready and device headroom is sufficient.", true)
+            else if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_REASONING, "Local visual inference is unavailable; use the configured remote visual-capable route.", false)
+            else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline or constrained device: use lightweight text/OCR fallback and report reduced visual capability.", false)
+        }
+        if (taskClass == TaskClass.DEVICE_ACTION) {
+            return if (localSafe) ModelRoute(ModelTier.LOCAL_LIGHT, "Keep device-action planning local when a safe local model is available.", true)
+            else if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_FAST, "Use the configured fast planner; registered skill and confirmation gates still control execution.", false)
+            else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline device-action fallback; only registered local handlers may execute.", false)
+        }
+        if (taskClass == TaskClass.REASONING || taskClass == TaskClass.RESEARCH) {
+            return if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_REASONING, "Use the configured reasoning route for a high-complexity task.", true)
+            else if (localSafe) ModelRoute(ModelTier.LOCAL_LIGHT, "Use local reasoning because network access is unavailable or disallowed.", false)
+            else ModelRoute(ModelTier.LOCAL_LIGHT, "No capable route is currently ready; use bounded fallback and disclose limitations.", false)
+        }
+        return if (localSafe) ModelRoute(ModelTier.LOCAL_LIGHT, "Use local inference for routine conversation to reduce latency and network dependence.", true)
+        else if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_FAST, "Local model is unavailable or device headroom is low.", false)
+        else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline lightweight fallback; keep the response concise.", false)
+    }
+
+    /** Learning is allowed only from independently verified, non-sensitive outcomes and when opted in. */
+    fun mayLearnFromOutcome(verified: Boolean, optedIn: Boolean, sensitive: Boolean, containsSecret: Boolean): Boolean =
+        verified && optedIn && !sensitive && !containsSecret
+
+    /** Never retry an action if an external side effect may already have happened. */
+    fun mayRetryAfterFailure(readOnly: Boolean, explicitlyRetryable: Boolean, sideEffectMayHaveOccurred: Boolean): Boolean =
+        readOnly && explicitlyRetryable && !sideEffectMayHaveOccurred
+
+    /** Proactive follow-up is notification-only and requires explicit opt-in and an eligible paused task. */
+    fun maySendProactiveFollowUp(
+        optedIn: Boolean, taskPaused: Boolean, pausedMinutes: Int,
+        notificationPermission: Boolean, quietHours: Boolean, alreadyNudged: Boolean
+    ): Boolean = optedIn && taskPaused && pausedMinutes >= 30 && notificationPermission && !quietHours && !alreadyNudged
+
     private fun containsAny(text: String, vararg terms: String): Boolean =
         terms.any { text.contains(it) }
 }
