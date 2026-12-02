@@ -63,7 +63,7 @@ object JarvisSettingsStore {
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
   require(typingLanguage in setOf("hi", "gu", "en")) { "Choose Hindi, Gujarati or English typing." }
   val old=read(c)
-  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded local Qwen model." }
+  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded and tested local AI model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
@@ -127,8 +127,8 @@ object JarvisSettingsStore {
  fun selectedLocalQwenModel(c:Context):String? = c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).getString("selected_qwen_model",null)
  fun setSelectedLocalQwenModel(c:Context,modelId:String?){
   if(modelId==null){c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().remove("selected_qwen_model").commit();return}
-  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local Qwen model."}
-  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local Qwen selection."}
+  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local AI model."}
+  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local AI model selection."}
  }
  @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
