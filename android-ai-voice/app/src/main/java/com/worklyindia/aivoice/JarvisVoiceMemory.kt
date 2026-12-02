@@ -50,7 +50,7 @@ object JarvisVoiceMemory {
 
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
-                prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME)
+                prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME).remove(PROFILE_NAME_USER_ID)
                     .putString(PROFILE_NAME_SYNC_BLOCKED_USER, authenticatedUserId(context) ?: "*")
                     .putBoolean(PENDING_CLEAR, false).commit().also { check(it) { "Could not clear JARVIS memories." } }
                 if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
@@ -99,7 +99,7 @@ object JarvisVoiceMemory {
             val oldCount = items.size
             if (target.equals("my name", true) || target.equals("name", true)) {
                 val hadName = prefs.contains(PROFILE_NAME)
-                check(prefs.edit().remove(PROFILE_NAME)
+                check(prefs.edit().remove(PROFILE_NAME).remove(PROFILE_NAME_USER_ID)
                     .putString(PROFILE_NAME_SYNC_BLOCKED_USER, authenticatedUserId(context) ?: "*")
                     .commit()) { "Could not forget the saved name." }
                 return if (hadName) "I removed your saved name from JARVIS memory." else "I don't have a saved name to remove."
