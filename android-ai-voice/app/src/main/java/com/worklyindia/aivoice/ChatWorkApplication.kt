@@ -15,7 +15,7 @@ class ChatWorkApplication : Application(), Application.ActivityLifecycleCallback
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(this)
-        // Keep model release checks scheduled; downloads are restricted to unmetered Wi-Fi.
+        // Keep model release checks scheduled; model transfers themselves are cellular-only.
         runCatching { QwenModelUpdateJobService.schedule(this) }
         // Journal supervision is deferred, battery-aware WorkManager work; it never
         // restarts microphone capture or replays a pending phone action.
