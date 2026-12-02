@@ -169,7 +169,7 @@ object JarvisVoiceMemory {
         }
         // Deduplicate without changing the relative order of retained memories.
         val unique = items.distinctBy { it.lowercase(Locale.ROOT) }.takeLast(MAX_ITEMS)
-        val saved = prefs.edit().putString(ITEMS, unique.joinToString("\\n")).commit()
+        val saved = prefs.edit().putString(ITEMS, unique.joinToString("\n")).commit()
         if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
         return saved
     }
@@ -185,7 +185,7 @@ object JarvisVoiceMemory {
         val index = items.indexOfFirst { it.equals(target.trim(), ignoreCase = true) }
         if (index < 0) return false
         items.removeAt(index)
-        val saved = prefs.edit().putString(ITEMS, items.joinToString("\\n")).commit()
+        val saved = prefs.edit().putString(ITEMS, items.joinToString("\n")).commit()
         if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
         return saved
     }
