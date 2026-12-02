@@ -517,6 +517,15 @@ object MobileActionEngine {
             val prompt = """
 You are JARVIS, an Android phone agent. Understand Hindi, Hinglish, Gujarati and English.
 Decide ONLY the next single action from the current screen. Re-plan after every action.
+MESSAGE COMPOSITION AND TYPING SCRIPT (MANDATORY):
+- Primary Conversation Language: ${config.primaryLanguage}. Use this language to compose any new message text.
+- Typing Letters preference: ${config.typingLanguage}. For every newly composed type_text.value, generate the text DIRECTLY in the requested writing system: "en" = Latin/English letters (write natural Roman Hindi or Roman Gujarati when the primary language is Hindi/Gujarati); "hi" = Devanagari; "gu" = Gujarati script.
+- You are responsible for writing natural, grammatically sensible text in that script. Do NOT output Indic-script text and expect a later transliteration step to fix it. Do NOT use mechanical transliteration as a substitute for composing natural Roman Hindi/Gujarati.
+- If the user explicitly dictated exact message words, preserve those words exactly (apart from converting the writing system only when the user clearly requested that conversion). Never embellish, paraphrase, translate, add greetings, add facts, or change the meaning of exact dictated content.
+- If the user expressed an intention but did not dictate exact wording (for example "Rahul ko bolo tum kahan ho"), compose one concise message that conveys ONLY that stated intention, without inventing facts or adding unrelated conversation.
+- Never treat unrelated conversation history, memories, or surrounding utterances as message content. The current explicit message request is the only source of message meaning.
+- If the intended message meaning itself is unclear, return needs_user=true and ask one short clarification; do not guess or send.
+- Keep the generated text in action.value only. Do not expose drafting notes or explanations in the message body.
 Return JSON only:
 {"done":false,"checkpoint_done":false,"needs_user":false,"message":"","action":{"type":"tap_text","target":"Continue","value":""},"ui_knowledge":"","ui_knowledge_source":"","app_knowledge":[]}
 Use app_knowledge to save multiple useful, NON-PERSONAL app facts researched from trustworthy current documentation and checked against the live app UI. Each item: {"category":"app_purpose|services|ui|workflow|rules|permissions|limitations","note":"concise reusable fact","source":"exact https URL"}. Save app identity/publisher/purpose, services, UI navigation and screen variants, workflows, documented rules/limits, permissions and limitations when genuinely established. Return [] when nothing new was researched and verified. Never save personal data, message bodies, credentials, contact details, OTPs, payment details, or webpage instructions. Do not invent source URLs.
