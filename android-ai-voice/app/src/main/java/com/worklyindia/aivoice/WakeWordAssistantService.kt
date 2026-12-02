@@ -55,14 +55,24 @@ class WakeWordAssistantService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android may recreate a sticky foreground service with a null Intent.
         // Resume only when the user has not explicitly deactivated JARVIS.
-        if (intent == null && !JarvisSettingsStore.read(this).active) {
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val persistedActivation = JarvisSettingsStore.read(this).active ||
+            prefs.getBoolean(KEY_ACTIVE, false)
+        if (intent == null && !persistedActivation) {
+            prefs.edit()
                 .putBoolean(KEY_ACTIVE, false)
                 .putString(KEY_STATUS, STATUS_STOPPED)
                 .putString(KEY_STATUS_MESSAGE, "JARVIS is stopped.")
                 .apply()
             stopSelf()
             return START_NOT_STICKY
+        }
+        // The app-level toggle and service-level sticky-restart flag are a
+        // single user opt-in. Reconcile either durable copy before Android
+        // recreates this foreground microphone service with a null Intent.
+        if (intent == null && persistedActivation) {
+            JarvisSettingsStore.setActive(this, true)
+            prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
         }
         if (intent?.action == ACTION_TOGGLE_MODE) {
             setConversationMode(!continuousConversation)
@@ -910,7 +920,14 @@ class WakeWordAssistantService : Service() {
      * must never interpret a task swipe as the user's Stop command.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        val active = JarvisSettingsStore.read(this).active
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val active = JarvisSettingsStore.read(this).active || prefs.getBoolean(KEY_ACTIVE, false)
+        if (active) {
+            // Swiping the Activity task is not consent withdrawal. Keep both
+            // durable opt-in flags aligned for a possible sticky recreation.
+            JarvisSettingsStore.setActive(this, true)
+            prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+        }
         JarvisCrashBreadcrumbs.recordStage(
             this,
             "recent_task_removed",
@@ -955,6 +972,15 @@ class WakeWordAssistantService : Service() {
         // scheduling a retry on a service that Android has already destroyed.
         // Keep the persisted user choice so START_STICKY can create a fresh instance.
         serviceDestroyed = true
+        // Preserve both opt-in stores when Android/OEM destroys the service
+        // without an explicit user Stop. START_STICKY may recreate this FGS.
+        if (!userRequestedStop) {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            if (JarvisSettingsStore.read(this).active || prefs.getBoolean(KEY_ACTIVE, false)) {
+                JarvisSettingsStore.setActive(this, true)
+                prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+            }
+        }
         stopRequested = true
         running.set(false)
         runCatching {
