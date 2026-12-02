@@ -119,7 +119,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::string prompt;
     if (model_is_gemma4) {
         // Gemma 4 uses its own turn markers, not Qwen/ChatML tokens.
-        prompt = "<bos><start_of_turn>user\n" + system_text +
+        prompt = "<start_of_turn>user\n" + system_text +
             "\n\n" + question + "<end_of_turn>\n<start_of_turn>model\n";
     } else {
         prompt = "<|im_start|>system\n" + system_text +
