@@ -82,8 +82,9 @@ class JarvisSetupActivity:Activity(){
   c.addView(hint("JARVIS will answer and speak in this language by default. If you speak another language that has a selected voice, JARVIS will match it."))
   primaryLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · India" to "en"),cfg.primaryLanguage);c.addView(primaryLanguage,match())
   c.addView(section("3. Typing Language"))
-  c.addView(hint("Choose the script used when JARVIS types messages. English letters converts spoken Hindi/Gujarati text into Roman Hindi/Roman Gujarati; it does not change the language JARVIS speaks."))
-  typingLanguage=spinner(listOf("Native script · हिन्दी / ગુજરાતી" to "native","English letters · Roman Hindi / Roman Gujarati" to "en"),cfg.typingLanguage);c.addView(typingLanguage,match())
+  c.addView(hint("Choose the script JARVIS uses when typing messages: Hindi · हिन्दी, Gujarati · ગુજરાતી, or English letters. This controls the writing script, not the spoken reply language."))
+  val typingChoice=cfg.typingLanguage.takeIf{it in setOf("hi","gu","en")} ?: if(cfg.primaryLanguage=="gu") "gu" else if(cfg.primaryLanguage=="en") "en" else "hi"
+  typingLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · English letters" to "en"),typingChoice);c.addView(typingLanguage,match())
   c.addView(section("4. Text To Voice"))
   c.addView(hint("Select a downloaded AI model or Mobile TTS · Phone voice from the model list below."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
@@ -191,7 +192,7 @@ class JarvisSetupActivity:Activity(){
   selectedStt.add(primaryCode)
   selectedTts.add(primaryCode)
   return runCatching{
-   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("native","en").getOrElse(typingLanguage.selectedItemPosition) { "native" })
+   JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" })
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
    refreshAvailability();true
   }.getOrElse{status.text=it.message?: "Save failed";false}
