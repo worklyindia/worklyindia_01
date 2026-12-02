@@ -471,21 +471,20 @@ class WakeWordAssistantService : Service() {
                                 continue
                             }
                             discardPlaybackAudio(activeAudio, buffer)
-                        } else if (detected != "BARGE_IN" && !continuousConversation) {
-                            // A wake-word-only utterance is a valid conversational turn:
-                            // acknowledge it aloud instead of silently timing out.
-                            // Keep the wake-word acknowledgement short, friendly and consistent
-                            // across configured languages, as requested by the user.
-                            val acknowledgement = "Yes boss! Bataiye, kya karna hai?"
-                            publishVoicePreview("REPLY", acknowledgement)
-                            updateNotification("JARVIS is listening for your command…")
+                        } else if (detected != "BARGE_IN") {
+                            // Never silently fall back to LISTENING after a missed/too-short
+                            // utterance. Give an audible retry cue in both wake-word and
+                            // continuous modes so the user knows JARVIS heard the attempt.
+                            val retryPrompt = "Sorry, I didn't catch that. Please say it again."
+                            publishVoicePreview("REPLY", retryPrompt)
+                            updateNotification("Didn't catch that · Please repeat")
                             withBargeInMonitor(activeAudio, session) {
-                                val acknowledgementLanguage = JarvisSpeechText.responseLanguage(
-                                    acknowledgement, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
+                                val promptLanguage = JarvisSpeechText.responseLanguage(
+                                    retryPrompt, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
                                 )
                                 speakWithSelectedLanguage(
-                                    acknowledgement, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                    acknowledgementLanguage, jarvisConfig.primaryLanguage
+                                    retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
+                                    promptLanguage, jarvisConfig.primaryLanguage
                                 )
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
@@ -494,7 +493,9 @@ class WakeWordAssistantService : Service() {
                             }
                             discardPlaybackAudio(activeAudio, buffer)
                         } else {
-                            updateNotification("No command recognized · Listening for ${jarvisConfig.wakeWordPhrase}")
+                            // A barge-in with no usable transcript should not terminate the
+                            // active task or claim it was executed. Resume listening cleanly.
+                            updateNotification("Interruption not recognized · Listening again")
                         }
                         session.reset()
                         updateNotification("Listening for ${jarvisConfig.wakeWordPhrase} · ${sttLanguage.uppercase(Locale.ROOT)} · On-device")
@@ -1069,8 +1070,8 @@ class WakeWordAssistantService : Service() {
         private const val MAX_HISTORY_CHARS = 2500
         private const val COMMAND_MAX_MS = 12_000L
         private const val WAIT_FOR_COMMAND_MS = 5_000L
-        private const val SILENCE_AFTER_SPEECH_MS = 1_200L
-        private const val VOICE_RMS_THRESHOLD = 0.012
+        private const val SILENCE_AFTER_SPEECH_MS = 1_500L
+        private const val VOICE_RMS_THRESHOLD = 0.008
         private const val PLAYBACK_COOLDOWN_MS = 700L
     }
 }
