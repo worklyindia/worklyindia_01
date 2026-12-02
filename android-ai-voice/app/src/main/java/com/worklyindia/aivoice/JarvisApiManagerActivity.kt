@@ -79,7 +79,7 @@ class JarvisApiManagerActivity:Activity(){
     icon("↑","Move up",position>0){moveFallbackRow(rows,position,-1)}
     icon("↓","Move down",position<rows.lastIndex){moveFallbackRow(rows,position,1)}
     icon("✎","Edit API"){showAddDialog(item.provider.id,item.model,item.endpoint)}
-    icon("×","Delete API"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage("This API will be removed from the fallback order.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->Thread { runCatching { JarvisApiCloudSync.delete(this,item.id) }.onSuccess { runOnUiThread { refreshList();Toast.makeText(this,"API removed from your account.",Toast.LENGTH_SHORT).show() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Delete failed.",Toast.LENGTH_LONG).show() } } }.start()}.show()}
+    icon("×","Delete API"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage(if (JarvisPrivacyControls.isApiVaultSyncEnabled(this)) "This API will be removed from your Workly cloud vault and this phone." else "Cloud sync is OFF, so this removes only the local copy. Any existing cloud copy remains until you delete it in Settings → Cloud API key backup & sync.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->Thread { runCatching { JarvisApiCloudSync.delete(this,item.id) }.onSuccess { runOnUiThread { refreshList();Toast.makeText(this,"API removed from your account.",Toast.LENGTH_SHORT).show() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Delete failed.",Toast.LENGTH_LONG).show() } } }.start()}.show()}
     card.addView(actions)
    }
    val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
