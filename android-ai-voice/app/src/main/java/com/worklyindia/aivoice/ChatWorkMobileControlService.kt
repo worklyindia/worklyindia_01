@@ -21,6 +21,12 @@ import java.util.Locale
 class ChatWorkMobileControlService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
+        if (!JarvisAccessibilityDisclosure.isAccepted(this)) {
+            // Do not use a sensitive Accessibility capability before the separate
+            // in-app disclosure has received affirmative user consent.
+            disableSelf()
+            return
+        }
         MobileControlServiceRegistry.service = this
         resumeInterruptedTaskAfterRestart()
     }
