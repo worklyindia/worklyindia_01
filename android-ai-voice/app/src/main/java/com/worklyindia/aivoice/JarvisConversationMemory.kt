@@ -14,9 +14,9 @@ object JarvisConversationMemory {
     private const val PREFS = "jarvis_conversation_memory_v1"
     private const val TURNS = "turns"
     private const val ENABLED = "enabled"
-    private const val MAX_TURNS = 20
-    private const val MAX_TEXT = 1_200
-    private const val MAX_CONTEXT = 5_500
+    private const val MAX_TURNS = 500
+    private const val MAX_TEXT = 3_000
+    private const val MAX_CONTEXT = 12_000
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENABLED, true)
