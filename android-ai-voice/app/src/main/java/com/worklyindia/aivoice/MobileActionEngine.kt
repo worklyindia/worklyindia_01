@@ -285,6 +285,9 @@ object MobileActionEngine {
         }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeHomeAssistantVoiceCommand(context, spokenRequest)?.let { return it }
+        if (!JarvisDistributionPolicy.allowsAccessibilityAutomation(BuildConfig.FLAVOR)) {
+            return "Autonomous phone-screen control is not included in the Play Store build. This build keeps Android Accessibility automation disabled; use supported in-app/system actions instead."
+        }
         // YouTube has distinct Shorts and long-form player workflows. Route all
         // YouTube tasks through the live-screen-aware planner so it can classify
         // the actual UI and use the curated/researched app knowledge before acting.
