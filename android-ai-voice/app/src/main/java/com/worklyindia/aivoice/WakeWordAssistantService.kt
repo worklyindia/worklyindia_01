@@ -141,7 +141,7 @@ class WakeWordAssistantService : Service() {
             }
             val selectedWakePack = WakeWordEngineFactory.modelPack(jarvisConfig.wakeWordModel)
             check(WakeWordEngineFactory.isReady(this, jarvisConfig.wakeWordModel)) { "Download the selected JARVIS wake-word model first." }
-            check(speechManager.isModelTested(selectedWakePack)) { "Run and pass the selected JARVIS wake-word model test before starting background listening." }
+            // A live microphone test is diagnostic only; a downloaded, compatible model is sufficient to start.
             // Do not make a blocking LLM round-trip during microphone startup.
             // Backend presence was checked above; real provider/model errors are reported
             // against the user's command so startup stays responsive.
