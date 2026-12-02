@@ -34,6 +34,61 @@ class JarvisPersonalMemoryStore(context: Context) {
             )""".trimIndent())
         }
         migrateLegacyPreferences()
+        cleanupLowValueMemories()
+    }
+
+    /**
+     * Conservative local cleanup. Only removes clearly transient/filler memories
+     * older than the retention window. Dated episodes and durable personal facts
+     * are never removed merely because they are old.
+     */
+    fun cleanupLowValueMemories(nowMillis: Long = System.currentTimeMillis(), minAgeDays: Int = 60): Int =
+        synchronized(lock) {
+            require(minAgeDays >= 30) { "Cleanup retention must be at least 30 days." }
+            val cutoff = nowMillis - minAgeDays.toLong() * 24L * 60L * 60L * 1000L
+            open().use { db ->
+                val stale = mutableListOf<String>()
+                db.rawQuery(
+                    "SELECT id,content FROM memories WHERE updated_at < ?",
+                    arrayOf(cutoff.toString())
+                ).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val id = cursor.getString(0)
+                        val content = cursor.getString(1)
+                        if (isClearlyLowValue(content)) stale += id
+                    }
+                }
+                db.beginTransaction()
+                try {
+                    val deleted = stale.count { db.delete("memories", "id=?", arrayOf(it)) > 0 }
+                    db.setTransactionSuccessful()
+                    deleted
+                } finally {
+                    db.endTransaction()
+                }
+            }
+        }
+
+    private fun isClearlyLowValue(content: String): Boolean {
+        val value = content.trim().lowercase(Locale.ROOT)
+        // Keep all dated personal episodes, profile facts, plans and commitments.
+        if (value.startsWith("jarvis_episode|")) return false
+        if (value.length < 12) return true
+        val durableSignals = listOf(
+            "birthday", "born", "family", "wife", "husband", "son", "daughter",
+            "prefer", " पसंद", "પસંદ", "મને ગમે", "i like", "i love",
+            "goal", "project", "meeting", "appointment", "deadline", "remind",
+            "અમદાવાદ", "ahmedabad", "workly", "chatwork", "jarvis",
+            "i live", "my home", "my job", "my company", "my name"
+        )
+        if (durableSignals.any { value.contains(it) }) return false
+        val transientSignals = listOf(
+            "hello", "hi jarvis", "hey jarvis", "good morning", "good night",
+            "thank you", "thanks", "ok", "okay", "yes", "no",
+            "what is the weather", "weather today", "search this", "open youtube",
+            "play music", "tell me a joke", "who are you", "how are you"
+        )
+        return transientSignals.any { value == it || value.startsWith("$it ") }
     }
 
     fun all(): List<Memory> = synchronized(lock) {
