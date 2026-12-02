@@ -119,8 +119,11 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::string prompt;
     if (model_is_gemma4) {
         // Gemma 4 uses its own turn markers, not Qwen/ChatML tokens.
-        prompt = "<start_of_turn>user\n" + system_text +
-            "\n\n" + question + "<end_of_turn>\n<start_of_turn>model\n";
+        // Gemma 4 supports a native system turn. Keep system instructions
+        // separate from the user question instead of embedding them in user text.
+        prompt = "<start_of_turn>system\n" + system_text +
+            "<end_of_turn>\n<start_of_turn>user\n" + question +
+            "<end_of_turn>\n<start_of_turn>model\n";
     } else {
         prompt = "<|im_start|>system\n" + system_text +
             "\n<|im_end|>\n<|im_start|>user\n";
@@ -199,7 +202,8 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     llama_sampler_free(sampler);
     llama_free(context);
-    if (output.empty()) output = "I could not generate a response. Please try again.";
+    // Preserve an empty native result so Kotlin can mark the inference smoke
+    // test as FAILED. Never turn an empty generation into a fake successful reply.
     // Model output is standard UTF-8; NewStringUTF expects JNI modified UTF-8.
     // Use the same validated UTF-8 → UTF-16 conversion as streaming tokens so
     // Hindi/Gujarati and supplementary Unicode characters survive final replies.
