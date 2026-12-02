@@ -138,7 +138,7 @@ class JarvisPersonalMemoryStore(context: Context) {
                                (id,content,normalized,created_at,updated_at,archived_at,archive_reason)
                                SELECT id,content,normalized,created_at,updated_at,?,'aged_standalone_filler'
                                FROM memories WHERE id=?""".trimIndent(),
-                            arrayOf(nowMillis, id)
+                            arrayOf<Any>(nowMillis, id)
                         )
                         if (db.delete("memories", "id=? AND EXISTS (SELECT 1 FROM archived_memories WHERE archived_memories.id=?)", arrayOf(id, id)) > 0) {
                             archived++
@@ -194,7 +194,7 @@ class JarvisPersonalMemoryStore(context: Context) {
                 } ?: return@synchronized false
                 db.execSQL(
                     "INSERT OR IGNORE INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
-                    arrayOf(restored.id, restored.content, normalized, restored.createdAt, restored.updatedAt)
+                    arrayOf<Any>(restored.id, restored.content, normalized, restored.createdAt, restored.updatedAt)
                 )
                 val activeExists = db.rawQuery("SELECT 1 FROM memories WHERE normalized=? LIMIT 1", arrayOf(normalized)).use { it.moveToFirst() }
                 if (activeExists) db.delete("archived_memories", "normalized=?", arrayOf(normalized))
