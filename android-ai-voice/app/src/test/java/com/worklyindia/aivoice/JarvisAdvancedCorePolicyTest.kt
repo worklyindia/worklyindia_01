@@ -95,6 +95,47 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.visualPipeline(null))
     }
 
+    @Test fun modelRoutingAdaptsToTaskNetworkRamAndThermalBudget() {
+        val ready = JarvisAdvancedCorePolicy.RuntimeBudget(2_400, true, true)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT,
+            JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.CONVERSATION, ready).tier)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.CLOUD_REASONING,
+            JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.REASONING, ready).tier)
+        val offline = ready.copy(networkAvailable = false, offlineOnly = true)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT,
+            JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.RESEARCH, offline).tier)
+        val constrained = ready.copy(availableRamMb = 500, severeThermalPressure = true)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.CLOUD_FAST,
+            JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.CONVERSATION, constrained).tier)
+        assertEquals(JarvisAdvancedCorePolicy.ModelTier.LOCAL_LIGHT,
+            JarvisAdvancedCorePolicy.selectModel(JarvisAdvancedCorePolicy.TaskClass.DEVICE_ACTION, offline).tier)
+    }
+
+    @Test fun learningRequiresVerifiedOptedInNonSensitiveOutcome() {
+        assertTrue(JarvisAdvancedCorePolicy.mayLearnFromOutcome(true, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayLearnFromOutcome(false, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayLearnFromOutcome(true, false, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayLearnFromOutcome(true, true, true, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayLearnFromOutcome(true, true, false, true))
+    }
+
+    @Test fun recoveryNeverRetriesUncertainSideEffects() {
+        assertTrue(JarvisAdvancedCorePolicy.mayRetryAfterFailure(true, true, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayRetryAfterFailure(false, true, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayRetryAfterFailure(true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.mayRetryAfterFailure(true, true, true))
+    }
+
+    @Test fun proactiveFollowUpRequiresOptInAndAllDeliveryGuards() {
+        assertTrue(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, true, 30, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(false, true, 60, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, false, 60, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, true, 29, true, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, true, 60, false, false, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, true, 60, true, true, false))
+        assertFalse(JarvisAdvancedCorePolicy.maySendProactiveFollowUp(true, true, 60, true, false, true))
+    }
+
     @Test fun remoteMcpAnnotationsCannotMakeArbitraryToolsAutoApproved() {
         assertTrue(JarvisAdvancedCorePolicy.isTrustedRemoteReadOnlyTool("pc.get_status", true, false))
         assertTrue(JarvisAdvancedCorePolicy.isTrustedRemoteReadOnlyTool("pc.list_processes", true, false))
