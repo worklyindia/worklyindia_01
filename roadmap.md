@@ -42,3 +42,8 @@
 - [x] Fix Employee login hook-order crash and pass its regression check; signed-out form verified. Authenticated end-to-end testing is unavailable for external Supabase.
 - [x] Serve Pricing from bundled website HTML, never a protected Vercel login response; anonymous HTML regression and real saved prices verified on desktop/mobile preview. Apply the same shell repair to job pages.
 - [x] Verify repaired live Pricing response: HTTP 200, Website Pricing title and public price data, no Vercel login HTML.
+
+# ChatWork JARVIS-style Android upgrade
+- [ ] Add privacy-safe device/model readiness profile and connect offline voice to an allowlisted, per-action-confirmed Android action catalog.
+- [ ] Add focused Kotlin policy/action tests and require them in the ChatWork GitHub Android workflow; verify the Android build and artifact checks.
+- [ ] Keep Windows PC and Smart Home control blocked until the user identifies a supported companion/platform; do not claim physical-device validation without a real phone test.
