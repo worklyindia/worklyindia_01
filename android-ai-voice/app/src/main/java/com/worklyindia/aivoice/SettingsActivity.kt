@@ -211,6 +211,20 @@ class SettingsActivity : Activity() {
         })
         content.addView(label("Privacy & reliability", 17, primary, true))
         content.addView(label("Website relay is OFF by default. When enabled, it receives website-requested text/audio jobs and returns local model results to Workly. You can stop it here at any time. A local activity history is kept for up to 24 hours; server-side relay history has a separate limited retention window.", 12, secondary, false))
+        content.addView(Button(this).apply {
+            text = "Open ChatWork Privacy Policy"
+            isAllCaps = false
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/chatwork-privacy.html"))) }
+            }
+        })
+        content.addView(Button(this).apply {
+            text = "Account & personal data deletion"
+            isAllCaps = false
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/data-deletion"))) }
+            }
+        })
     }
 
     private fun requestWebsiteRelayEnable(tokenReady: Boolean) {
