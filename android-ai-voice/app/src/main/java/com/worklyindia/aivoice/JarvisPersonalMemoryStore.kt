@@ -169,10 +169,11 @@ class JarvisPersonalMemoryStore(context: Context) {
         val result = mutableListOf<String>()
         open().use { db ->
             db.rawQuery(
-                """SELECT content FROM memories
-                   UNION ALL
-                   SELECT content FROM archived_memories
-                   ORDER BY content COLLATE NOCASE""".trimIndent(),
+                """SELECT content FROM (
+                       SELECT content,created_at,updated_at FROM memories
+                       UNION ALL
+                       SELECT content,created_at,updated_at FROM archived_memories
+                   ) ORDER BY created_at ASC,updated_at ASC""".trimIndent(),
                 null
             ).use { c -> while (c.moveToNext()) result += c.getString(0) }
         }
