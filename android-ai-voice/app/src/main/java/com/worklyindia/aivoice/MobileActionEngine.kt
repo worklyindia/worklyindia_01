@@ -191,7 +191,15 @@ object MobileActionEngine {
         }, 30L, 30L, java.util.concurrent.TimeUnit.SECONDS)
         try {
             val result = executeInternal(context, spokenRequest, config)
-            JarvisSelfImprovement.recordOutcome(context, spokenRequest, result)
+            if (!result.isNullOrBlank() && JarvisConversationDiagnostics.isVerifiedActionResult(result)) {
+                // Only independently verified outcomes may enter opt-in aggregate learning.
+                // Never persist request/result text, and never let learning failures break actions.
+                runCatching {
+                    JarvisSelfImprovement.recordVerifiedOutcome(
+                        context, spokenRequest, result, verified = true
+                    )
+                }
+            }
             return result
         } finally {
             heartbeat.shutdownNow()
