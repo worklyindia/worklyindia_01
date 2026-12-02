@@ -225,9 +225,10 @@ class SpeechDownloadsActivity : Activity() {
                     status.visibility = if (savedTest.isNullOrBlank()) View.GONE else View.VISIBLE
                     if (!savedTest.isNullOrBlank()) {
                         status.text = savedTest
-                        status.setTextColor(android.graphics.Color.rgb(35, 135, 75))
+                        val deferred = savedTest.startsWith("Test paused ·")
+                        status.setTextColor(if (deferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(35, 135, 75))
                     }
-                    test.text = "Test Again"
+                    test.text = if (savedTest?.startsWith("Test paused ·") == true) "Retry Test" else "Test Again"
                     action.text = "Delete"
                     action.isEnabled = true
                     action.setOnClickListener {
@@ -250,10 +251,14 @@ class SpeechDownloadsActivity : Activity() {
                 QwenModelManager.State.NEEDS_TEST -> {
                     status.visibility = View.VISIBLE
                     val previousFailure = qwenManager.testResult(model)
+                    val deferred = previousFailure?.startsWith("Test paused ·") == true
                     status.text = if (previousFailure.isNullOrBlank())
                         "Download complete · Run the local inference test before this model can be used."
+                    else if (deferred) previousFailure
                     else "Test failed · $previousFailure"
-                    if (!previousFailure.isNullOrBlank()) status.setTextColor(android.graphics.Color.rgb(190, 45, 45))
+                    if (!previousFailure.isNullOrBlank()) {
+                        status.setTextColor(if (deferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(190, 45, 45))
+                    }
                     action.text = "Test Model"
                     action.isEnabled = true
                     action.setOnClickListener { runQwenModelTest(model, status, action, test) }
@@ -330,10 +335,13 @@ class SpeechDownloadsActivity : Activity() {
                 }
             } else {
                 val failureMessage = (result.exceptionOrNull()?.message ?: "The model returned an empty response.").replace(Regex("\\s+"), " ").take(260)
-                if (isUpdate) qwenManager.markUpdateTested(model, false) else qwenManager.markTested(model, false, failureMessage)
+                val thermalDeferred = failureMessage.contains("severe thermal pressure", ignoreCase = true)
+                if (isUpdate) qwenManager.markUpdateTested(model, false)
+                else if (thermalDeferred) qwenManager.markTestDeferred(model, failureMessage)
+                else qwenManager.markTested(model, false, failureMessage)
                 runOnUiThread {
-                    status.text = "Test failed · $failureMessage"
-                    status.setTextColor(android.graphics.Color.rgb(190, 45, 45))
+                    status.text = if (thermalDeferred) "Test paused · $failureMessage" else "Test failed · $failureMessage"
+                    status.setTextColor(if (thermalDeferred) android.graphics.Color.rgb(205, 145, 35) else android.graphics.Color.rgb(190, 45, 45))
                     trigger.isEnabled = true
                     other.isEnabled = true
                     refreshAll()
