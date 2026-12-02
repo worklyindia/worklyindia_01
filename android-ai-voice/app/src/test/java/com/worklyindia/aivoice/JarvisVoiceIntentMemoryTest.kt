@@ -54,6 +54,24 @@ class JarvisVoiceIntentMemoryTest {
     }
 
     @Test
+    fun oneShortYouTubeHindiSongCommandIsRecognizedAsPlayback() {
+        assertTrue(isYouTubePlaybackRequest("youtube hindi song play karo"))
+        assertTrue(isYouTubePlaybackRequest("યુટ્યુબ હિન્દી ગીત વગાડો"))
+        assertFalse(isYouTubePlaybackRequest("youtube hindi songs search karo"))
+    }
+
+    @Test
+    fun firstYouTubeResultMustBeAnAccessibleClickableNonAdItem() {
+        val screen = """
+            Foreground app: com.google.android.youtube.
+            clickable,TextView: Hindi Songs Jukebox [0,100,900,220]
+            clickable,TextView: Sponsored music app [0,240,900,340]
+        """.trimIndent()
+        assertEquals("Hindi Songs Jukebox", firstYouTubeResultLabel(screen))
+        assertNull(firstYouTubeResultLabel("text: Home [0,0,100,40]"))
+    }
+
+    @Test
     fun gujaratiYoutubeSearchAndPlayIsRoutedAsPhoneAction() {
         assertTrue(
             MobileActionEngine.isPhoneActionRequest(
