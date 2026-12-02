@@ -28,6 +28,14 @@ class JarvisAdvancedCorePolicyTest {
         assertTrue(directive.contains("Boss"))
     }
 
+    @Test fun emotionalStyleRespondsEmpatheticallyAndKeepsPlayfulRoleplaySafe() {
+        val sad = JarvisAdvancedCorePolicy.brainDecision("I feel very sad today").systemDirective
+        assertTrue(sad.contains("gentle and supportive"))
+        val playful = JarvisAdvancedCorePolicy.brainDecision("JARVIS, act a little angry, just joking").systemDirective
+        assertTrue(playful.contains("light, clearly playful roleplay"))
+        assertTrue(playful.contains("never guilt-trip"))
+    }
+
     @Test fun companionOffersDistinctSelectableConversationCharacters() {
         val profiles = JarvisCompanionProfile.profiles
         assertEquals(4, profiles.size)
