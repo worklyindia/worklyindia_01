@@ -81,10 +81,10 @@ class JarvisSetupActivity:Activity(){
   c.addView(section("2. Primary Conversation Language"))
   c.addView(hint("JARVIS will answer and speak in this language by default. If you speak another language that has a selected voice, JARVIS will match it."))
   primaryLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · India" to "en"),cfg.primaryLanguage);c.addView(primaryLanguage,match())
-  c.addView(section("3. Typing Language"))
-  c.addView(hint("Choose the script JARVIS uses when typing messages: Hindi · हिन्दी, Gujarati · ગુજરાતી, or English letters. This controls the writing script, not the spoken reply language."))
+  c.addView(section("3. Typing Letters"))
+  c.addView(hint("Choose which letters JARVIS should use when typing. Hindi letters use हिन्दी, Gujarati letters use ગુજરાતી, and English letters use A–Z. With English letters, Hindi is typed as Roman Hindi and Gujarati as Roman Gujarati. Your conversation language and spoken replies do not change."))
   val typingChoice=cfg.typingLanguage.takeIf{it in setOf("hi","gu","en")} ?: if(cfg.primaryLanguage=="gu") "gu" else if(cfg.primaryLanguage=="en") "en" else "hi"
-  typingLanguage=spinner(listOf("Hindi · हिन्दी" to "hi","Gujarati · ગુજરાતી" to "gu","English · English letters" to "en"),typingChoice);c.addView(typingLanguage,match())
+  typingLanguage=spinner(listOf("Hindi letters · हिन्दी" to "hi","Gujarati letters · ગુજરાતી" to "gu","English letters · ABC" to "en"),typingChoice);c.addView(typingLanguage,match())
   c.addView(section("4. Text To Voice"))
   c.addView(hint("Select a downloaded AI model or Mobile TTS · Phone voice from the model list below."))
   ttsModel=Spinner(this);c.addView(ttsModel,match())
