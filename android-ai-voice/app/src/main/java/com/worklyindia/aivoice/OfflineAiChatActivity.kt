@@ -675,9 +675,14 @@ class OfflineAiChatActivity : Activity() {
         status.text = "JARVIS is thinking…"
         JarvisPersonalLearning.recordTurn(this, prompt)
         JarvisSelfImprovement.recordCorrection(this, prompt)
-        val rawMemoryItems = getSharedPreferences("chatwork_user_memory", MODE_PRIVATE).getString("items", "").orEmpty()
-        val memoryItems = JarvisKnowledgeRetrieval.rankTexts(prompt, rawMemoryItems.split('\n').filter { it.isNotBlank() }, 8)
+        // Capture only clear first-person facts; travel episodes keep their dated event format.
+        JarvisAutoEpisodicMemory.observe(this, prompt)
+        JarvisPersonalIntelligence.observe(this, prompt)
+        val localMemoryItems = JarvisPersonalMemoryStore(this).allItems()
+        val memoryItems = JarvisKnowledgeRetrieval.rankTexts(prompt, localMemoryItems, 8)
             .joinToString("\n")
+        val personalIntelligenceContext = JarvisPersonalIntelligence.context(this, prompt)
+        val datedEpisodeContext = JarvisAutoEpisodicMemory.context(this, prompt)
         val learnedPreferences = JarvisPersonalLearning.context(this)
         val actionQualityFeedback = JarvisSelfImprovement.context(this)
         val roleAndRules = JarvisRoleRules.promptContext(this)
@@ -688,7 +693,9 @@ class OfflineAiChatActivity : Activity() {
             JarvisKnowledgeRetrieval.retrieveFromText(prompt, legacyFileContext)
         }
         val memoryContext = listOf(
-            if (memoryItems.isNotBlank()) "User-approved saved memory (use only if relevant):\n$memoryItems" else "",
+            if (memoryItems.isNotBlank()) "Saved local memory (active and recoverable archived items; use only if relevant):\n$memoryItems" else "",
+            if (personalIntelligenceContext.isNotBlank()) personalIntelligenceContext else "",
+            if (datedEpisodeContext.isNotBlank()) datedEpisodeContext else "",
             if (learnedPreferences.isNotBlank()) "Low-risk personalization learned on this device (use only if relevant):\n$learnedPreferences" else "",
             if (actionQualityFeedback.isNotBlank()) actionQualityFeedback else "",
             if (roleAndRules.isNotBlank()) roleAndRules else ""
@@ -698,6 +705,7 @@ class OfflineAiChatActivity : Activity() {
         val systemInstructions = """
             You are JARVIS, the user's configured Android AI assistant. Understand the actual question before answering.
             ${JarvisCompanionProfile.promptContext(this)}
+            ${JarvisPersonalIntelligence.conversationGuidance(this)}
             Give a direct, accurate, useful answer; explain steps when needed; ask one short clarification only when essential.
             Think carefully and privately: identify intent, relevant context, constraints, options, likely outcomes and uncertainty before answering. Do not reveal hidden chain-of-thought; provide a concise conclusion and useful reasoning summary.
             Use the user's language naturally: $replyLanguage. If the user writes Gujarati or Hindi, reply in that script, not English transliteration.
@@ -738,6 +746,7 @@ class OfflineAiChatActivity : Activity() {
             conversationHistory.append("User: ").append(prompt).append("\nAssistant: ").append(answer).append("\n")
             if (conversationHistory.length > 9000) conversationHistory.delete(0, conversationHistory.length - 9000)
             if (!answer.startsWith("JARVIS reply failed:") && !answer.startsWith("Live research unavailable:")) {
+                JarvisPersonalIntelligence.noteAssistantAnswer(this, answer)
                 JarvisConversationMemory.remember(this, prompt, answer)
             }
             runOnUiThread {
