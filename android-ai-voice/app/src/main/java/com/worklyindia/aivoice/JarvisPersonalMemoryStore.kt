@@ -32,6 +32,16 @@ class JarvisPersonalMemoryStore(context: Context) {
                 key TEXT PRIMARY KEY NOT NULL,
                 value TEXT NOT NULL
             )""".trimIndent())
+            db.execSQL("""CREATE TABLE IF NOT EXISTS archived_memories (
+                id TEXT PRIMARY KEY NOT NULL,
+                content TEXT NOT NULL,
+                normalized TEXT NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                archived_at INTEGER NOT NULL,
+                archive_reason TEXT NOT NULL
+            )""".trimIndent())
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_jarvis_archive_updated ON archived_memories(updated_at DESC)")
         }
         migrateLegacyPreferences()
         runDailyMaintenance()
@@ -119,9 +129,23 @@ class JarvisPersonalMemoryStore(context: Context) {
                 }
                 db.beginTransaction()
                 try {
-                    val deleted = stale.count { db.delete("memories", "id=?", arrayOf(it)) > 0 }
+                    var archived = 0
+                    stale.forEach { id ->
+                        // Keep the complete original record recoverable before removing it
+                        // from the active set. Ambiguous or useful facts never reach this list.
+                        val moved = db.execSQL(
+                            """INSERT OR IGNORE INTO archived_memories
+                               (id,content,normalized,created_at,updated_at,archived_at,archive_reason)
+                               SELECT id,content,normalized,created_at,updated_at,?,'aged_standalone_filler'
+                               FROM memories WHERE id=?""".trimIndent(),
+                            arrayOf(nowMillis, id)
+                        )
+                        if (db.delete("memories", "id=? AND EXISTS (SELECT 1 FROM archived_memories WHERE archived_memories.id=?)", arrayOf(id, id)) > 0) {
+                            archived++
+                        }
+                    }
                     db.setTransactionSuccessful()
-                    deleted
+                    archived
                 } finally {
                     db.endTransaction()
                 }
@@ -140,7 +164,53 @@ class JarvisPersonalMemoryStore(context: Context) {
         result
     }
 
-    fun allItems(): List<String> = all().map { it.content }
+    /** Active plus archived memories, so recall/search can still find archived records. */
+    fun allItems(): List<String> = synchronized(lock) {
+        val result = mutableListOf<String>()
+        open().use { db ->
+            db.rawQuery(
+                """SELECT content FROM memories
+                   UNION ALL
+                   SELECT content FROM archived_memories
+                   ORDER BY content COLLATE NOCASE""".trimIndent(),
+                null
+            ).use { c -> while (c.moveToNext()) result += c.getString(0) }
+        }
+        result
+    }
+
+    /** Restore a previously archived memory by its exact original text. */
+    fun restoreArchived(content: String): Boolean = synchronized(lock) {
+        val normalized = normalize(content)
+        open().use { db ->
+            db.beginTransaction()
+            try {
+                val restored = db.rawQuery(
+                    "SELECT id,content,normalized,created_at,updated_at FROM archived_memories WHERE normalized=? LIMIT 1",
+                    arrayOf(normalized)
+                ).use { c ->
+                    if (c.moveToFirst()) Memory(c.getString(0), c.getString(1), c.getLong(3), c.getLong(4)) else null
+                } ?: return@synchronized false
+                db.execSQL(
+                    "INSERT OR IGNORE INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
+                    arrayOf(restored.id, restored.content, normalized, restored.createdAt, restored.updatedAt)
+                )
+                val activeExists = db.rawQuery("SELECT 1 FROM memories WHERE normalized=? LIMIT 1", arrayOf(normalized)).use { it.moveToFirst() }
+                if (activeExists) db.delete("archived_memories", "normalized=?", arrayOf(normalized))
+                db.setTransactionSuccessful()
+                activeExists
+            } finally { db.endTransaction() }
+        }
+    }
+
+    /** Number of recoverable archived records. */
+    fun archivedCount(): Int = synchronized(lock) {
+        open().use { db ->
+            db.rawQuery("SELECT COUNT(*) FROM archived_memories", null).use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+        }
+    }
 
     fun profileName(): String? = synchronized(lock) {
         open().use { db ->
@@ -302,29 +372,29 @@ class JarvisPersonalMemoryStore(context: Context) {
 }
 
 internal fun isJarvisMemoryClearlyLowValue(content: String): Boolean {
-        val value = content.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
-        if (value.isBlank() || value.length > 160) return false
+    val value = content.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+    if (value.isBlank() || value.length > 100) return false
 
-        // Preserve dated experiences and likely durable personal knowledge.
-        if (value.startsWith("jarvis_episode|")) return false
-        val protectedSignals = listOf(
-            "birthday", "born", "family", "wife", "husband", "son", "daughter",
-            "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
-            "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
-            "workly", "chatwork", "jarvis", "i live", "my home", "my job",
-            "my company", "my name", "i went", "i visited", "i travelled",
-            "मैं गया", "मैं गई", "હું ગયો", "હું ગઈ"
-        )
-        if (protectedSignals.any(value::contains)) return false
+    // Fail closed: personal identifiers, dates, event language, relationships,
+    // preferences, projects and any sentence-like content are never cleanup candidates.
+    if (Regex("""[0-9]""").containsMatchIn(value)) return false
+    val protectedSignals = listOf(
+        "birthday", "happy birthday", "born", "date", "year", "month", "family",
+        "wife", "husband", "son", "daughter", "brother", "sister", "friend",
+        "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
+        "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
+        "workly", "chatwork", "jarvis", "my name", "my ", "i am", "i'm",
+        "i went", "i visited", "i travelled", "today", "tomorrow", "yesterday",
+        "मैं", "मेरा", "मेरी", "મારું", "મારી", "હું", "આજે", "કાલે"
+    )
+    if (protectedSignals.any(value::contains)) return false
 
-        // Only standalone filler or one-shot command fragments are eligible.
-        // No prefix matching: a sentence beginning with "okay" may contain a fact.
-        val exactJunk = setOf(
-            "hello", "hi", "hi jarvis", "hey jarvis", "good morning", "good afternoon",
-            "good evening", "good night", "thank you", "thanks", "ok", "okay",
-            "yes", "no", "haan", "ha", "nahi", "હા", "ના", "धन्यवाद",
-            "what is the weather", "weather today", "search this", "open youtube",
-            "play music", "tell me a joke", "who are you", "how are you"
-        )
-        return value.trimEnd('.', '!', '?', '।').trim() in exactJunk
+    // Exact standalone filler only. No broad semantic or prefix-based deletion.
+    val exactJunk = setOf(
+        "hello", "hi", "hi jarvis", "hey jarvis", "good morning", "good afternoon",
+        "good evening", "good night", "thank you", "thanks", "ok", "okay",
+        "yes", "no", "haan", "ha", "nahi", "હા", "ના", "धन्यवाद",
+        "who are you", "how are you"
+    )
+    return value.trimEnd('.', '!', '?', '।').trim() in exactJunk
 }
