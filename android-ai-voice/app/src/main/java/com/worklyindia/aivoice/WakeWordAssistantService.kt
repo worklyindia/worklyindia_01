@@ -454,7 +454,15 @@ class WakeWordAssistantService : Service() {
                                 .onFailure { JarvisErrorReporter.report(this, it, "conversation_memory_persist") }
                             history.append("Assistant: ").append(cleanAnswer).append("\n")
                             if (history.length > MAX_HISTORY_CHARS) history.delete(0, history.length - MAX_HISTORY_CHARS)
-                            updateNotification(if (actionResult != null || awayModeResult != null) "JARVIS action completed" else "Speaking with ${jarvisConfig.ttsEngine} voice…")
+                            updateNotification(
+                                when {
+                                    actionResult != null && JarvisConversationDiagnostics.isVerifiedActionResult(actionResult) ->
+                                        "JARVIS action verified"
+                                    actionResult != null -> "JARVIS action needs attention"
+                                    awayModeResult != null -> "JARVIS setting updated"
+                                    else -> "Speaking with ${jarvisConfig.ttsEngine} voice…"
+                                }
+                            )
                             withBargeInMonitor(activeAudio, session) {
                                 speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
                             }
