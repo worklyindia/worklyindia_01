@@ -249,37 +249,6 @@ tasks.matching { it.name == "preBuild" }.configureEach {
     dependsOn(downloadSherpaOnnxAar)
 }
 
-// Pinned Hark PocketSphinx Android runtime. Model weights are downloaded separately.
-val pocketSphinxAar = layout.projectDirectory.file("libs/pocketsphinx-android-5prealpha-release.aar")
-val downloadPocketSphinxAar by tasks.registering {
-    outputs.file(pocketSphinxAar)
-    doLast {
-        val target = pocketSphinxAar.asFile
-        val expectedBytes = 2_959_107L
-        val expectedGitBlobSha1 = "745ebd6f70ba101a80bd5c90d1094284e803044c"
-        fun gitBlobSha1(file: File): String {
-            val md = MessageDigest.getInstance("SHA-1")
-            md.update(("blob " + file.length() + "\u0000").toByteArray(Charsets.UTF_8))
-            file.inputStream().buffered(1024 * 1024).use { input ->
-                val buffer = ByteArray(1024 * 1024)
-                while (true) { val count = input.read(buffer); if (count < 0) break; md.update(buffer, 0, count) }
-            }
-            return md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        }
-        if (target.isFile && target.length() == expectedBytes && gitBlobSha1(target) == expectedGitBlobSha1) return@doLast
-        target.parentFile.mkdirs()
-        val partial = File(target.parentFile, target.name + ".part")
-        partial.delete()
-        val url = URL("https://raw.githubusercontent.com/tuckercr/wakewordapp/ac535d2a163973ea9d2f2a78ad5fcf73a7871202/app/libs/pocketsphinx-android-5prealpha-release.aar")
-        val connection = url.openConnection().apply { connectTimeout = 30_000; readTimeout = 180_000 }
-        try { connection.getInputStream().buffered(1024 * 1024).use { input -> partial.outputStream().buffered(1024 * 1024).use { output -> input.copyTo(output) } } }
-        finally { (connection as? HttpURLConnection)?.disconnect() }
-        check(partial.length() == expectedBytes && gitBlobSha1(partial) == expectedGitBlobSha1) { "PocketSphinx AAR failed pinned upstream Git-object verification." }
-        if (target.exists()) target.delete()
-        check(partial.renameTo(target)) { "Could not install verified PocketSphinx Android AAR." }
-    }
-}
-tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(downloadPocketSphinxAar) }
 // Sherpa-ONNX 2.0.3 uses the matching ONNX Runtime 1.28.2 runtime. Fetch the exact
 // Android AAR bundle (Java classes + matching JNI/native libraries) from the
 // sherpa-onnx maintainer release repository and verify its published SHA-256.
@@ -353,7 +322,7 @@ dependencies {
     // Match Alpha Cephei's official Android demo: Vosk AAR plus its JNA runtime.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
-    implementation(files("libs/pocketsphinx-android-5prealpha-release.aar"))
+
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("com.google.mediapipe:tasks-audio:1.2.2")
     implementation("com.airbnb.android:lottie:6.7.1")
