@@ -35,7 +35,9 @@ class MobileControlActivity : Activity() {
         status = TextView(this).apply { setPadding(0, 8, 0, 16) }
         root.addView(status)
         button(root, "Enable / Review Accessibility permission") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            JarvisAccessibilityDisclosure.show(this) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
         button(root, "Back") { performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK) }
         button(root, "Home") { performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
@@ -53,7 +55,11 @@ class MobileControlActivity : Activity() {
         button(root, "Sound settings") { openSetting(Settings.ACTION_SOUND_SETTINGS) }
         button(root, "Location settings") { openSetting(Settings.ACTION_LOCATION_SOURCE_SETTINGS) }
         button(root, "Notification settings") { openSetting(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.EXTRA_APP_PACKAGE, packageName) }
-        button(root, "Accessibility settings") { openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+        button(root, "Accessibility settings") {
+            JarvisAccessibilityDisclosure.show(this) {
+                openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+        }
         button(root, "ChatWork app settings") {
             openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, data = android.net.Uri.parse("package:$packageName"))
         }
