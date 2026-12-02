@@ -50,6 +50,12 @@ object JarvisProactiveAwareness {
                 quietHours = hour >= 22 || hour < 8,
                 alreadyNudged = alreadyNudged
             )) return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(
+                CHANNEL, "JARVIS proactive follow-ups", NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = "Opt-in reminders to review tasks you asked JARVIS to do." })
+            if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
         val prompt = "My task '${task.request.take(120)}' is paused. Summarize verified progress and ask me before resuming any actions."
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
