@@ -88,6 +88,27 @@ class JarvisWhatsAppMessageActivity : Activity() {
             announceAndFinish("WhatsApp install nahi mila. Message nahi bheja.")
             return
         }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Send WhatsApp message?")
+            .setMessage("To: $name
+
+Message:
+$messageText
+
+JARVIS will send this exact message only after you confirm.")
+            .setNegativeButton("Cancel") { _, _ ->
+                announceAndFinish("Message cancel kar diya. WhatsApp par kuch nahi bheja.")
+            }
+            .setPositiveButton("Send message") { _, _ ->
+                openAndSendWhatsAppMessage(name, digits, whatsappPackage)
+            }
+            .setOnCancelListener {
+                announceAndFinish("Message cancel kar diya. WhatsApp par kuch nahi bheja.")
+            }
+            .show()
+    }
+
+    private fun openAndSendWhatsAppMessage(name: String, digits: String, whatsappPackage: String) {
         val url = Uri.parse("https://wa.me/$digits?text=" + Uri.encode(messageText))
         val openChat = Intent(Intent.ACTION_VIEW, url).setPackage(whatsappPackage)
         runCatching { startActivity(openChat) }
@@ -96,7 +117,7 @@ class JarvisWhatsAppMessageActivity : Activity() {
                 return
             }
 
-        // Wait for WhatsApp to render the selected conversation and prefilled draft.
+        // Send only after the user confirms the exact recipient and message preview.
         Thread({
             try {
                 Thread.sleep(1800L)
@@ -106,7 +127,7 @@ class JarvisWhatsAppMessageActivity : Activity() {
                     val spoken = if (sent) {
                         "$name bhai ko WhatsApp message send kar diya hai."
                     } else {
-                        "$name ka WhatsApp chat khol diya hai aur message draft tayyar hai. Send confirm nahi ho saka; aap WhatsApp mein Send button dabayein."
+                        "$name ka WhatsApp chat khol diya hai aur message draft tayyar hai. Send verify nahi hua; aap WhatsApp mein Send button dabayein."
                     }
                     announceAndFinish(spoken)
                 }
