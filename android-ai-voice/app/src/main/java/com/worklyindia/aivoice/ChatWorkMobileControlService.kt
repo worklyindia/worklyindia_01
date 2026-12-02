@@ -247,15 +247,22 @@ class ChatWorkMobileControlService : AccessibilityService() {
             lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
             lines.add("Screen labels are accessibility text only; video pixels, protected surfaces, and unlabeled custom views may not be readable.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.size <= 3) {
-                val ocr = if (Build.VERSION.SDK_INT >= 30 && !containsSensitiveNode(root)) {
-                    readForegroundScreenshotText()
-                } else null
-                if (!ocr.isNullOrBlank()) {
-                    lines.add("On-demand screen OCR (local, text only): " + ocr.take(5000))
-                } else {
-                    lines.add("The active screen exposes no readable accessibility labels; screenshot OCR was unavailable or skipped for privacy.")
-                }
+
+            // Combine the live accessibility tree with an on-demand screenshot OCR
+            // pass even when some labels exist. Many apps expose only partial trees:
+            // custom canvases, icon-only toolbars, image-based cards and WebViews can
+            // otherwise make JARVIS miss important visible context. Pixels are used
+            // transiently; only bounded OCR text is returned to the task planner.
+            val sensitiveScreen = containsSensitiveNode(root)
+            val ocr = if (Build.VERSION.SDK_INT >= 30 && !sensitiveScreen) {
+                readForegroundScreenshotText()
+            } else null
+            if (!ocr.isNullOrBlank()) {
+                lines.add("Visual screen pass (on-demand screenshot + local multilingual OCR; text extracted only, not a full semantic image model): " + ocr.take(6500))
+            } else if (sensitiveScreen) {
+                lines.add("Visual screenshot OCR skipped because this screen contains a password or accessibility-sensitive field. Accessibility labels only are available.")
+            } else {
+                lines.add("Visual screenshot OCR was unavailable or returned no readable text. Accessibility labels only are available; do not infer unseen pixels.")
             }
             lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
