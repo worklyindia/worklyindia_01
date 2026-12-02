@@ -35,7 +35,7 @@ class QwenModelManager(context: Context) {
     val models = listOf(
         Model(
             "bharat-tiny-llm-1-5b-q4km",
-            "Bharat-Tiny-LLM 1.5B Q4_K_M · Hindi",
+            "Bharat-Tiny-LLM 1.5B Q4_K_M · Hindi/Hinglish",
             1_120_000_000L,
             "https://huggingface.co/eulogik/Bharat-Tiny-LLM-GGUF/resolve/main/bharat-tiny-llm-q4_k_m.gguf",
             "bharat-tiny-llm-q4_k_m.gguf",
