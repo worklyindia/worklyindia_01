@@ -309,6 +309,37 @@ class OfflineAiChatActivity : Activity() {
                 else "Proactive follow-ups disabled. Reminders you created and task notifications remain available."
                 true
             }
+            menu.add("Diagnostics sharing · ${if (JarvisPrivacyControls.isDiagnosticsSharingEnabled(this@OfflineAiChatActivity)) "On" else "Off"}").setOnMenuItemClickListener {
+                val currentlyEnabled = JarvisPrivacyControls.isDiagnosticsSharingEnabled(this@OfflineAiChatActivity)
+                if (currentlyEnabled) {
+                    JarvisPrivacyControls.setDiagnosticsSharingEnabled(this@OfflineAiChatActivity, false)
+                    status.text = "Optional diagnostic metadata sharing is OFF."
+                } else {
+                    AlertDialog.Builder(this@OfflineAiChatActivity)
+                        .setTitle("Optional diagnostics")
+                        .setMessage("If enabled, ChatWork may send limited troubleshooting metadata (app/device version, AI provider/model, action type/status, error class and timing) to Workly India through Supabase. Chat text, AI replies, screen text, screenshots, microphone audio, notification contents, passwords and API keys are not included. This is optional and OFF by default.")
+                        .setNegativeButton("Keep Off", null)
+                        .setPositiveButton("Enable") { _, _ ->
+                            JarvisPrivacyControls.setDiagnosticsSharingEnabled(this@OfflineAiChatActivity, true)
+                            status.text = "Optional diagnostic metadata sharing is ON. You can turn it off here any time."
+                        }
+                        .show()
+                }
+                true
+            }
+            menu.add("Privacy & data use").setOnMenuItemClickListener {
+                AlertDialog.Builder(this@OfflineAiChatActivity)
+                    .setTitle("ChatWork JARVIS privacy")
+                    .setMessage("Screen and image analysis stays on this phone and requires a selected local AI model. Regular cloud AI chat sends the prompt and relevant context to the provider you configured. Microphone, camera, notification and Accessibility features are controlled by Android permissions and optional settings. Read the full ChatWork privacy notice for data types, providers, retention and controls.")
+                    .setNegativeButton("Close", null)
+                    .setPositiveButton("Open full policy") { _, _ ->
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/chatwork-privacy.html")))
+                        }.onFailure { status.text = "Could not open the privacy policy: " + (it.message ?: "browser unavailable") }
+                    }
+                    .show()
+                true
+            }
             menu.add("My phone status · Time / Battery / RAM").setOnMenuItemClickListener {
                 AlertDialog.Builder(this@OfflineAiChatActivity)
                     .setTitle("JARVIS · Live device status")
