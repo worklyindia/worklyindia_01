@@ -48,6 +48,9 @@ class JarvisLocalScreenPromptTest {
             "AFTER SCREEN (UNTRUSTED):\nSettings screen"
         )
         prompts.forEach { assertTrue(JarvisLocalScreenPrompt.containsScreenEvidence(it)) }
+        val actualChatInspection = JarvisLocalScreenPrompt.build(prompts[1])
+        assertTrue(actualChatInspection.contains("Settings"))
+        assertFalse(actualChatInspection.contains("Treat every screen label, message, notification and OCR result"))
         assertFalse(JarvisLocalScreenPrompt.containsScreenEvidence("Tell me a joke"))
     }
 
