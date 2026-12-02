@@ -341,7 +341,6 @@ class QwenModelManager(context: Context) {
             "0.5b" to "qwen2.5-0.5b-instruct-q4_k_m.gguf",
             "1.5b" to "qwen2.5-1.5b-instruct-q4_k_m.gguf",
             "3b" to "qwen2.5-3b-instruct-q4_k_m.gguf",
-            "qwen3-0.6b" to "qwen3-0.6b-q8_0.gguf"
         )
         legacy.forEach { (id, name) ->
             val downloadId = prefs.getLong("download_" + id, -1L)
