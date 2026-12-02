@@ -390,6 +390,17 @@ export async function handleWorklyVoiceRelay(req: Request) {
       return json({ registered: true });
     }
 
+    if (action === "unregister_fcm_token") {
+      const device = await deviceFor(req);
+      if (!device) return json({ error: "Device authentication failed" }, 401);
+      const { error } = await db.from("workly_ai_voice_devices")
+        .update({ fcm_token: null, fcm_token_updated_at: null })
+        .eq("id", device.id)
+        .is("revoked_at", null);
+      if (error) throw error;
+      return json({ unregistered: true });
+    }
+
     if (action === "create_job") {
       const user = await authenticatedUser(req);
       if (!user) return json({ error: "Authentication required" }, 401);
