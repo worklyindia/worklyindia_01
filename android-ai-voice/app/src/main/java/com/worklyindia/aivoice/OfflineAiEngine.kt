@@ -7,7 +7,7 @@ import android.os.PowerManager
 import java.io.File
 
 /**
- * On-device Qwen GGUF inference through the pinned llama.cpp Android native build.
+ * On-device GGUF inference for supported local models through the pinned llama.cpp Android native build.
  * Call loadModel/generate from a background executor, never the Android main thread.
  */
 class OfflineAiEngine {
@@ -80,14 +80,14 @@ class OfflineAiEngine {
                 partialResponseListener = null
                 runCatching { System.gc(); System.runFinalization() }
                 throw IllegalStateException(
-                    "$failure The local Qwen model was unloaded to protect ChatWork and Android."
+                    "$failure The local AI model was unloaded to protect ChatWork and Android."
                 )
             }
         }
         partialResponseListener = onPartial
         try {
-            // Qwen3-4B needs enough generation room to finish its answer after prompt processing.
-            // The native engine uses a 1024-token context and enforces its own prompt bound.
+            // Keep a bounded generation budget so supported local models can finish short answers on mobile.
+            // The native engine uses a 1024-token context to limit memory pressure on mobile.
             val result = nativeGenerate(prompt.trim().take(1800), 192).trim()
             check(result.isNotEmpty()) { "The model returned an empty response. Try a shorter message or reload the model." }
             result
