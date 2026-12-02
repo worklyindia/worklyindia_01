@@ -9,5 +9,7 @@ class JarvisPrivacyControlsTest {
     fun diagnosticSharingRequiresExplicitOptIn() {
         assertFalse(JarvisPrivacyControls.mayUploadDiagnostics(false))
         assertTrue(JarvisPrivacyControls.mayUploadDiagnostics(true))
+        assertFalse(JarvisPrivacyControls.maySyncApiVault(false))
+        assertTrue(JarvisPrivacyControls.maySyncApiVault(true))
     }
 }
