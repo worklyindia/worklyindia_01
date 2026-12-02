@@ -170,6 +170,14 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     private fun openSettings(id: Int) {
+        if (id == 14) {
+            JarvisAccessibilityDisclosure.show(this) { openSettingsInternal(id) }
+            return
+        }
+        openSettingsInternal(id)
+    }
+
+    private fun openSettingsInternal(id: Int) {
         val appInfo = { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri) }
         val intent: Intent = when (id) {
             1 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, appUri) else appInfo()
