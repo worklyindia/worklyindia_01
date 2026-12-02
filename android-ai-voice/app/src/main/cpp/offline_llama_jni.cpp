@@ -16,12 +16,14 @@ namespace {
 std::mutex engine_mutex;
 llama_model * model = nullptr;
 bool model_is_qwen3 = false;
+bool model_is_gemma4 = false;
 
 void unload_model_locked() {
     if (model != nullptr) {
         llama_model_free(model);
         model = nullptr;
         model_is_qwen3 = false;
+        model_is_gemma4 = false;
     }
 }
 
@@ -90,6 +92,7 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeLoadModel(
     char architecture[128] = {};
     if (llama_model_meta_val_str(model, "general.architecture", architecture, sizeof(architecture)) > 0) {
         model_is_qwen3 = std::string(architecture) == "qwen3";
+        model_is_gemma4 = std::string(architecture) == "gemma4";
     }
     return JNI_TRUE;
 }
@@ -103,10 +106,8 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::lock_guard<std::mutex> lock(engine_mutex);
     if (model == nullptr) return env->NewStringUTF("Offline AI model is not loaded.");
 
-    // Qwen3 uses the ChatML conversation format with an explicit non-thinking mode for fast mobile replies.
-    const std::string system_prompt =
-        "<|im_start|>system\n"
-        "You are JARVIS, a helpful offline assistant running a small Qwen model on an Android phone. "
+    const std::string system_text =
+        "You are JARVIS, a helpful offline assistant running locally on an Android phone. "
         "Answer the latest user message clearly; do not continue an unrelated topic. "
         "Understand the exact request first. Give a short direct answer for simple questions and practical steps when asked. "
         "Never invent facts, device actions, app states, or completed work. If you do not know, say so plainly. "
@@ -114,13 +115,19 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
         "Match the user's language: Hindi in natural Devanagari, Gujarati in natural Gujarati script, English in clear English, and Roman Hindi/Hinglish in the same style. "
         "Keep technical terms such as API, Android, model, and fallback in English when helpful. "
         "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
-        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.\n"
-        "<|im_end|>\n<|im_start|>user\n";
-    std::string user_content = question;
-    // Qwen3 supports an explicit non-thinking chat mode. Qwen2.5 ignores this branch.
-    if (model_is_qwen3) user_content += "\n/no_think";
-    const std::string prompt = system_prompt + user_content +
-        "\n<|im_end|>\n<|im_start|>assistant\n";
+        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.";
+    std::string prompt;
+    if (model_is_gemma4) {
+        // Gemma 4 uses its own turn markers, not Qwen/ChatML tokens.
+        prompt = "<bos><start_of_turn>user\n" + system_text +
+            "\n\n" + question + "<end_of_turn>\n<start_of_turn>model\n";
+    } else {
+        prompt = "<|im_start|>system\n" + system_text +
+            "\n<|im_end|>\n<|im_start|>user\n";
+        std::string user_content = question;
+        if (model_is_qwen3) user_content += "\n/no_think";
+        prompt += user_content + "\n<|im_end|>\n<|im_start|>assistant\n";
+    }
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int required = -llama_tokenize(
