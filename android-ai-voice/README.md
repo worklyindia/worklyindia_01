@@ -22,7 +22,7 @@ Speech recognition is not yet guaranteed to work offline. Gujarati neural TTS is
 
 ## Offline Workly AI models (Wi-Fi or user-approved mobile-data download)
 
-The Android app offers one local language model: **Qwen3-4B Q4_K_M**. Older Qwen 2.5 and Qwen3 0.6B downloads are pruned from the app-specific model folder when it is safe to do so. Speech-recognition and text-to-speech packs are separate and are not deleted.
+The Android app offers Qwen3-4B Q4_K_M and an experimental **Google Gemma 4 E2B QAT Q4_0** local model. Gemma remains a separate test option and is selected only after checksum verification and a successful local inference smoke test. Older Qwen 2.5 and Qwen3 0.6B downloads are pruned from the app-specific model folder when it is safe to do so. Speech-recognition and text-to-speech packs are separate and are not deleted.
 
 The Android app includes an on-demand downloader for the Qwen3-4B GGUF `Q4_K_M` quantization:
 
@@ -35,12 +35,12 @@ The Android app includes an on-demand downloader for the Qwen3-4B GGUF `Q4_K_M` 
 - Stored in app-specific external storage. No broad storage permission is requested.
 - Before download, the app checks for the model size plus 512 MB free-space headroom; after download it checks the exact size and GGUF magic.
 
-The Android project now also contains a pinned llama.cpp native runtime build and a local Qwen chat screen:
+The Android project now also contains a pinned llama.cpp native runtime build with Qwen3 and Gemma 4 architecture support, plus a shared local AI chat screen:
 
-- The `llama.cpp` runtime is pinned to release tag `b5092` (Qwen3-compatible) and built with Android NDK/CMake; the model is loaded from the app-private model file at runtime.
+- The `llama.cpp` runtime is pinned to release tag `b8637` (Gemma 4 architecture support) and built with Android NDK/CMake; Qwen3 and Gemma 4 GGUF files load from app-private storage.
 - After download, the user can open **Offline AI Chat** from the main screen. The chat runs locally and keeps a limited recent conversation context on the phone.
 - The chat screen provides microphone input and spoken replies for Hindi, Indian English and Gujarati. Android speech recognition is asked to prefer offline mode; this is only a preference, not a guarantee. Offline recognition and TTS require compatible language packs/voices installed on the phone.
-- Qwen3-4B uses memory-mapped GGUF weights (without mlock) and a compact 768-token context. The download is not blocked by current free RAM; inference is attempted only when Android does not report critical memory pressure and the app has at least about 512 MB available. This reduces, but cannot eliminate, out-of-memory risk. Actual performance depends on chipset, available RAM and thermal limits.
+- Supported GGUF models use memory-mapped weights (without mlock) and a compact 1024-token context. The download is not blocked by current free RAM; inference is attempted only when Android does not report critical memory pressure and the app has at least about 512 MB available. This reduces, but cannot eliminate, out-of-memory risk. Actual performance depends on chipset, available RAM and thermal limits.
 - Basic chat and text-based tasks work locally; web browsing, live job search, external integrations and server-side tools are not available while offline.
 - The APK build and real-device inference/voice tests are still required before calling this feature verified.
 
@@ -56,7 +56,7 @@ Indic Tiny TTS is still not integrated into Android inference and is not exposed
 
 Approximate model weights for the requested speech stack: IndicConformer Hindi+Gujarati ~395 MB; Shruti Hindi+Gujarati ~108 MB; Indic Tiny TTS Hindi+Gujarati+English ~273 MB. These are separate from the selected Qwen model. Model licensing/attribution must be retained: AI4Bharat MIT, Shruti Apache-2.0 (NOTICE required), Indic Tiny TTS CC-BY-4.0 for acoustic weights plus MIT Vocos, and Kokoro LiteRT bundle Apache-2.0.
 
-Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen3-4B Q4_K_M and supported speech packs can be downloaded on demand (Wi-Fi, or mobile data if explicitly approved).
+Do not mark IndicConformer, Shruti or Indic Tiny TTS as available offline until their download flows, checksum/size validation, UI wiring and real-device Hindi/Gujarati/English inference tests pass. Qwen3-4B Q4_K_M, experimental Gemma 4 E2B QAT Q4_0, and supported speech packs can be downloaded on demand (Wi-Fi, or mobile data if explicitly approved). Gemma 4 E2B uses a 3.35 GB file; its actual inference speed and memory stability must be tested on the realme RMX3999 before it is selected for daily JARVIS use.
 
 ## Shared owner-phone voice relay (review branch only)
 
