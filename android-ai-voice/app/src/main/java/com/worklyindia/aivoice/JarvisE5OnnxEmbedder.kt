@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Network
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -155,16 +156,17 @@ object JarvisSemanticModelManager {
 
     fun enqueueDownload(context: Context, allowMetered: Boolean = false) = JarvisSemanticModelDownloadWorker.enqueue(context, allowMetered)
 
-    internal fun downloadAssets(context: Context, progress: (Int) -> Unit = {}) {
+    internal fun downloadAssets(context: Context, network: Network, progress: (Int) -> Unit = {}) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
+        downloadVerified(network, File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
-        downloadVerified(File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
+        downloadVerified(network, File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + SENTENCEPIECE_SHA256)
         progress(100)
     }
 
     private fun downloadVerified(
+        network: Network,
         target: File,
         url: String,
         expectedSha: String,
@@ -175,7 +177,8 @@ object JarvisSemanticModelManager {
         if (isValid(target, expectedSha)) { onProgress(1f); return }
         val partial = File(target.parentFile, target.name + ".part")
         partial.delete()
-        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        // Pin the HTTP request to the selected cellular transport, even if Wi-Fi is also active.
+        val connection = network.openConnection(java.net.URL(url)) as java.net.HttpURLConnection
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000
         connection.instanceFollowRedirects = true
