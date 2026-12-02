@@ -554,7 +554,7 @@ class OfflineAiChatActivity : Activity() {
         }
         val qwenManager = QwenModelManager(this)
         if (qwenManager.models.none { qwenManager.snapshot(it).state == QwenModelManager.State.READY }) {
-            missing.add("A Qwen AI model with Test Model passed")
+            missing.add("A downloaded local AI model with Test Model passed")
         }
         if (missing.isNotEmpty()) {
             AlertDialog.Builder(this)
