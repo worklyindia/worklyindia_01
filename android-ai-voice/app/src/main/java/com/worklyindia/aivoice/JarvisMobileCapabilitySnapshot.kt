@@ -17,6 +17,7 @@ import android.os.Environment
 import android.os.PowerManager
 import android.os.StatFs
 import android.provider.Settings
+import java.util.Locale
 
 /**
  * Live, read-only self-awareness for JARVIS. Reports declared Android permissions,
@@ -150,7 +151,7 @@ object JarvisMobileCapabilitySnapshot {
                 .distinct().sortedBy { it.lowercase(Locale.ROOT) }.take(100)
         }.getOrDefault(emptyList())
         val thermalStatus = if (Build.VERSION.SDK_INT >= 29) runCatching {
-            when (activityManager.currentThermalStatus) { 0 -> "NONE"; 1 -> "LIGHT"; 2 -> "MODERATE"; 3 -> "SEVERE"; 4 -> "CRITICAL"; 5 -> "EMERGENCY"; 6 -> "SHUTDOWN"; else -> "UNKNOWN" }
+            when ((context.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus) { 0 -> "NONE"; 1 -> "LIGHT"; 2 -> "MODERATE"; 3 -> "SEVERE"; 4 -> "CRITICAL"; 5 -> "EMERGENCY"; 6 -> "SHUTDOWN"; else -> "UNKNOWN" }
         }.getOrDefault("UNKNOWN") else "NOT EXPOSED BY ANDROID VERSION"
         val lines = runtimePermissions.map { state ->
             val short = state.name.substringAfterLast('.')
