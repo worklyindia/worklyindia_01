@@ -216,11 +216,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
             return if (result == null) {
                 Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Sirf essential blocker ya unclear target par user input chahiye.")
-            } else if (
-                result.contains("completed your requested task and verified", true) ||
-                result.contains("verified the result on screen", true) ||
-                result.contains("message send kar diya", true)
-            ) {
+            } else if (JarvisConversationDiagnostics.isVerifiedActionResult(result)) {
                 Outcome("COMPLETED", "Mobile Manager ne requested phone task execute karke result verify kiya: $result", 100, steps.indices.toSet())
             } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
                 Outcome("AWAITING_VERIFICATION", "Mobile Manager action successful raha, lekin final screen evidence abhi confirm nahi hua: $result")
