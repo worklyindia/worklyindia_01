@@ -250,9 +250,9 @@ class AssistantToolsActivity : Activity() {
             "E5 session active: ${profile.embeddingSessionActive}\n" +
             "ASR / Indic TTS model active: ${profile.speechModelActive}\n" +
             "Gujarati / Hindi / Latin OCR active: ${profile.ocrActive}\n" +
-            "Local Qwen active/reserved: ${profile.localLlmActive}\n\n" +
+            "Local LLM active/reserved: ${profile.localLlmActive}\n\n" +
             "E5 admission: ${embeddingFailure ?: "Allowed by current RAM/thermal snapshot"}\n" +
-            "Qwen admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
+            "Local LLM admission: ${llmFailure ?: "Allowed by current RAM/thermal snapshot"}\n\n" +
             "This is a live resource snapshot, not a sustained device benchmark."
         AlertDialog.Builder(this).setTitle("JARVIS Runtime Profile").setMessage(message)
             .setPositiveButton("Refresh") { _, _ -> showRuntimeProfile() }
@@ -370,7 +370,7 @@ class AssistantToolsActivity : Activity() {
             missing.add("Indic Tiny TTS ${language.uppercase(Locale.ROOT)} · Text to Voice")
         val qwen = QwenModelManager(this)
         if (qwen.models.none { qwen.snapshot(it).state == QwenModelManager.State.READY })
-            missing.add("A downloaded and tested Qwen AI model")
+            missing.add("A downloaded and tested local AI model")
         if (missing.isNotEmpty()) {
             AlertDialog.Builder(this).setTitle("Models required")
                 .setMessage("Download and test these first:\n\n" + missing.joinToString("\n"))
@@ -472,7 +472,7 @@ class AssistantToolsActivity : Activity() {
         label.startsWith("JARVIS Smart Home") -> "Pair your own Home Assistant instance, discover available services, and approve each supported device action before it runs."
         label.startsWith("JARVIS Background Tasks") -> "Review the saved task journal, pause or stop work, and enable or disable the background supervisor. Paused side effects are not replayed blindly."
         label.startsWith("AI Active") -> "Turn JARVIS voice listening on or off. During setup, choose a language and complete the required voice model, microphone, and notification permissions."
-        label == "AI Settings / Model Downloads" -> "Download, test, and manage speech-to-text, text-to-speech, wake-word, and offline local AI models such as Qwen and Gemma 4 E2B. Activate the assistant only after the required models show READY."
+        label == "AI Settings / Model Downloads" -> "Download, test, and manage speech-to-text, text-to-speech, wake-word, and offline local AI models such as Bharat-Tiny-LLM and Qwen3. Activate the assistant only after the required models show READY."
         label == "Test AI Connection" -> "Test connectivity for configured AI providers. A 401 error usually means the API key is invalid or expired. For quota or tool errors, review the provider and model settings."
         label == "Add memory" -> "Save a non-sensitive preference or short fact for JARVIS to remember. Do not save passwords, one-time codes, or private credentials."
         label == "Review / edit / delete / clear memory" -> "Review locally saved memories. Select an item to edit or delete it, or use Clear all to remove every local memory."
