@@ -93,7 +93,7 @@ class SpeechDownloadsActivity : Activity() {
         page.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         list.addView(label("WAKE WORD · CHATWORK ASSISTANT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(16),dp(2),dp(8)) })
         addSpeechPack(list,"JARVIS · Vosk English Wake Word","Default offline English engine · edit your wake phrase below Test Model",SpeechModelCatalog.chatWorkWakeWord())
-        list.addView(label("OFFLINE AI CHAT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
+        list.addView(label("OFFLINE AI MODELS",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
         qwenManager.models.forEach { addQwenCard(list,it) }
         list.addView(label("VOICE TO TEXT",16,if(dark) 0xFF82B1FF.toInt() else 0xFF245FC7.toInt(),true).apply { setPadding(dp(2),dp(18),dp(2),dp(8)) })
         val recognitionLanguages = listOf(
@@ -226,7 +226,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) {
-                            Toast.makeText(this, "Close JARVIS and Offline AI Chat before deleting the Qwen model.", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this, "Close JARVIS and Offline AI Chat before deleting this local model.", Toast.LENGTH_LONG).show()
                             return@setOnClickListener
                         }
                         AlertDialog.Builder(this).setTitle("Delete ${model.title}?")
@@ -270,7 +270,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (!supported) {
-                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Qwen3-4B uses memory-mapped weights and a compact 768-token context. Download is unlocked; actual loading still depends on Android memory availability."
+                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "${model.title} uses memory-mapped weights. Downloading does not guarantee that Android has enough free RAM to run it."
                             AlertDialog.Builder(this).setTitle("Unlock ${model.title}").setMessage(guidance).setPositiveButton("OK", null).show()
                             return@setOnClickListener
                         }
@@ -300,6 +300,7 @@ class SpeechDownloadsActivity : Activity() {
             val result = runCatching {
                 val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
+                check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
                 check(engine.loadModel(candidateFile, this)) { "Native engine could not load this model." }
                 engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
