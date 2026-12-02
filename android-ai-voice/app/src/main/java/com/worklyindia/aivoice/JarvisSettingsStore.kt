@@ -136,7 +136,7 @@ object JarvisSettingsStore {
   if (JarvisLocalScreenPrompt.containsScreenEvidence(prompt) ||
       JarvisAdvancedCorePolicy.brainDecision(prompt).taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS) {
    check(localId != null) {
-    "For privacy, JARVIS never sends screen or image content to cloud AI. Download and select a tested local model to analyze this screen."
+    "Screen inspection needs a downloaded and tested local AI model on this phone. Open JARVIS AI Model Downloads, select a model, and complete its test first."
    }
    return JarvisApiStore.generateReply(c, prompt, localId, forceLocalOnly = true).trim()
   }
