@@ -33,7 +33,7 @@ object JarvisAutoEpisodicMemory {
             .filter { it.startsWith(PREFIX) && it.length > PREFIX.length + 11 }
         if (events.isEmpty()) return ""
         val lower = query.lowercase(Locale.ROOT)
-        val daysAgo = Regex("""(?iu)(\d{1,3})\s*(?:din|days?)\s*(?:pehle|pahle|ago)""")
+        val daysAgo = Regex("""(?iu)(\d{1,3})\s*(?:din|दिन|દિવસ|days?)\s*(?:pehle|pahle|पहले|પહેલાં|ago)""")
             .find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val targetDate = daysAgo?.takeIf { it in 0..3650 }?.let {
             val calendar = Calendar.getInstance().apply { timeInMillis = nowMillis; add(Calendar.DAY_OF_YEAR, -it) }
@@ -58,7 +58,9 @@ object JarvisAutoEpisodicMemory {
         val patterns = listOf(
             Regex("""(?iu)^(?:aaj|aj|today)\s+(?:main|mai|me)\s+(.+?)\s+(?:gaya|gayi|gaye|gya|gai|gye)(?:\s+(?:tha|thi|the))?$"""),
             Regex("""(?iu)^(?:today\s+)?i\s+went\s+to\s+(.+?)(?:\s+today)?$"""),
-            Regex("""(?iu)^aaje\s+hu\s+(.+?)\s+(?:gayo|gayi|gaya)(?:\s+(?:hato|hati|hata))?$""")
+            Regex("""(?iu)^aaje\s+hu\s+(.+?)\s+(?:gayo|gayi|gaya)(?:\s+(?:hato|hati|hata))?$"""),
+            Regex("""^आज\s+मैं\s+(.+?)\s+(?:गया|गयी|गए)(?:\s+(?:था|थी|थे))?$"""),
+            Regex("""^આજે\s+હું\s+(.+?)\s+(?:ગયો|ગઈ|ગયા)(?:\s+(?:હતો|હતી|હતા))?$""")
         )
         val candidate = patterns.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.getOrNull(1) }
             ?.trim()?.trim(',', '.', '!')
@@ -71,7 +73,7 @@ object JarvisAutoEpisodicMemory {
     private fun isTravelRecallQuestion(query: String): Boolean =
         listOf("where did i go", "where i went", "kahaan gaya", "kahan gaya", "kaha gaya",
             "kahaan gaye", "kahan gaye", "kya mai gaya", "mai kahan", "main kahan",
-            "ક્યાં ગયો", "ક્યાં ગયા", "ક્યાં ગઈ", "कहाँ गया", "कहाँ गए", "कहाँ गई")
+            "ક્યાં ગયો", "ક્યાં ગયા", "ક્યાં ગઈ", "कहाँ गया", "कहाँ गए", "कहाँ गई", "ક્યાં ગયો હતો", "ક્યાં ગઈ હતી")
             .any { query.contains(it) }
 
     private fun dateKey(millis: Long): String =
