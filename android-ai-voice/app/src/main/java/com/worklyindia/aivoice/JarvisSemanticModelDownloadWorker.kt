@@ -34,7 +34,7 @@ class JarvisSemanticModelDownloadWorker(
                 capabilities != null &&
                     capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
                     capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            } ?: return@withContext Result.retry()
+            } ?: return@withContext Result.retry() // Keep waiting; do not fall back to Wi-Fi or fail the queued download.
             setProgress(workDataOf("progress" to 0, "stage" to "Downloading multilingual semantic model over cellular data"))
             JarvisSemanticModelManager.downloadAssets(applicationContext, cellularNetwork) { percent ->
                 setProgressAsync(workDataOf("progress" to percent, "stage" to "Downloading and verifying model"))
