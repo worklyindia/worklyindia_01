@@ -97,3 +97,23 @@ object JarvisAdvancedCorePolicy {
     private fun containsAny(text: String, vararg terms: String): Boolean =
         terms.any { text.contains(it) }
 }
+
+
+/** Bayesian-smoothed confidence for a verified app-selection preference. */
+internal fun jarvisPatternConfidence(successes: Int, failures: Int): Float {
+    val safeSuccesses = successes.coerceAtLeast(0)
+    val safeFailures = failures.coerceAtLeast(0)
+    return (safeSuccesses + 1f) / (safeSuccesses + safeFailures + 2f)
+}
+
+/** Require repeated verified successes and a clear lead over the next app. */
+internal fun shouldSuggestJarvisPattern(
+    successes: Int,
+    failures: Int,
+    runnerUpConfidence: Float? = null
+): Boolean {
+    if (successes < 3 || failures < 0) return false
+    val confidence = jarvisPatternConfidence(successes, failures)
+    if (confidence < 0.75f) return false
+    return runnerUpConfidence == null || confidence - runnerUpConfidence >= 0.12f
+}
