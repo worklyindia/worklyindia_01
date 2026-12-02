@@ -5,6 +5,13 @@ import android.app.AlertDialog
 import android.content.ContentValues
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Bundle
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import android.content.res.Configuration
 import android.media.MediaPlayer
 import android.net.Uri
@@ -319,18 +326,36 @@ class TextToVoiceActivity : Activity() {
                 val output=File(cacheDir,"text_to_voice_${System.currentTimeMillis()}.wav")
                 when(model) {
                     "indic" -> {
-                        val engine = if (cachedTinyLanguage == language.code && cachedTinyEngine != null) {
-                            cachedTinyEngine!!
-                        } else {
-                            cachedTinyEngine?.close()
-                            IndicTinyTtsEngine.create(this, language.code).also {
-                                cachedTinyEngine = it
-                                cachedTinyLanguage = language.code
+                        try {
+                            val engine = if (cachedTinyLanguage == language.code && cachedTinyEngine != null) {
+                                cachedTinyEngine!!
+                            } else {
+                                cachedTinyEngine?.close()
+                                cachedTinyEngine = null
+                                cachedTinyLanguage = null
+                                IndicTinyTtsEngine.create(this, language.code).also {
+                                    cachedTinyEngine = it
+                                    cachedTinyLanguage = language.code
+                                }
                             }
+                            engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
+                                runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
+                            })
+                        } catch (error: Throwable) {
+                            val reason = generateSequence(error as Throwable?) { it.cause }
+                                .mapNotNull { it.message }
+                                .joinToString(" ")
+                            val budgetBlocked = reason.contains("shared RAM/thermal budget", ignoreCase = true) ||
+                                reason.contains("low memory", ignoreCase = true) ||
+                                reason.contains("thermal", ignoreCase = true)
+                            if (!budgetBlocked) throw error
+                            // Preserve the device safety budget: do not force-load ONNX
+                            // while JARVIS/E5/Qwen/ASR owns the shared inference slot.
+                            // Generate this requested audio with Android's installed TTS engine.
+                            runOnUiThread { if (!isFinishing) modelStatus.text = "Using phone voice · shared AI model is busy…" }
+                            synthesizeWithSystemVoice(text, language.code, output)
+                            runOnUiThread { if (!isFinishing) modelStatus.text = "Phone voice fallback used · Indic Tiny paused for device safety" }
                         }
-                        engine.synthesizeToWav(text, output, if (voice.startsWith("Male")) "male" else "female", onProgress = { done, total ->
-                            runOnUiThread { if (!isFinishing) modelStatus.text = "Generating audio · ${done * 100 / total}% · $done/$total parts" }
-                        })
                     }
                     "itantra" -> {
                         val packId = pack.id
@@ -398,6 +423,62 @@ class TextToVoiceActivity : Activity() {
                         .show()
                 }
             }
+        }
+    }
+
+    /**
+     * Safe fallback when the shared RAM/thermal arbiter blocks an ONNX TTS load.
+     * This uses Android's installed speech engine and never bypasses the model budget.
+     */
+    private fun synthesizeWithSystemVoice(text: String, language: String, output: File) {
+        val initialized = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val initStatus = AtomicInteger(Int.MIN_VALUE)
+        val failure = AtomicReference<String?>(null)
+        val utteranceId = "chatwork-tts-${SystemClock.elapsedRealtime()}"
+        var tts: TextToSpeech? = null
+        try {
+            tts = TextToSpeech(applicationContext) { status ->
+                initStatus.set(status)
+                initialized.countDown()
+            }
+            check(initialized.await(15, TimeUnit.SECONDS)) { "Android phone voice initialization timed out." }
+            check(initStatus.get() == TextToSpeech.SUCCESS) { "Android phone voice is unavailable." }
+            val locale = when (language) {
+                "hi" -> Locale.forLanguageTag("hi-IN")
+                "gu" -> Locale.forLanguageTag("gu-IN")
+                else -> Locale.forLanguageTag("en-IN")
+            }
+            val availability = tts.setLanguage(locale)
+            check(availability >= TextToSpeech.LANG_AVAILABLE) {
+                "This phone does not have a downloaded voice for ${locale.displayName}. Install its voice in Android Text-to-Speech settings."
+            }
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(id: String?) = Unit
+                override fun onDone(id: String?) { if (id == utteranceId) finished.countDown() }
+                @Deprecated("Deprecated in Android")
+                override fun onError(id: String?) {
+                    if (id == utteranceId) {
+                        failure.set("Android phone voice could not generate the audio.")
+                        finished.countDown()
+                    }
+                }
+                override fun onError(id: String?, errorCode: Int) {
+                    if (id == utteranceId) {
+                        failure.set("Android phone voice failed (code $errorCode).")
+                        finished.countDown()
+                    }
+                }
+            })
+            output.delete()
+            val result = tts.synthesizeToFile(text, Bundle(), output, utteranceId)
+            check(result == TextToSpeech.SUCCESS) { "Android phone voice rejected the audio request." }
+            check(finished.await(60, TimeUnit.SECONDS)) { "Android phone voice generation timed out." }
+            failure.get()?.let { throw IllegalStateException(it) }
+            check(output.isFile && output.length() > 44L) { "Android phone voice did not create an audio file." }
+        } finally {
+            runCatching { tts?.stop() }
+            runCatching { tts?.shutdown() }
         }
     }
 
