@@ -163,6 +163,7 @@ class JarvisApiManagerActivity:Activity(){
    when(qwenManager.snapshot(chosen).state){
     QwenModelManager.State.NOT_DOWNLOADED,QwenModelManager.State.FAILED -> runCatching{qwenManager.startDownload(chosen)}.onSuccess{
      Toast.makeText(this,chosen.title+" download queued using mobile data only.",Toast.LENGTH_LONG).show()
+     startActivity(Intent(this,SpeechDownloadsActivity::class.java))
     }.onFailure{Toast.makeText(this,it.message?: "Could not start mobile-data download.",Toast.LENGTH_LONG).show()}
     else -> startActivity(Intent(this,SpeechDownloadsActivity::class.java))
    }
