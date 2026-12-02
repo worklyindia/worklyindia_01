@@ -56,7 +56,7 @@ class JarvisPersonalMemoryStore(context: Context) {
     )
 
     data class MaintenanceReport(
-        val deletedLowValue: Int,
+        val archivedLowValue: Int,
         val activeMemories: Int,
         val databaseBytes: Long,
         val ranAt: Long
@@ -107,7 +107,7 @@ class JarvisPersonalMemoryStore(context: Context) {
     }
 
     /**
-     * Conservative local cleanup. Only removes clearly transient/filler memories
+     * Conservative local cleanup. Only archives clearly transient/filler memories
      * older than the retention window. Dated episodes and durable personal facts
      * are never removed merely because they are old.
      */
@@ -133,7 +133,7 @@ class JarvisPersonalMemoryStore(context: Context) {
                     stale.forEach { id ->
                         // Keep the complete original record recoverable before removing it
                         // from the active set. Ambiguous or useful facts never reach this list.
-                        val moved = db.execSQL(
+                        db.execSQL(
                             """INSERT OR IGNORE INTO archived_memories
                                (id,content,normalized,created_at,updated_at,archived_at,archive_reason)
                                SELECT id,content,normalized,created_at,updated_at,?,'aged_standalone_filler'
