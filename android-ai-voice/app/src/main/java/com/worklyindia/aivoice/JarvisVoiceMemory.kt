@@ -112,6 +112,10 @@ object JarvisVoiceMemory {
     }
 
     fun context(context: Context, query: String? = null): String {
+        // Respect the separate, explicit consent switch before placing personal
+        // memories into any model prompt (local or cloud).
+        if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean("allow_ai_context", false)) return ""
         val store = JarvisPersonalMemoryStore(context)
         val items = store.allItems()
         val savedName = store.profileName()?.takeIf { it.isNotBlank() }
