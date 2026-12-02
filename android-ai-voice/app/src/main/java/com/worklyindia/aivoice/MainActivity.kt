@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.firebase.messaging.FirebaseMessaging
 import com.airbnb.lottie.LottieAnimationView
 
 /** ChatWork Home screen with the bundled JARVIS Lottie animation. */
@@ -37,15 +36,6 @@ class MainActivity : Activity() {
         // Register this installation's push token after the owner device is paired.
         // Restore the signed-in user's encrypted JARVIS API list before they open the assistant.
         Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) } }.start()
-
-        val deviceToken = SecureDeviceTokenStore.read(this)
-        if (!deviceToken.isNullOrBlank()) {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
-                Thread {
-                    runCatching { VoiceRelayApi.registerFcmToken(deviceToken, fcmToken) }
-                }.start()
-            }
-        }
 
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
