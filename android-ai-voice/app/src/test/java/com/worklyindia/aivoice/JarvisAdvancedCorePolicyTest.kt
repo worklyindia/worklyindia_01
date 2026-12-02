@@ -18,6 +18,8 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.brainDecision("વોટ્સએપ પર મેસેજ મોકલ").taskClass)
         assertEquals(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS,
             JarvisAdvancedCorePolicy.brainDecision("इस स्क्रीन को पढ़ो").taskClass)
+        assertEquals(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS,
+            JarvisAdvancedCorePolicy.brainDecision("Current foreground screen evidence: Settings and Wi-Fi").taskClass)
     }
 
     @Test fun conversationalBrainUsesWarmNaturalMultilingualCompanionStyle() {
@@ -124,6 +126,11 @@ class JarvisAdvancedCorePolicyTest {
             JarvisAdvancedCorePolicy.visualPipeline("hi-IN"))
         assertEquals(listOf(JarvisAdvancedCorePolicy.OcrEngine.GUJARATI, JarvisAdvancedCorePolicy.OcrEngine.DEVANAGARI, JarvisAdvancedCorePolicy.OcrEngine.LATIN),
             JarvisAdvancedCorePolicy.visualPipeline(null))
+    }
+
+    @Test fun selectedLocalModelIsPlacedAfterAllSavedApiProviders() {
+        assertEquals(3, resolveLocalFallbackPosition(providerCount = 3, localSelected = true, requestedPosition = 3))
+        assertEquals(null, resolveLocalFallbackPosition(providerCount = 3, localSelected = false, requestedPosition = 3))
     }
 
     @Test fun modelRoutingAdaptsToTaskNetworkRamAndThermalBudget() {
