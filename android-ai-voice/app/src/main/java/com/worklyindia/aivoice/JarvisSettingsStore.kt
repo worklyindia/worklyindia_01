@@ -38,7 +38,8 @@ object JarvisSettingsStore {
   val stt=p.getString(k(c,"stt"),"hi")?:"hi";val tts=p.getString(k(c,"tts"),"hi")?:"hi"
   fun list(name:String,fallback:String):List<String> = runCatching { val a=JSONArray(p.getString(k(c,name),"[]")?:"[]");(0 until a.length()).map{a.getString(it)}.distinct() }.getOrDefault(emptyList()).ifEmpty{listOf(fallback)}
   val primary = p.getString(k(c,"primary_language"), tts)?.takeIf { it in TTS_CODES } ?: "hi"
-  val typing = p.getString(k(c,"typing_language"), "native")?.takeIf { it in setOf("native", "en") } ?: "native"
+  val legacyTyping = p.getString(k(c,"typing_language"), "native")
+  val typing = when(legacyTyping) { "hi","gu","en" -> legacyTyping; "en" -> "en"; else -> when(primary) { "gu" -> "gu"; "en" -> "en"; else -> "hi" } }
   val savedWakeModel = p.getString(k(c,"wake_word_model"), null)
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -60,7 +61,7 @@ object JarvisSettingsStore {
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
-  require(typingLanguage in setOf("native", "en")) { "Choose native-script or English-letter typing." }
+  require(typingLanguage in setOf("hi", "gu", "en")) { "Choose Hindi, Gujarati or English typing." }
   val old=read(c)
   require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded local Qwen model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
