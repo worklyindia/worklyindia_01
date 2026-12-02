@@ -33,7 +33,7 @@ object JarvisAutoEpisodicMemory {
             .filter { it.startsWith(PREFIX) && it.length > PREFIX.length + 11 }
         if (events.isEmpty()) return ""
         val lower = query.lowercase(Locale.ROOT)
-        val daysAgo = Regex("""(?iu)(\\d{1,3})\\s*(?:din|days?)\\s*(?:pehle|pahle|ago)""")
+        val daysAgo = Regex("""(?iu)(\d{1,3})\s*(?:din|days?)\s*(?:pehle|pahle|ago)""")
             .find(lower)?.groupValues?.getOrNull(1)?.toIntOrNull()
         val targetDate = daysAgo?.takeIf { it in 0..3650 }?.let {
             val calendar = Calendar.getInstance().apply { timeInMillis = nowMillis; add(Calendar.DAY_OF_YEAR, -it) }
@@ -56,16 +56,16 @@ object JarvisAutoEpisodicMemory {
     private fun extractTravelPlace(raw: String): String? {
         val text = raw.trim().trimEnd('.', '!', '?', '।')
         val patterns = listOf(
-            Regex("""(?iu)^(?:aaj|aj|today)\\s+(?:main|mai|me)\\s+(.+?)\\s+(?:gaya|gayi|gaye|gya|gai|gye)(?:\\s+(?:tha|thi|the))?$"""),
-            Regex("""(?iu)^(?:today\\s+)?i\\s+went\\s+to\\s+(.+?)(?:\\s+today)?$"""),
-            Regex("""(?iu)^aaje\\s+hu\\s+(.+?)\\s+(?:gayo|gayi|gaya)(?:\\s+(?:hato|hati|hata))?$""")
+            Regex("""(?iu)^(?:aaj|aj|today)\s+(?:main|mai|me)\s+(.+?)\s+(?:gaya|gayi|gaye|gya|gai|gye)(?:\s+(?:tha|thi|the))?$"""),
+            Regex("""(?iu)^(?:today\s+)?i\s+went\s+to\s+(.+?)(?:\s+today)?$"""),
+            Regex("""(?iu)^aaje\s+hu\s+(.+?)\s+(?:gayo|gayi|gaya)(?:\s+(?:hato|hati|hata))?$""")
         )
         val candidate = patterns.firstNotNullOfOrNull { it.matchEntire(text)?.groupValues?.getOrNull(1) }
             ?.trim()?.trim(',', '.', '!')
             ?: return null
         if (candidate.length !in 2..80) return null
-        if (candidate.split(Regex("""\\s+""")).size > 6) return null
-        return candidate.replace(Regex("""\\s+"""), " ")
+        if (candidate.split(Regex("""\s+""")).size > 6) return null
+        return candidate.replace(Regex("""\s+"""), " ")
     }
 
     private fun isTravelRecallQuestion(query: String): Boolean =
