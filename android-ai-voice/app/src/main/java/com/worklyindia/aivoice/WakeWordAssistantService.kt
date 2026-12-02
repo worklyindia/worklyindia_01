@@ -504,7 +504,8 @@ class WakeWordAssistantService : Service() {
                                 )
                                 speakWithSelectedLanguage(
                                     retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                    promptLanguage, jarvisConfig.primaryLanguage
+                                    promptLanguage, jarvisConfig.primaryLanguage,
+                                    JarvisMoodContinuity.current(this).mood
                                 )
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
@@ -650,14 +651,14 @@ class WakeWordAssistantService : Service() {
                 val voice=if(language=="hi") "hf_alpha" else "af_heart"
                 val output=java.io.File(cacheDir,"jarvis_kokoro_tts.wav")
                 KokoroTtsEngine(this).use { it.synthesizeToWav(pack,SpeechPackDownloadManager(this).modelDirectory(pack),text,voice,output) }
-                playJarvisWav(output)
+                playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
             }
             else -> {
                 val engine = SherpaVitsTtsEngine.create(this, SpeechModelCatalog.itantraVits(language))
                 val output = java.io.File(cacheDir, "jarvis_vits_tts.wav")
                 try {
                     engine.synthesizeToWav(text, output)
-                    playJarvisWav(output)
+                    playJarvisWav(output, JarvisMoodContinuity.current(this).mood)
                 } finally {
                     engine.close()
                     output.delete()
