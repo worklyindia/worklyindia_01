@@ -45,7 +45,7 @@ class OfflineAiEngine {
         runCatching { System.gc(); System.runFinalization() }
         var reserved = false
         if (context != null) {
-            val failure = runtimeBudgetFailure(context)
+            val failure = runtimeBudgetFailure(context, file)
             check(failure == null) { failure ?: "Local model runtime budget is unavailable." }
             check(JarvisRuntimeArbiter.acquireLocalLlm(context)) {
                 JarvisRuntimeArbiter.localLlmBudgetFailure(context)
@@ -69,7 +69,7 @@ class OfflineAiEngine {
         check(loadedModelPath != null) { "Load the offline AI model first." }
         require(prompt.isNotBlank()) { "Enter a message first." }
         runtimeContext?.let { context ->
-            val failure = runtimeBudgetFailure(context)
+            val failure = runtimeBudgetFailure(context, loadedModelPath?.let(::File))
             if (failure != null) {
                 // A loaded multi-GB model must not remain resident when Android
                 // reports low headroom or severe thermal pressure on a 6 GB phone.
@@ -106,7 +106,7 @@ class OfflineAiEngine {
     }
 
     /** Runtime admission check for the currently loaded multi-GB local model. */
-    private fun runtimeBudgetFailure(context: Context): String? {
+    private fun runtimeBudgetFailure(context: Context, modelFile: File? = null): String? {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ?: return "Android memory information is unavailable."
         val memory = ActivityManager.MemoryInfo()
@@ -117,7 +117,7 @@ class OfflineAiEngine {
         }
 
         val physicalRam = memory.totalMem.coerceAtLeast(0L)
-        val isGemma4E2B = file.name.contains("gemma-4-E2B", ignoreCase = true)
+        val isGemma4E2B = modelFile?.name?.contains("gemma-4-E2B", ignoreCase = true) == true
         // Gemma 4 E2B is a 3.35 GB experimental checkpoint. Do not let the
         // generic 6 GB-device floor (1.25 GB) admit it with insufficient
         // headroom. Android MemoryInfo.availMem is physical RAM availability;
