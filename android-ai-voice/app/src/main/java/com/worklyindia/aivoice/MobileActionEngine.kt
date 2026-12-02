@@ -1097,7 +1097,7 @@ ${screen.take(6000)}
         afterScreen: String,
         dispatchResult: String
     ): Boolean? {
-        if (afterScreen.isBlank()) return null
+        if (afterScreen.isBlank() && action.type != "copy_text") return null
         when (action.type) {
             "copy_text" -> {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
