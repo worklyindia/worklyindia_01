@@ -141,7 +141,7 @@ class WakeWordAssistantService : Service() {
                 JarvisSettingsStore.selectedLocalQwenModel(this) != null ||
                 jarvisConfig.apiKey.isNotBlank()
             check(hasAiBackend) {
-                "JARVIS AI Manager mein kam se kam ek cloud API save karein ya downloaded Local Qwen model select karein."
+                "JARVIS AI Manager mein kam se kam ek cloud API save karein ya downloaded local AI model select karein."
             }
             val sttLanguages = jarvisConfig.sttLanguages
             val ttsLanguages = jarvisConfig.ttsLanguages
