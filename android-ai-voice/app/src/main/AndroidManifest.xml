@@ -17,8 +17,6 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -134,10 +132,6 @@
         <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
-        <service android:name=".ChatWorkMobileControlService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/chatwork_mobile_control_accessibility" />
-        </service>
         <activity android:name=".TextToVoiceActivity" android:exported="false" />
         <activity android:name=".VoiceToTextActivity" android:exported="false" />
         <activity android:name=".DataCollectionActivity" android:exported="false" />
