@@ -93,25 +93,19 @@ object JarvisApiCloudSync {
             }
             array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
         }
-        // When the account already has cloud entries, preserve local-only providers
-        // instead of silently replacing them. A cloud entry wins only for the same provider.
+        // Explicit opt-in merge: this phone's current encrypted local entries win
+        // for matching providers; cloud-only providers are preserved and downloaded.
         if (array.length() > 0 && previousLocal.isNotEmpty()) {
-            val cloudProviders = (0 until array.length()).mapNotNull { index ->
-                array.optJSONObject(index)?.optString("provider")?.takeIf { it.isNotBlank() }
-            }.toSet()
-            val localOnly = previousLocal.filter { it.provider.id !in cloudProviders }
-            localOnly.forEachIndexed { index, entry ->
+            previousLocal.forEachIndexed { index, entry ->
                 val saveBody = JSONObject()
                     .put("p_provider", entry.provider.id)
                     .put("p_model", entry.model)
                     .put("p_endpoint", entry.endpoint)
                     .put("p_api_key", entry.apiKey)
-                    .put("p_priority", array.length() + index + 1)
+                    .put("p_priority", index + 1)
                 request(context, "/rest/v1/rpc/jarvis_api_save", saveBody, token)
             }
-            if (localOnly.isNotEmpty()) {
-                array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
-            }
+            array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
         }
         val entries = mutableListOf<JarvisApiStore.Entry>()
         for (i in 0 until array.length()) {
