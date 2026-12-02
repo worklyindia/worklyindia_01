@@ -1139,7 +1139,9 @@ ${afterScreen.take(4500)}
         .replace("यूटुब", "youtube")
         .replace("युटुब", "youtube")
         .replace("युट्यूब", "youtube")
-        .replace("युतुब", "youtube")
+        .replace(Regex("(?i)\\byoutp\\b"), "youtube")
+            .replace(Regex("(?i)\\byoutub\\b"), "youtube")
+            .replace("युतुब", "youtube")
         .replace("युतुबे", "youtube")
         .replace("व्हाट्सएप", "whatsapp")
         .replace("व्हाट्सएप्प", "whatsapp")
@@ -1170,6 +1172,10 @@ ${afterScreen.take(4500)}
         .replace("कर दो", "kar do")
         .replace("करना", "karna")
         .replace("you tube", "youtube")
+        .replace(Regex("(?i)\\byoutp\\b"), "youtube")
+        .replace(Regex("(?i)\\byoutub\\b"), "youtube")
+        .replace(Regex("(?i)\\byoutubee\\b"), "youtube")
+        .replace("you-tube", "youtube")
         .replace("what's app", "whatsapp")
         .replace("whats app", "whatsapp")
         .replace(Regex("^(?:jarvis|जार्विस|जर्विस)\\s+"), "")
@@ -1189,7 +1195,7 @@ ${afterScreen.take(4500)}
         // letting the conversation model merely narrate what it intends to do.
         val appAction = listOf(
             "open", "launch", "start", "khol", "kholo", "khol do", "chalao",
-            "search", "find", "play", "watch", "song", "video", "gaana", "gana",
+            "search", "sarch", "serch", "surch", "find", "play", "watch", "song", "video", "gaana", "gana",
             "dhundo", "dhoondo", "khojo", "call", "phone call", "voice call",
             "audio call", "video call", "ring", "कॉल", "फोन", "वॉइस कॉल",
             "ऑडियो कॉल", "वीडियो कॉल", "चलाओ", "सर्च", "खोज", "ढूंढ", "प्ले",
