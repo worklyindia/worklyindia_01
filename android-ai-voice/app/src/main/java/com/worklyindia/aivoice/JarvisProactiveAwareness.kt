@@ -37,7 +37,7 @@ object JarvisProactiveAwareness {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notificationPermission = (Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
-            manager.areNotificationsEnabled()
+            (Build.VERSION.SDK_INT < 24 || manager.areNotificationsEnabled())
         val alreadyNudged = prefs.getString(LAST_TASK, null) == task.id ||
             now - prefs.getLong(LAST_AT, 0L) < COOLDOWN_MS
         val pausedMinutes = ((now - task.updatedAt).coerceAtLeast(0L) / 60_000L)
