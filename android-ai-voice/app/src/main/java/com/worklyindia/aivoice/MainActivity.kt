@@ -47,14 +47,6 @@ class MainActivity : Activity() {
             }
         }
 
-        // Keep the website relay worker active; it is required for website voice processing.
-        val relayIntent = Intent(this, VoiceRelayService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(relayIntent)
-        } else {
-            startService(relayIntent)
-        }
-
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
 
