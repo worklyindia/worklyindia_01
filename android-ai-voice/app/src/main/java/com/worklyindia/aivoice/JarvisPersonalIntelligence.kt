@@ -94,8 +94,8 @@ object JarvisPersonalIntelligence {
 
     private fun extractName(text: String): String? {
         val patterns = listOf(
-            Regex("""(?iu)^(?:my\s+name\s+is|call\s+me|mera\s+naam|मेरा\s+नाम)\s+([\p{L}][\p{L} .'-]{1,58}?)(?:\s+(?:hai|hoon|है|हूँ))?[.!।]?$"""),
-            Regex("""^(?:મારું\s+નામ)\s+([\p{L}][\p{L} .'-]{1,58}?)(?:\s+(?:છે|છું))?[.!।]?$""")
+            Regex("""(?iu)^(?:my\s+name\s+is|call\s+me|mera\s+naam|मेरा\s+नाम)\s+([\p{L}][\p{L}\p{M} .'-]{1,58}?)(?:\s+(?:hai|hoon|है|हूँ))?[.!।]?$"""),
+            Regex("""^(?:મારું\s+નામ)\s+([\p{L}][\p{L}\p{M} .'-]{1,58}?)(?:\s+(?:છે|છું))?[.!।]?$""")
         )
         return patterns.firstNotNullOfOrNull { it.matchEntire(text.trim())?.groupValues?.getOrNull(1) }
             ?.trim()?.trimEnd('.', '!', '।')?.takeIf { it.length in 2..60 }
