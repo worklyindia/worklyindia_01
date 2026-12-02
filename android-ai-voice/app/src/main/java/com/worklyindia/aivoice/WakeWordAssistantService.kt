@@ -1086,6 +1086,23 @@ class WakeWordAssistantService : Service() {
                     "${error.javaClass.simpleName}: ${error.message.orEmpty()}"
                 )
             }
+        } else if (active && !stopRequested) {
+            // The diagnostic stream has shown task removal while the persisted
+            // opt-in is still true but this instance's worker is no longer running.
+            // Re-enter through Android's normal foreground-service start path;
+            // permissions and the user's saved activation choice remain authoritative.
+            runCatching {
+                val restart = Intent(this, WakeWordAssistantService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(restart)
+                else startService(restart)
+                JarvisCrashBreadcrumbs.recordStage(this, "recent_task_service_restart_requested")
+            }.onFailure { error ->
+                JarvisCrashBreadcrumbs.recordStage(
+                    this,
+                    "recent_task_service_restart_failed",
+                    "${error.javaClass.simpleName}: ${error.message.orEmpty()}"
+                )
+            }
         }
         super.onTaskRemoved(rootIntent)
     }
