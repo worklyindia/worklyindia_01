@@ -434,7 +434,8 @@ class WakeWordAssistantService : Service() {
                                 val improvementContext = JarvisSelfImprovement.context(this)
                                 val roleAndRules = JarvisRoleRules.promptContext(this)
                                 val deviceContext = "LIVE ANDROID PERMISSIONS AND CAPABILITY SELF-AWARENESS (read at this turn):\n$deviceCapabilityContext\n\nTeach the user how to enable a missing permission only when the requested task needs it. Name the exact permission/service, explain what it enables and its privacy impact, then direct them to ChatWork → JARVIS System Permissions. Never say access is granted unless the live status says so. Distinguish app capability from permission readiness and platform restrictions."
-                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules, deviceContext).filter { it.isNotBlank() }.joinToString("\n")
+                                val moodContext = JarvisMoodContinuity.promptContext(this)
+                                val allMemoryContext = listOf(memoryContext, knowledgeContext, learnedContext, improvementContext, roleAndRules, deviceContext, moodContext).filter { it.isNotBlank() }.joinToString("\n")
                                 val conversation = if (allMemoryContext.isBlank()) history.toString()
                                     else "Apply the following saved local context, roles and rules when relevant:\n$allMemoryContext\n\nConversation:\n$history"
                                 withBargeInMonitor(activeAudio, session) {
@@ -448,6 +449,7 @@ class WakeWordAssistantService : Service() {
                             // Results are already user-facing; avoid a second AI call just to paraphrase a phone action.
                             val answer = answerText
                             val cleanAnswer = JarvisSpeechText.cleanForSpeech(answer)
+                            val moodState = JarvisMoodContinuity.observe(this, userText, cleanAnswer)
                             publishVoicePreview("REPLY", cleanAnswer)
                             val activeProvider = JarvisApiStore.lastUsedProvider(this)
                                 ?: if (researchResult != null) "gemini"
@@ -477,7 +479,7 @@ class WakeWordAssistantService : Service() {
                                 }
                             )
                             withBargeInMonitor(activeAudio, session) {
-                                speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage)
+                                speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage, moodState.mood)
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
@@ -628,7 +630,7 @@ class WakeWordAssistantService : Service() {
     }
 
     /** Select a downloaded voice matching the script of the AI response. */
-    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String) {
+    private fun speakWithSelectedLanguage(text: String, languages: List<String>, model: String, engine: String, responseLanguage: String, primaryLanguage: String, mood: JarvisMoodContinuity.Mood) {
         val language = responseLanguage.takeIf { it in languages } ?: primaryLanguage
         if (engine == "mobile") { MobileSpeechBridge.speak(this, text, language); return }
         when(model) {
@@ -636,7 +638,7 @@ class WakeWordAssistantService : Service() {
                 val pack=SpeechModelCatalog.indicTinyTts(language)
                 val output=java.io.File(cacheDir,"jarvis_indic_tts.wav")
                 IndicTinyTtsEngine.create(this,language).use { it.synthesizeToWav(text,output,"female") }
-                playJarvisWav(output)
+                playJarvisWav(output, mood)
             }
             "kokoro" -> {
                 val pack=SpeechModelCatalog.kokoro82m()
@@ -659,12 +661,20 @@ class WakeWordAssistantService : Service() {
         }
     }
 
-    private fun playJarvisWav(file: java.io.File) {
+    private fun playJarvisWav(file: java.io.File, mood: JarvisMoodContinuity.Mood) {
         check(file.isFile && file.length()>44L) { "Selected TTS model did not generate audio." }
         val player=android.media.MediaPlayer()
         try {
             player.setDataSource(file.absolutePath)
             player.prepare()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                // Subtle playback prosody only; keep speed and pitch within a natural range.
+                runCatching {
+                    player.playbackParams = android.media.PlaybackParams()
+                        .setSpeed(mood.speed.coerceIn(0.92f, 1.07f))
+                        .setPitch(mood.pitch.coerceIn(0.94f, 1.06f))
+                }
+            }
             player.start()
             val deadline=SystemClock.elapsedRealtime()+180_000L
             while(player.isPlaying && SystemClock.elapsedRealtime()<deadline &&
