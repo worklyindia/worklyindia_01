@@ -44,6 +44,7 @@ internal object JarvisAppUiKnowledge {
                 appendLine()
                 appendLine("Previously researched local notes for $packageName (reference only; compare with the live screen):")
                 appendLine(cached)
+                if (cachedSource.startsWith("https://")) appendLine("Source: $cachedSource")
             }
         }.take(5200)
     }
