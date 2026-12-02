@@ -15,7 +15,13 @@ import java.io.FileOutputStream
  */
 class JarvisPatternLearningStore(context: Context) {
     data class Suggestion(val packageName: String, val confidence: Float, val observations: Int)
-    private data class Entry(val category: String, val packageName: String, var successes: Int, var updatedAt: Long)
+    private data class Entry(
+        val category: String,
+        val packageName: String,
+        var successes: Int,
+        var failures: Int,
+        var updatedAt: Long
+    )
 
     private val lock = Any()
     private val file = AtomicFile(File(context.noBackupFilesDir, FILE_NAME))
@@ -23,21 +29,48 @@ class JarvisPatternLearningStore(context: Context) {
 
     init { synchronized(lock) { load() } }
 
-    /** Call only after the user-visible app action succeeded and was verified. */
-    fun recordSuccessfulSelection(category: String, packageName: String, verified: Boolean) = synchronized(lock) {
-        require(verified) { "Only verified successful selections may be learned." }
-        val safeCategory = normalizeCategory(category)
-        require(packageName.matches(PACKAGE_NAME)) { "Invalid Android package name." }
-        val key = "$safeCategory|$packageName"
-        val current = entries[key]
-        if (current == null) {
-            entries[key] = Entry(safeCategory, packageName, 1, System.currentTimeMillis())
-        } else {
-            current.successes = (current.successes + 1).coerceAtMost(MAX_OBSERVATIONS)
+    /** Learn only after a user-selected app action succeeded and was independently verified. */
+    fun recordSuccessfulSelection(category: String, packageName: String, verified: Boolean) {
+        recordVerifiedOutcome(category, packageName, succeeded = true, verified = verified)
+    }
+
+    /** Record an explicit, verified outcome. Failed attempts lower future suggestion confidence. */
+    fun recordVerifiedOutcome(category: String, packageName: String, succeeded: Boolean, verified: Boolean) =
+        synchronized(lock) {
+            require(verified) { "Only verified outcomes may be learned." }
+            val safeCategory = normalizeCategory(category)
+            require(packageName.matches(PACKAGE_NAME)) { "Invalid Android package name." }
+            val key = "$safeCategory|$packageName"
+            val current = entries[key] ?: Entry(safeCategory, packageName, 0, 0, System.currentTimeMillis())
+            if (succeeded) current.successes = (current.successes + 1).coerceAtMost(MAX_OBSERVATIONS)
+            else current.failures = (current.failures + 1).coerceAtMost(MAX_OBSERVATIONS)
             current.updatedAt = System.currentTimeMillis()
+            entries[key] = current
+            prune()
+            persist()
         }
-        prune()
-        persist()
+
+    /** A direct user correction rewards the chosen app and penalizes the mistaken prediction. */
+    fun recordUserCorrection(category: String, preferredPackage: String, incorrectPackage: String) =
+        synchronized(lock) {
+            val safeCategory = normalizeCategory(category)
+            require(preferredPackage.matches(PACKAGE_NAME) && incorrectPackage.matches(PACKAGE_NAME)) {
+                "Invalid Android package name."
+            }
+            require(preferredPackage != incorrectPackage) { "Correction must identify two different apps." }
+            updateOutcome(safeCategory, preferredPackage, succeeded = true)
+            updateOutcome(safeCategory, incorrectPackage, succeeded = false)
+            prune()
+            persist()
+        }
+
+    private fun updateOutcome(category: String, packageName: String, succeeded: Boolean) {
+        val key = "$category|$packageName"
+        val current = entries[key] ?: Entry(category, packageName, 0, 0, System.currentTimeMillis())
+        if (succeeded) current.successes = (current.successes + 1).coerceAtMost(MAX_OBSERVATIONS)
+        else current.failures = (current.failures + 1).coerceAtMost(MAX_OBSERVATIONS)
+        current.updatedAt = System.currentTimeMillis()
+        entries[key] = current
     }
 
     /**
@@ -62,11 +95,14 @@ class JarvisPatternLearningStore(context: Context) {
 
     fun suggestPackage(category: String): Suggestion? = synchronized(lock) {
         val safeCategory = runCatching { normalizeCategory(category) }.getOrNull() ?: return null
-        val matches = entries.values.filter { it.category == safeCategory }
-        val total = matches.sumOf { it.successes }
-        if (total == 0) return null
-        val best = matches.maxWithOrNull(compareBy<Entry> { it.successes }.thenBy { it.updatedAt }) ?: return null
-        Suggestion(best.packageName, best.successes.toFloat() / total.toFloat(), best.successes)
+        val ranked = entries.values.filter { it.category == safeCategory }
+            .map { it to jarvisPatternConfidence(it.successes, it.failures) }
+            .sortedWith(compareByDescending<Pair<Entry, Float>> { it.second }.thenByDescending { it.first.updatedAt })
+        val best = ranked.firstOrNull() ?: return null
+        val observations = best.first.successes + best.first.failures
+        val runnerUp = ranked.getOrNull(1)?.second
+        if (!shouldSuggestJarvisPattern(best.first.successes, best.first.failures, runnerUp)) return null
+        Suggestion(best.first.packageName, best.second, observations)
     }
 
     fun clear() = synchronized(lock) {
@@ -94,6 +130,7 @@ class JarvisPatternLearningStore(context: Context) {
                 .put("category", entry.category)
                 .put("packageName", entry.packageName)
                 .put("successes", entry.successes)
+                .put("failures", entry.failures)
                 .put("updatedAt", entry.updatedAt))
         }
         val bytes = array.toString().toByteArray(Charsets.UTF_8)
@@ -125,7 +162,9 @@ class JarvisPatternLearningStore(context: Context) {
             require(successes in 1..MAX_OBSERVATIONS)
             val updatedAt = item.getLong("updatedAt")
             require(updatedAt > 0L)
-            val entry = Entry(category, packageName, successes, updatedAt)
+            val failures = item.optInt("failures", 0)
+            require(failures in 0..MAX_OBSERVATIONS)
+            val entry = Entry(category, packageName, successes, failures, updatedAt)
             entries["$category|$packageName"] = entry
         }
     }
