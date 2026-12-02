@@ -348,7 +348,10 @@ class WakeWordAssistantService : Service() {
                             // Explicit user corrections update only local aggregate feedback counters.
                             JarvisSelfImprovement.recordCorrection(this, userText)
                             val memoryResult = JarvisVoiceMemory.handle(this, userText)
-                            // Automatically retain clear first-person dated experiences (for example, “aaj main Ahmedabad gaya tha”).\n                            runCatching { JarvisAutoEpisodicMemory.observe(this, userText) }\n                                .onFailure { JarvisErrorReporter.report(this, it, "episodic_memory_persist") }\n                            // Let the owner open editable role/rule settings by voice.
+                            // Automatically retain clear first-person dated experiences (for example, “aaj main Ahmedabad gaya tha”).
+                            runCatching { JarvisAutoEpisodicMemory.observe(this, userText) }
+                                .onFailure { JarvisErrorReporter.report(this, it, "episodic_memory_persist") }
+                            // Let the owner open editable role/rule settings by voice.
                             val roleRulesResult = if (memoryResult == null) JarvisRoleRules.handleVoiceCommand(this, userText) else null
                             // Built-in intelligence must work even when Personal Memory is empty or disabled.
                             val awayModeResult = if (memoryResult == null && roleRulesResult == null) JarvisAwayMode.handleVoiceCommand(this, userText) else null
