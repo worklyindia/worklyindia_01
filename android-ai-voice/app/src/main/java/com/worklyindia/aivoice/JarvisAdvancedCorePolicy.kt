@@ -148,8 +148,11 @@ object JarvisAdvancedCorePolicy {
     fun selectModel(taskClass: TaskClass, budget: RuntimeBudget): ModelRoute {
         val localSafe = budget.localModelReady && budget.availableRamMb >= 1_200 && !budget.severeThermalPressure
         if (taskClass == TaskClass.VISUAL_ANALYSIS) {
-            return if (!budget.offlineOnly && budget.networkAvailable) ModelRoute(ModelTier.CLOUD_REASONING, "Use the configured cloud text route to reason over OCR-extracted text; this text-only path does not transmit a raw image payload.", false)
-            else ModelRoute(ModelTier.LOCAL_LIGHT, "Offline visual fallback uses on-device OCR/text extraction only; disclose that full image reasoning is unavailable.", false)
+            return ModelRoute(
+                ModelTier.LOCAL_LIGHT,
+                "Privacy boundary: screen/image OCR text stays on this device. Never send screen content to a cloud AI provider. A tested local model is required; otherwise disclose that private screen analysis is unavailable.",
+                false
+            )
         }
         if (taskClass == TaskClass.DEVICE_ACTION) {
             return if (localSafe) ModelRoute(ModelTier.LOCAL_LIGHT, "Keep device-action planning local when a safe local model is available.", true)
