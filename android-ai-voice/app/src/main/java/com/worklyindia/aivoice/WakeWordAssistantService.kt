@@ -38,7 +38,7 @@ class WakeWordAssistantService : Service() {
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var stopRequested = false
-    @Volatile private var micEnabled = true
+    @Volatile private var continuousConversation = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var bargeInWakeDetected = false
@@ -64,8 +64,8 @@ class WakeWordAssistantService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent?.action == ACTION_TOGGLE_MIC) {
-            setMicrophoneEnabled(!micEnabled)
+        if (intent?.action == ACTION_TOGGLE_MODE) {
+            setConversationMode(!continuousConversation)
             return START_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -77,7 +77,7 @@ class WakeWordAssistantService : Service() {
         // used by the sticky-service recreation path before launching the worker.
         if (intent != null) JarvisSettingsStore.setActive(this, true)
         stopRequested = false
-        micEnabled = true
+        continuousConversation = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_CONTINUOUS_MODE, false)
         if (!running.compareAndSet(false, true)) return START_STICKY
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
         isRunning = true
@@ -167,7 +167,7 @@ class WakeWordAssistantService : Service() {
             var activeAudio = createWakeWordRecorder()
             audio = activeAudio
             JarvisCrashBreadcrumbs.recordStage(this, "microphone_recording_started")
-            publishStatus(STATUS_LISTENING, "Listening for ${jarvisConfig.wakeWordPhrase} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
+            publishStatus(STATUS_LISTENING, "JARVIS ready · ${if (continuousConversation) "Continuous conversation" else "Wake-word mode"} · ${WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel)} · STT ${jarvisConfig.sttEngine} · TTS ${jarvisConfig.ttsEngine}")
             reachedListeningState = true
 
             val history = StringBuilder()
@@ -177,20 +177,6 @@ class WakeWordAssistantService : Service() {
             var consecutiveEmptyReads = 0
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
             while (running.get()) {
-                if (!micEnabled) {
-                    if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { activeAudio.stop() }
-                    runCatching { releaseAudioEffects(); activeAudio.release() }
-                    recorder = null
-                    publishStatus(STATUS_STOPPED, "Microphone off · JARVIS wake-word listening is paused.")
-                    while (running.get() && !micEnabled) Thread.sleep(150L)
-                    if (!running.get()) break
-                    activeAudio = createWakeWordRecorder()
-                    audio = activeAudio
-                    consecutiveEmptyReads = 0
-                    session.reset()
-                    publishStatus(STATUS_LISTENING, "Listening for " + jarvisConfig.wakeWordPhrase + " · " + WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel) + " · STT " + jarvisConfig.sttEngine + " · TTS " + jarvisConfig.ttsEngine)
-                    continue
-                }
                 if (pendingBargeInSamples == null && bargeInWakeDetected) {
                     // The wake phrase interrupted the previous operation, but no command followed.
                     bargeInWakeDetected = false
@@ -201,7 +187,7 @@ class WakeWordAssistantService : Service() {
                 }
                 val queuedBargeIn = pendingBargeInSamples
                 val count = if (queuedBargeIn == null) activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) else 0
-                if (queuedBargeIn == null && micEnabled && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                if (queuedBargeIn == null && activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                     throw IllegalStateException("Android microphone recorder is no longer in RECORDING state.")
                 }
                 if (queuedBargeIn == null && count == 0) {
@@ -215,8 +201,7 @@ class WakeWordAssistantService : Service() {
                     continue
                 }
                 if (count > 0) consecutiveEmptyReads = 0
-                if (queuedBargeIn == null && count < 0 && !micEnabled) continue
-                if (queuedBargeIn == null && count < 0) {
+                                if (queuedBargeIn == null && count < 0) {
                     // Android can invalidate AudioRecord after an input-route change,
                     // Bluetooth handoff or temporary microphone interruption. Recover
                     // the recorder in-place instead of ending the always-on assistant.
@@ -246,8 +231,13 @@ class WakeWordAssistantService : Service() {
                 }
                 if (queuedBargeIn == null && count == 0) continue
                 // Only the fixed English wake phrase can open a command turn.
-                val wakeDetected = if (queuedBargeIn == null) session.accept(buffer, count).orEmpty() else ""
-                val detected = if (queuedBargeIn != null) "BARGE_IN" else wakeDetected
+                val wakeDetected = if (queuedBargeIn == null && !continuousConversation) session.accept(buffer, count).orEmpty() else ""
+                val continuousVoiceDetected = queuedBargeIn == null && continuousConversation && hasVoice(buffer, count)
+                val detected = when {
+                    queuedBargeIn != null -> "BARGE_IN"
+                    continuousVoiceDetected -> "CONTINUOUS"
+                    else -> wakeDetected
+                }
                 if (detected.isNotBlank()) {
                         session.reset()
                         clearVoicePreview()
@@ -286,7 +276,7 @@ class WakeWordAssistantService : Service() {
                             audio = activeAudio
                             text to sttLanguage
                         } else {
-                            val commandSamples = captureCommand(activeAudio, buffer, 0)
+                            val commandSamples = captureCommand(activeAudio, buffer, if (detected == "CONTINUOUS") count else 0)
                             if (commandSamples.isEmpty()) "" to sttLanguage else {
                                 updateNotification("Converting your speech offline…")
                                 transcribeSelectedLanguages(commandSamples, sttLanguages)
@@ -774,16 +764,24 @@ class WakeWordAssistantService : Service() {
         )
     }
 
-    private fun setMicrophoneEnabled(enabled: Boolean) {
+    private fun setConversationMode(continuous: Boolean) {
         if (!running.get()) return
-        micEnabled = enabled
-        if (!enabled) {
-            runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
-            updateNotification("Microphone off · JARVIS is paused")
-            publishStatus(STATUS_STOPPED, "Microphone off · JARVIS wake-word listening is paused.")
-        } else {
-            updateNotification("Turning microphone on · resuming JARVIS")
+        continuousConversation = continuous
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_CONTINUOUS_MODE, continuous).apply()
+        runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop(); it.startRecording() } }
+        val message = if (continuous) "Continuous conversation · speak without wake word" else "Wake-word mode · say ${JarvisSettingsStore.read(this).wakeWordPhrase} first"
+        updateNotification(message)
+        publishStatus(STATUS_LISTENING, message)
+    }
+
+    private fun hasVoice(buffer: ShortArray, count: Int): Boolean {
+        if (count <= 0) return false
+        var sum = 0.0
+        for (i in 0 until count) {
+            val value = buffer[i] / 32768.0
+            sum += value * value
         }
+        return sqrt(sum / count) >= VOICE_RMS_THRESHOLD
     }
 
     private fun stopAssistant() {
@@ -851,7 +849,7 @@ class WakeWordAssistantService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val micIntent = PendingIntent.getService(
-            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_TOGGLE_MIC),
+            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_TOGGLE_MODE),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
@@ -865,7 +863,7 @@ class WakeWordAssistantService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(if (micEnabled) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_btn_speak_now, if (micEnabled) "Turn mic off" else "Turn mic on", micIntent).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_btn_speak_now, if (continuousConversation) "Wake-word mode" else "Continuous chat", micIntent).build())
             .build()
     }
 
@@ -977,7 +975,8 @@ class WakeWordAssistantService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.worklyindia.aivoice.action.STOP_WAKE_ASSISTANT"
-        const val ACTION_TOGGLE_MIC = "com.worklyindia.aivoice.action.TOGGLE_WAKE_MIC"
+        const val ACTION_TOGGLE_MODE = "com.worklyindia.aivoice.action.TOGGLE_CONVERSATION_MODE"
+        const val KEY_CONTINUOUS_MODE = "continuous_conversation_mode"
         const val PREFS = "chatwork_wake_word"
         const val KEY_ACTIVE = "active"
         const val KEY_LANGUAGE = "language"
