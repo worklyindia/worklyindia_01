@@ -65,6 +65,7 @@ object JarvisSemanticRuntime {
                     if (indexed >= INDEX_BATCH) break
                 }
             }
+            JarvisSemanticDiagnostics.indexed(context, indexed)
             val lookup = eligible.associateBy(::chunkId)
             val hits = store.search(query, (limit * 3).coerceAtLeast(limit))
                 .mapNotNull { hit -> lookup[hit.id]?.let { JarvisRankedChunk(it, hit.score.toDouble()) } }
@@ -110,6 +111,7 @@ object JarvisSemanticRuntime {
                     indexed++
                 }
             }
+            JarvisSemanticDiagnostics.indexed(context, indexed)
             indexed
         } catch (_: Exception) {
             null
