@@ -384,7 +384,7 @@ internal fun isJarvisMemoryClearlyLowValue(content: String): Boolean {
         "wife", "husband", "son", "daughter", "brother", "sister", "friend",
         "prefer", "પસંદ", "મને ગમે", "i like", "i love", "goal", "project",
         "meeting", "appointment", "deadline", "remind", "અમદાવાદ", "ahmedabad",
-        "workly", "chatwork", "jarvis", "my name", "my ", "i am", "i'm",
+        "workly", "chatwork", "my name", "my ", "i am", "i'm",
         "i went", "i visited", "i travelled", "today", "tomorrow", "yesterday",
         "मैं", "मेरा", "मेरी", "મારું", "મારી", "હું", "આજે", "કાલે"
     )
