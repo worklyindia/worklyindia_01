@@ -7,7 +7,8 @@ class AgentPolicyTests(unittest.TestCase):
         names = {tool["name"] for tool in Agent.tools()}
         self.assertEqual(names, {
             "pc.get_status", "pc.list_processes", "pc.open_url",
-            "pc.open_app", "pc.lock_screen"
+            "pc.open_app", "pc.lock_screen", "pc.memory_save",
+            "pc.memory_recall", "pc.memory_list", "pc.memory_forget"
         })
 
     def test_unknown_tool_fails_closed(self):
@@ -31,6 +32,23 @@ class AgentPolicyTests(unittest.TestCase):
         self.assertTrue(tools["pc.get_status"]["annotations"]["readOnlyHint"])
         self.assertFalse(tools["pc.open_app"]["annotations"]["readOnlyHint"])
         self.assertFalse(tools["pc.lock_screen"]["annotations"]["readOnlyHint"])
+
+    def test_local_memory_persists_across_agent_instances(self):
+        first = Agent({"apps": {}})
+        saved = first.call("pc.memory_save", {"content": "User prefers local-only JARVIS memory"})
+        self.assertFalse(saved["isError"])
+        second = Agent({"apps": {}})
+        recalled = second.call("pc.memory_recall", {"query": "local-only memory"})
+        self.assertIn("local-only JARVIS memory", recalled["content"][0]["text"])
+        self.assertIn("this_pc_only", recalled["content"][0]["text"])
+
+    def test_local_memory_can_be_explicitly_forgotten(self):
+        agent = Agent({"apps": {}})
+        saved = agent.call("pc.memory_save", {"content": "Temporary memory for deletion test"})
+        import json
+        memory_id = json.loads(saved["content"][0]["text"])["memory_id"]
+        removed = agent.call("pc.memory_forget", {"memory_id": memory_id})
+        self.assertIn('"deleted":true', removed["content"][0]["text"])
 
 
 if __name__ == "__main__":
