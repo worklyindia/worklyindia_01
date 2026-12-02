@@ -52,7 +52,7 @@
 | Calendar event details | User grants read permission and enables briefing | Read-only briefing/alerts | Local feature processing; no calendar writes |
 | Device metadata | App runtime and relay readiness | Local UI; optional operational relay diagnostics | Minimise fields; avoid unique identifiers unless required |
 | API credentials | User configures AI provider | Android Keystore encrypted local storage; optional Supabase vault sync uses server-side encryption key in Supabase Vault | User can delete provider entries; revoke cloud account access |
-| Relay audio/text | User pairs/enables Workly phone relay and a website job requests it | Supabase job queue/storage; phone transcribes or synthesizes locally and returns text/audio | Job expiry currently 15 minutes; operational history currently limited to 30 days; verify cleanup jobs and backups |
+| Relay audio/text | User explicitly enables the OFF-by-default Workly phone relay in ChatWork Settings and a website job requests it | Supabase job queue/storage; phone transcribes or synthesizes locally and returns text/audio | Job expiry currently 15 minutes; operational history currently limited to 30 days; verify cleanup jobs and backups |
 | FCM token | Firebase Messaging token refresh | Registered with Workly voice relay for push delivery | Revoke/unpair device and remove token server-side |
 | Diagnostic metadata | Explicit opt-in only | Supabase; no conversation text/replies/screenshots/audio in JARVIS diagnostics payload | Diagnostics sharing OFF by default; database expiry configured to 1 hour |
 | MCP tool arguments | User adds and invokes trusted HTTPS MCP server | The chosen remote MCP server | Governed by that server; disconnect server to stop future calls |
