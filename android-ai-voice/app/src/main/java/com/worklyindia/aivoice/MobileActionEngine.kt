@@ -253,6 +253,12 @@ object MobileActionEngine {
         }
         JarvisAwayMode.handleVoiceCommand(context, spokenRequest)?.let { return it }
         executeHomeAssistantVoiceCommand(context, spokenRequest)?.let { return it }
+        // YouTube has distinct Shorts and long-form player workflows. Route all
+        // YouTube tasks through the live-screen-aware planner so it can classify
+        // the actual UI and use the curated/researched app knowledge before acting.
+        if (isYouTubeUiKnowledgeTask(spokenRequest)) {
+            return executeAdaptive(context, spokenRequest, config)
+        }
         executeYouTubeSearchCommand(context, spokenRequest)?.let { return it }
         executeGoogleSearchCommand(context, spokenRequest)?.let { return it }
         executeQuickAppCommand(context, spokenRequest)?.let { return it }
@@ -542,7 +548,8 @@ New instruction: ${spokenRequest.take(700)}
 Completed action results:
 ${progress.take(2500)}
 YouTube / media screen-reading rules:
-- When the request names YouTube and asks to search, watch, or play a video/song, inspect the live foreground app window yourself through Mobile Control. Do not ask the user whether YouTube is open or whether they are on the YouTube screen; determine the app state from the accessibility tree and navigate there if needed.
+- YouTube tasks are routed through this adaptive live-screen planner, not a blind first-result shortcut. Inspect the live foreground app window yourself through Mobile Control. Do not ask the user whether YouTube is open or whether they are on the YouTube screen; determine the app state from the accessibility tree and navigate there if needed.
+- Distinguish the user's requested format: "Shorts/short video/short clip" means the Shorts vertical-feed workflow; "normal video/long video/full video" means the regular watch-page workflow. If no format is specified, prefer a regular video rather than accidentally opening Shorts.
 - For an explicit play/watch request, search the requested title, open the best matching visible video result, then verify that the player is active (for example, visible Pause control, player controls, or Now playing evidence). If the first result is an ad, skip it and inspect the next genuine video result. Do not stop after opening search results.
 - Ask the user only if multiple equally plausible titles remain, a sign-in/age/system dialog blocks playback, or the app exposes no actionable video controls after reasonable retries. State the exact blocker rather than asking a generic screen-location question.
 - When YouTube is foreground, inspect the current app window (not ChatWork's own window).
@@ -1276,6 +1283,18 @@ ${afterScreen.take(4500)}
             })
             "Smart Home device lookup started for '$target'. JARVIS will show the exact device and ask before changing it."
         }.getOrElse { "Could not open Smart Home confirmation: " + (it.message ?: "Android blocked the action") }
+    }
+
+    private fun isYouTubeUiKnowledgeTask(request: String): Boolean {
+        val normalized = normalizeQuickAppSpeech(request)
+            .lowercase(Locale.ROOT)
+            .replace("यूटुब", "youtube")
+            .replace("युटुब", "youtube")
+            .replace("યુટ્યુબ", "youtube")
+            .replace("યુટ્યુબ", "youtube")
+            .replace("युतुब", "youtube")
+        return normalized.contains("youtube") ||
+            normalized.contains("યુટ્યુબ") || normalized.contains("यूट्यूब")
     }
 
     private fun executeYouTubeSearchCommand(context: Context, request: String): String? {
