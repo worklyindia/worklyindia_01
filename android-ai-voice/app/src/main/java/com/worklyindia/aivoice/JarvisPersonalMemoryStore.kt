@@ -81,9 +81,9 @@ class JarvisPersonalMemoryStore(context: Context) {
                 }
                 if (existingId == null) {
                     db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
-                        arrayOf(UUID.randomUUID().toString(), safe, normalized, now, now))
+                        arrayOf<Any?>(UUID.randomUUID().toString(), safe, normalized, now, now))
                 } else {
-                    db.execSQL("UPDATE memories SET content=?,updated_at=? WHERE id=?", arrayOf(safe, now, existingId))
+                    db.execSQL("UPDATE memories SET content=?,updated_at=? WHERE id=?", arrayOf<Any?>(safe, now, existingId))
                 }
                 db.execSQL("DELETE FROM memories WHERE id IN (SELECT id FROM memories ORDER BY updated_at DESC LIMIT -1 OFFSET 10000)")
                 db.setTransactionSuccessful()
@@ -108,12 +108,12 @@ class JarvisPersonalMemoryStore(context: Context) {
                 }
                 if (oldId == null) {
                     if (duplicateId == null) db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
-                        arrayOf(UUID.randomUUID().toString(), safe, newNorm, System.currentTimeMillis(), System.currentTimeMillis()))
+                        arrayOf<Any?>(UUID.randomUUID().toString(), safe, newNorm, System.currentTimeMillis(), System.currentTimeMillis()))
                 } else if (duplicateId != null && duplicateId != oldId) {
                     db.delete("memories", "id=?", arrayOf(oldId))
                 } else {
                     db.execSQL("UPDATE memories SET content=?,normalized=?,updated_at=? WHERE id=?",
-                        arrayOf(safe, newNorm, System.currentTimeMillis(), oldId))
+                        arrayOf<Any?>(safe, newNorm, System.currentTimeMillis(), oldId))
                 }
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
@@ -166,12 +166,12 @@ class JarvisPersonalMemoryStore(context: Context) {
             if (done) return@synchronized
             db.beginTransaction()
             try {
-                val legacy = prefs.getString("items", "").orEmpty().split('\\n').map { it.trim() }.filter { it.isNotBlank() }
+                val legacy = prefs.getString("items", "").orEmpty().lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
                 val now = System.currentTimeMillis()
                 legacy.forEach { value ->
                     if (value.length <= 500 && JarvisAdvancedCorePolicy.isMemoryContentAllowed(value)) {
                         db.execSQL("INSERT OR IGNORE INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
-                            arrayOf(UUID.randomUUID().toString(), value, normalize(value), now, now))
+                            arrayOf<Any?>(UUID.randomUUID().toString(), value, normalize(value), now, now))
                     }
                 }
                 prefs.getString("profile_name", null)?.takeIf { it.isNotBlank() }?.let {
