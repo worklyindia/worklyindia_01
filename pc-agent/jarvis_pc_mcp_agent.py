@@ -13,6 +13,8 @@ import json
 import os
 import platform
 import secrets
+import shutil
+import sys
 import sqlite3
 import ssl
 import subprocess
@@ -99,9 +101,43 @@ class Agent:
 
     def call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
         if name == "pc.get_status":
-            return text_result({"ok": True, "os": platform.platform(), "hostname": platform.node(),
-                                "python": platform.python_version(), "agent": "workly-jarvis-pc/1.0",
-                                "uptime_seconds": int(time.monotonic())})
+            home_disk = None
+            try:
+                usage = shutil.disk_usage(Path.home())
+                home_disk = {"total_bytes": usage.total, "free_bytes": usage.free}
+            except OSError:
+                pass
+            memory = None
+            if Path("/proc/meminfo").is_file():
+                try:
+                    mem = {}
+                    for line in Path("/proc/meminfo").read_text(encoding="ascii", errors="replace").splitlines():
+                        key, _, raw = line.partition(":")
+                        value = raw.strip().split()
+                        if value and value[0].isdigit():
+                            mem[key] = int(value[0]) * 1024
+                    memory = {"total_bytes": mem.get("MemTotal"), "available_bytes": mem.get("MemAvailable")}
+                except OSError:
+                    memory = None
+            uptime = None
+            if Path("/proc/uptime").is_file():
+                try:
+                    uptime = int(float(Path("/proc/uptime").read_text(encoding="ascii").split()[0]))
+                except (OSError, ValueError, IndexError):
+                    uptime = None
+            return text_result({
+                "ok": True, "os": platform.platform(), "os_name": platform.system(),
+                "os_release": platform.release(), "hostname": platform.node(),
+                "architecture": platform.machine(), "logical_cpu_count": os.cpu_count(),
+                "python": platform.python_version(), "python_implementation": platform.python_implementation(),
+                "agent": "workly-jarvis-pc/1.0", "uptime_seconds": uptime,
+                "home_disk": home_disk, "memory": memory,
+                "capability_notes": [
+                    "Memory metrics are reported only when the OS exposes /proc/meminfo.",
+                    "Disk metrics describe the home-directory filesystem.",
+                    "No files, command-line arguments, credentials or private application data are enumerated."
+                ]
+            })
         if name == "pc.discover_apps":
             limit = args.get("limit", 60)
             if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
