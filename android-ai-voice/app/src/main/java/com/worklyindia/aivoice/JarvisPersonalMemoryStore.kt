@@ -60,15 +60,18 @@ class JarvisPersonalMemoryStore(context: Context) {
                     if (it.moveToFirst()) it.getString(0).toLongOrNull() ?: 0L else 0L
                 }
             }
-            val deleted = if (nowMillis - lastRun >= 24L * 60L * 60L * 1000L || lastRun > nowMillis) {
-                cleanupLowValueMemories(nowMillis)
+            val shouldRun = lastRun == 0L ||
+                nowMillis - lastRun >= 24L * 60L * 60L * 1000L || lastRun > nowMillis
+            val deleted = if (shouldRun) {
+                val removed = cleanupLowValueMemories(nowMillis)
+                open().use { db ->
+                    db.execSQL(
+                        "INSERT OR REPLACE INTO memory_meta(key,value) VALUES('last_low_value_cleanup_at',?)",
+                        arrayOf(nowMillis.toString())
+                    )
+                }
+                removed
             } else 0
-            open().use { db ->
-                db.execSQL(
-                    "INSERT OR REPLACE INTO memory_meta(key,value) VALUES('last_low_value_cleanup_at',?)",
-                    arrayOf(nowMillis.toString())
-                )
-            }
             val snapshot = health()
             MaintenanceReport(deleted, snapshot.activeMemories, snapshot.databaseBytes, nowMillis)
         }
