@@ -67,6 +67,7 @@ class ChatWorkAgentActivity : Activity() {
         addAction("Check phone capabilities") { showCapabilityReport() }
         addAction("Learn & manage permissions") { startActivity(Intent(this, JarvisPermissionSetupActivity::class.java)) }
         addAction("What can JARVIS do?") { showCapabilityReport() }
+        addAction("E5 Semantic Memory diagnostics") { showSemanticDiagnostics() }
         addAction("Task progress") {
             content.removeAllViews()
             content.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
@@ -244,6 +245,15 @@ class ChatWorkAgentActivity : Activity() {
             text = "Plan approved and saved to local audit history. No actions were executed."
             textSize = 16f
         })
+    }
+
+    private fun showSemanticDiagnostics() {
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS · E5 Semantic Memory")
+            .setMessage(JarvisSemanticDiagnostics.report(this))
+            .setPositiveButton("Refresh") { _, _ -> showSemanticDiagnostics() }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun showCapabilityReport() {
