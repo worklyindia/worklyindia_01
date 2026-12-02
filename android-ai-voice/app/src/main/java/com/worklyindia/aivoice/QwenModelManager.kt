@@ -114,8 +114,8 @@ class QwenModelManager(context: Context) {
         val request=DownloadManager.Request(Uri.parse(model.url))
             .setTitle("Workly AI · " + model.title)
             .setDescription("Downloading offline AI model")
-            .setAllowedNetworkTypes(if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE else DownloadManager.Request.NETWORK_WIFI)
-            .setAllowedOverMetered(allowMobileData)
+            .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+            .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(app,Environment.DIRECTORY_DOWNLOADS,"workly-ai/" + model.fileName)
@@ -151,7 +151,7 @@ class QwenModelManager(context: Context) {
         } finally { connection.disconnect() }
     }
 
-    /** Runs daily on an unmetered connection. The existing model file is never overwritten here. */
+    /** Runs daily on mobile data only. The existing model file is never overwritten here. */
     @Synchronized
     fun checkAndQueueUpdates(): List<String> {
         val messages = mutableListOf<String>()
@@ -166,7 +166,7 @@ class QwenModelManager(context: Context) {
                     // so an old model is not mistakenly treated as current.
                     val alreadyCurrent = runCatching { sha256(file(model)) == release.sha256 }.getOrDefault(false)
                     if (alreadyCurrent) {
-                        prefs.edit().putString(revisionKey, release.revision).putString("update_note_" + model.id, "Model is up to date. Automatic checks run daily on Wi-Fi.").apply()
+                        prefs.edit().putString(revisionKey, release.revision).putString("update_note_" + model.id, "Model is up to date. Automatic checks run daily using mobile data.").apply()
                         messages += "${model.title}: current version verified."
                         continue
                     }
@@ -206,16 +206,16 @@ class QwenModelManager(context: Context) {
                 val url = "https://huggingface.co/${model.repository}/resolve/${release.revision}/${model.fileName}"
                 val request = DownloadManager.Request(Uri.parse(url))
                     .setTitle("JARVIS AI update · " + model.title)
-                    .setDescription("Downloading a verified model update over Wi-Fi")
-                    .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-                    .setAllowedOverMetered(false).setAllowedOverRoaming(false)
+                    .setDescription("Downloading a verified model update over mobile data")
+                    .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                    .setAllowedOverMetered(true).setAllowedOverRoaming(false)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, "workly-ai/" + model.fileName + ".update")
                 val id = dm.enqueue(request)
                 prefs.edit().putString("update_revision_" + model.id, release.revision)
                     .putString("update_sha_" + model.id, release.sha256).putLong("update_size_" + model.id, release.size)
                     .putLong("update_download_" + model.id, id).remove("update_tested_" + model.id)
-                    .putString("update_note_" + model.id, "Update downloading over Wi-Fi.").apply()
+                    .putString("update_note_" + model.id, "Update downloading over mobile data.").apply()
                 messages += "${model.title}: update download queued."
             } catch (error: Exception) {
                 prefs.edit().putString("update_note_" + model.id, error.message ?: "Update check failed.").apply()
@@ -232,13 +232,13 @@ class QwenModelManager(context: Context) {
             if (cursor != null) cursor.use {
                 if (it.moveToFirst()) {
                     when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                        DownloadManager.STATUS_PENDING -> return "AI update queued · waiting for Wi-Fi."
+                        DownloadManager.STATUS_PENDING -> return "AI update queued · waiting for mobile data."
                         DownloadManager.STATUS_RUNNING -> {
                             val done = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                             val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                             return "Downloading AI update · " + if (total > 0) "${(done * 100 / total).coerceIn(0,100)}%" else "in progress"
                         }
-                        DownloadManager.STATUS_PAUSED -> return "AI update paused · waiting for Wi-Fi."
+                        DownloadManager.STATUS_PAUSED -> return "AI update paused · waiting for mobile data."
                         DownloadManager.STATUS_SUCCESSFUL -> {
                             if (updateFile(model).isFile) return if (prefs.getBoolean("update_tested_" + model.id, false)) "Update tested · ready for your approval." else "Update downloaded · checksum and inference test required."
                             return "Update download failed verification. Your installed model is unchanged."
@@ -248,7 +248,7 @@ class QwenModelManager(context: Context) {
                 }
             }
         }
-        return note ?: "Automatic model updates check daily on Wi-Fi."
+        return note ?: "Automatic model updates check daily using mobile data."
     }
 
     fun verifiedUpdateFile(model: Model): Boolean {
