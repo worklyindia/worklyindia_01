@@ -42,7 +42,7 @@ object JarvisVoiceMemory {
 
         if (prefs.getBoolean(PENDING_CLEAR, false)) {
             if (normalized in listOf("confirm", "yes confirm", "confirm clear", "yes clear memories")) {
-                prefs.edit().remove(ITEMS).remove(LAST_SAVED).putBoolean(PENDING_CLEAR, false).apply()
+                prefs.edit().remove(ITEMS).remove(LAST_SAVED).remove(PROFILE_NAME).putBoolean(PENDING_CLEAR, false).commit().also { check(it) { "Could not clear JARVIS memories." } }
                 if (JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
                 return "All saved JARVIS memories have been cleared from this phone."
             }
@@ -55,8 +55,10 @@ object JarvisVoiceMemory {
 
         if (normalized in listOf("what do you remember", "what do you remember about me", "read my memories", "show my memories")) {
             val items = readItems(prefs)
-            return if (items.isEmpty()) "I don't have any saved memories yet. Say, remember that, followed by what you want me to remember."
-                else "Here is what I remember: " + items.takeLast(12).joinToString(". ")
+            val name = prefs.getString(PROFILE_NAME, null)?.takeIf { it.isNotBlank() }
+            val saved = listOfNotNull(name?.let { "Your name is $it" }, *items.takeLast(12).toTypedArray())
+            return if (saved.isEmpty()) "I don't have any saved memories yet. Tell me a personal detail or say, remember that, followed by what you want me to remember."
+                else "Here is what I remember: " + saved.joinToString(". ")
         }
 
         if (normalized in listOf("forget everything", "forget all memories", "clear all memories", "delete all memories", "forget all")) {
@@ -85,6 +87,11 @@ object JarvisVoiceMemory {
             val target = text.drop(forgetPrefix.length).trim().trimEnd('.', '!', '?')
             val items = readItems(prefs).toMutableList()
             val oldCount = items.size
+            if (target.equals("my name", true) || target.equals("name", true)) {
+                val hadName = prefs.contains(PROFILE_NAME)
+                check(prefs.edit().remove(PROFILE_NAME).commit()) { "Could not forget the saved name." }
+                return if (hadName) "I removed your saved name from JARVIS memory." else "I don't have a saved name to remove."
+            }
             if (target.equals("last thing", true) || target.equals("last memory", true) || target.equals("that", true)) {
                 val last = prefs.getString(LAST_SAVED, null)
                 val index = if (last == null) -1 else items.indexOfFirst { it.equals(last, true) }
