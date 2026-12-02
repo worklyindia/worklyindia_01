@@ -20,7 +20,7 @@ internal object JarvisLocalScreenPrompt {
         val progress = section(source, "Completed action results:", "YouTube / media screen-reading rules:").take(500)
         val language = lineValue(source, "Primary Conversation Language:").orEmpty()
         val typing = lineValue(source, "Typing Letters:").orEmpty()
-        val isAgentPlanner = source.contains("Stored execution checklist:") && source.contains("Return JSON only:")
+        val isAgentPlanner = source.contains("Stored execution checklist:") && source.contains("Current checkpoint:")
         val screen = when {
             source.contains(SCREEN_MARKER) ->
                 section(source, SCREEN_MARKER, "YouTube / media screen-reading rules:").takeLast(2_800)
