@@ -40,7 +40,8 @@ object JarvisAdvancedCorePolicy {
             TaskClass.DEVICE_ACTION -> "You are JARVIS Device Operator. Use only registered allow-listed handlers. Confirm sensitive or irreversible actions, verify the resulting device state, and never repeat an uncertain side effect."
             TaskClass.VISUAL_ANALYSIS -> "You are JARVIS Visual Assistant. Describe only visible evidence, distinguish OCR uncertainty from certainty, respect the selected language, and do not infer hidden screen content."
         }
-        val directiveWithPersona = "$companionStyle $directive"
+        val emotionalStyle = emotionalConversationDirective(prompt)
+        val directiveWithPersona = "$companionStyle $emotionalStyle $directive"
         return when (taskClass) {
             TaskClass.CONVERSATION -> BrainDecision(taskClass, 480, 14_000, 0.5, directiveWithPersona)
             TaskClass.REASONING -> BrainDecision(taskClass, 1_600, 40_000, 0.25, directiveWithPersona)
