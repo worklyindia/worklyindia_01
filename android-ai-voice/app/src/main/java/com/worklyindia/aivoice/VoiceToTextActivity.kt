@@ -200,17 +200,18 @@ class VoiceToTextActivity : Activity() {
             var stage = "audio decoding"
             var samples: FloatArray? = null
             try {
-                samples = AudioFileDecoder.decode(this, uri)
-                check(samples.isNotEmpty()) {
+                val decodedSamples = AudioFileDecoder.decode(this, uri)
+                samples = decodedSamples
+                check(decodedSamples.isNotEmpty()) {
                     "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
                 }
-                check(samples.any { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
+                check(decodedSamples.any { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
                     "The selected audio is silent or contains no usable speech signal."
                 }
                 stage = "offline speech model loading"
                 val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
                 stage = "speech recognition"
-                val transcript = try { engine.transcribe(samples) } finally { engine.close() }
+                val transcript = try { engine.transcribe(decodedSamples) } finally { engine.close() }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
                 ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
                 runOnUiThread {
