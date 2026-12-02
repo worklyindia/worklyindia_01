@@ -11,7 +11,7 @@ This is a staged implementation plan, not a claim that always-on wake-word detec
 The ChatWork Android project is `android-ai-voice/` (application ID `com.worklyindia.chatwork`, namespace `com.worklyindia.aivoice`). It is distinct from the Workly India website-wrapper/native battery-monitor project under `native/android/`; do not mix the two applications.
 
 Existing capabilities found:
-- `QwenModelManager.kt` downloads Qwen 2.5 GGUF 0.5B / 1.5B / 3B models and validates file size + GGUF magic.
+- `QwenModelManager.kt` manages the Bharat-Tiny-LLM 1.5B Q4_K_M (~1.12 GB) and Qwen3-4B GGUF choices, validates GGUF files, and only marks a model READY after a real on-device inference test. Bharat-Tiny-LLM is primarily Hindi/Hinglish-tuned; Gujarati quality still needs device testing.
 - `OfflineAiEngine.kt` loads GGUF through the bundled llama.cpp JNI runtime and generates local responses.
 - `SpeechModelCatalog.kt`, `SpeechPackDownloadManager.kt`, `OfflineSpeechRecognizer.kt` and `OfflineSpeechEngineFactory.kt` provide downloaded Sherpa-ONNX IndicConformer INT8 Hindi/Gujarati and other language packs.
 - The voice-to-text screen has a local audio-file transcription path. The Offline AI Chat microphone path and actual offline recognition path must be tested separately before being called integrated.
