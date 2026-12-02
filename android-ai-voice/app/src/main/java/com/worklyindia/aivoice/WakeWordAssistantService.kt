@@ -206,7 +206,7 @@ class WakeWordAssistantService : Service() {
                 // path as a negative read result instead of terminating the service.
                 val recorderInvalid = queuedBargeIn == null &&
                     activeAudio.recordingState != AudioRecord.RECORDSTATE_RECORDING
-                val count = when {
+                var count = when {
                     queuedBargeIn != null -> 0
                     recorderInvalid -> AudioRecord.ERROR_INVALID_OPERATION
                     else -> runCatching { activeAudio.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING) }.getOrDefault(AudioRecord.ERROR_DEAD_OBJECT)
@@ -216,10 +216,11 @@ class WakeWordAssistantService : Service() {
                     // samples). Avoid spinning forever with a stale LISTENING notification
                     // if the input pipeline has stopped delivering frames after task removal.
                     consecutiveEmptyReads++
-                    if (consecutiveEmptyReads >= 20) {
-                        throw IllegalStateException("Microphone input stalled: 20 consecutive empty AudioRecord reads.")
+                    if (consecutiveEmptyReads >= 100) {
+                        count = AudioRecord.ERROR_DEAD_OBJECT
+                    } else {
+                        continue
                     }
-                    continue
                 }
                 if (count > 0) consecutiveEmptyReads = 0
                                 if (queuedBargeIn == null && count < 0) {
@@ -496,8 +497,13 @@ class WakeWordAssistantService : Service() {
                                     else -> "Speaking with ${jarvisConfig.ttsEngine} voice…"
                                 }
                             )
-                            withBargeInMonitor(activeAudio, session) {
-                                speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage, moodState.mood)
+                            runCatching {
+                                withBargeInMonitor(activeAudio, session) {
+                                    speakWithSelectedLanguage(cleanAnswer, ttsLanguages, ttsModel, jarvisConfig.ttsEngine, responseLanguage, jarvisConfig.primaryLanguage, moodState.mood)
+                                }
+                            }.onFailure { failure ->
+                                JarvisErrorReporter.report(this, failure, "tts_reply_turn")
+                                updateNotification("Voice playback unavailable · Listening continues")
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
@@ -511,15 +517,20 @@ class WakeWordAssistantService : Service() {
                             val retryPrompt = "Sorry, I didn't catch that. Please say it again."
                             publishVoicePreview("REPLY", retryPrompt)
                             updateNotification("Didn't catch that · Please repeat")
-                            withBargeInMonitor(activeAudio, session) {
-                                val promptLanguage = JarvisSpeechText.responseLanguage(
-                                    retryPrompt, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
-                                )
-                                speakWithSelectedLanguage(
-                                    retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
-                                    promptLanguage, jarvisConfig.primaryLanguage,
-                                    JarvisMoodContinuity.current(this).mood
-                                )
+                            runCatching {
+                                withBargeInMonitor(activeAudio, session) {
+                                    val promptLanguage = JarvisSpeechText.responseLanguage(
+                                        retryPrompt, sttLanguage, jarvisConfig.primaryLanguage, ttsLanguages
+                                    )
+                                    speakWithSelectedLanguage(
+                                        retryPrompt, ttsLanguages, ttsModel, jarvisConfig.ttsEngine,
+                                        promptLanguage, jarvisConfig.primaryLanguage,
+                                        JarvisMoodContinuity.current(this).mood
+                                    )
+                                }
+                            }.onFailure { failure ->
+                                JarvisErrorReporter.report(this, failure, "tts_retry_prompt")
+                                updateNotification("Voice playback unavailable · Listening continues")
                             }
                             if (bargeInWakeDetected || pendingBargeInSamples != null) {
                                 if (pendingBargeInSamples != null) JarvisInterruptionSignal.clear()
