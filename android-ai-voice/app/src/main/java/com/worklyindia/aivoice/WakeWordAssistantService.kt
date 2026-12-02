@@ -38,6 +38,7 @@ class WakeWordAssistantService : Service() {
     @Volatile private var automaticGainControl: AutomaticGainControl? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var stopRequested = false
+    @Volatile private var micEnabled = true
     @Volatile private var serviceDestroyed = false
     @Volatile private var pendingBargeInSamples: FloatArray? = null
     @Volatile private var bargeInWakeDetected = false
@@ -63,6 +64,10 @@ class WakeWordAssistantService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_TOGGLE_MIC) {
+            setMicrophoneEnabled(!micEnabled)
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopAssistant()
             return START_NOT_STICKY
@@ -72,6 +77,7 @@ class WakeWordAssistantService : Service() {
         // used by the sticky-service recreation path before launching the worker.
         if (intent != null) JarvisSettingsStore.setActive(this, true)
         stopRequested = false
+        micEnabled = true
         if (!running.compareAndSet(false, true)) return START_STICKY
         JarvisCrashBreadcrumbs.recordStage(this, "service_started")
         isRunning = true
@@ -171,6 +177,20 @@ class WakeWordAssistantService : Service() {
             var consecutiveEmptyReads = 0
             JarvisCrashBreadcrumbs.recordStage(this, "audio_loop_started")
             while (running.get()) {
+                if (!micEnabled) {
+                    if (activeAudio.recordingState == AudioRecord.RECORDSTATE_RECORDING) runCatching { activeAudio.stop() }
+                    runCatching { releaseAudioEffects(); activeAudio.release() }
+                    recorder = null
+                    publishStatus(STATUS_STOPPED, "Microphone off · JARVIS wake-word listening is paused.")
+                    while (running.get() && !micEnabled) Thread.sleep(150L)
+                    if (!running.get()) break
+                    activeAudio = createWakeWordRecorder()
+                    audio = activeAudio
+                    consecutiveEmptyReads = 0
+                    session.reset()
+                    publishStatus(STATUS_LISTENING, "Listening for " + jarvisConfig.wakeWordPhrase + " · " + WakeWordEngineFactory.modelDisplayName(jarvisConfig.wakeWordModel) + " · STT " + jarvisConfig.sttEngine + " · TTS " + jarvisConfig.ttsEngine)
+                    continue
+                }
                 if (pendingBargeInSamples == null && bargeInWakeDetected) {
                     // The wake phrase interrupted the previous operation, but no command followed.
                     bargeInWakeDetected = false
@@ -753,8 +773,21 @@ class WakeWordAssistantService : Service() {
         )
     }
 
+    private fun setMicrophoneEnabled(enabled: Boolean) {
+        if (!running.get()) return
+        micEnabled = enabled
+        if (!enabled) {
+            runCatching { recorder?.let { if (it.recordingState == AudioRecord.RECORDSTATE_RECORDING) it.stop() } }
+            updateNotification("Microphone off · JARVIS is paused")
+            publishStatus(STATUS_STOPPED, "Microphone off · JARVIS wake-word listening is paused.")
+        } else {
+            updateNotification("Turning microphone on · resuming JARVIS")
+        }
+    }
+
     private fun stopAssistant() {
         stopRequested = true
+        micEnabled = false
         JarvisCrashBreadcrumbs.markCleanStop(this)
         JarvisSettingsStore.setActive(this, false)
         running.set(false)
@@ -816,8 +849,8 @@ class WakeWordAssistantService : Service() {
             this, 0, Intent(this, OfflineAiChatActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val stopIntent = PendingIntent.getService(
-            this, 1, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_STOP),
+        val micIntent = PendingIntent.getService(
+            this, 2, Intent(this, WakeWordAssistantService::class.java).setAction(ACTION_TOGGLE_MIC),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
@@ -831,7 +864,7 @@ class WakeWordAssistantService : Service() {
             .setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
-            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_pause, "Stop listening", stopIntent).build())
+            .addAction(Notification.Action.Builder(if (micEnabled) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_btn_speak_now, if (micEnabled) "Turn mic off" else "Turn mic on", micIntent).build())
             .build()
     }
 
@@ -943,6 +976,7 @@ class WakeWordAssistantService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.worklyindia.aivoice.action.STOP_WAKE_ASSISTANT"
+        const val ACTION_TOGGLE_MIC = "com.worklyindia.aivoice.action.TOGGLE_WAKE_MIC"
         const val PREFS = "chatwork_wake_word"
         const val KEY_ACTIVE = "active"
         const val KEY_LANGUAGE = "language"
