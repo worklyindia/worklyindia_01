@@ -7,6 +7,7 @@ on:
       - fix/restore-jarvis-home-ui
       - feature/workly-ai-voice-server-app
       - feat/voice-settings-connection-call-history
+      - feat/jarvis-completion-code-pass
     paths:
       - "android-ai-voice/**"
       - ".github/workflows/chatwork-android.yml"
