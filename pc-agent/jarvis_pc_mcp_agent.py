@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import secrets
+import sqlite3
 import ssl
 import subprocess
 import threading
@@ -39,6 +40,17 @@ class Agent:
         self.sessions: dict[str, float] = {}
         self.lock = threading.Lock()
         self.apps = config.get("apps", {})
+        # Persistent memory is private to this PC; no cloud/database sync.
+        memory_dir = Path.home() / ".workly-jarvis"
+        memory_dir.mkdir(parents=True, exist_ok=True)
+        self.memory_db = memory_dir / "memory.sqlite3"
+        with sqlite3.connect(self.memory_db) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )""")
         if not isinstance(self.apps, dict) or len(self.apps) > 50:
             raise ValueError("config.apps must be an object with at most 50 entries")
         for name, argv in self.apps.items():
@@ -68,6 +80,18 @@ class Agent:
              "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
             {"name": "pc.lock_screen", "description": "Lock the current PC session.",
              "inputSchema": obj, "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True}},
+            {"name": "pc.memory_save", "description": "Save a user-approved memory in this PC's local SQLite database only.",
+             "inputSchema": {"type": "object", "properties": {"content": {"type": "string", "minLength": 1, "maxLength": 4000}}, "required": ["content"], "additionalProperties": False},
+             "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
+            {"name": "pc.memory_recall", "description": "Search this PC's private local JARVIS memories.",
+             "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 500}, "limit": {"type": "integer", "minimum": 1, "maximum": 30}}, "required": ["query"], "additionalProperties": False},
+             "annotations": {"readOnlyHint": True}},
+            {"name": "pc.memory_list", "description": "List saved memories from this PC's local database.",
+             "inputSchema": {"type": "object", "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100}}, "additionalProperties": False},
+             "annotations": {"readOnlyHint": True}},
+            {"name": "pc.memory_forget", "description": "Delete one local memory when explicitly requested.",
+             "inputSchema": {"type": "object", "properties": {"memory_id": {"type": "integer", "minimum": 1}}, "required": ["memory_id"], "additionalProperties": False},
+             "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True}},
         ]
 
     def call(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -126,6 +150,46 @@ class Agent:
                 return text_result({"accepted": True, "app": app})
             except OSError as exc:
                 return text_result(f"Could not launch configured app: {type(exc).__name__}", True)
+        if name == "pc.memory_save":
+            content = args.get("content")
+            if not isinstance(content, str) or not content.strip() or len(content) > 4000:
+                return text_result("content must contain 1..4000 characters", True)
+            with sqlite3.connect(self.memory_db) as db:
+                existing = db.execute("SELECT id FROM memories WHERE lower(content)=lower(?)", (content.strip(),)).fetchone()
+                if existing:
+                    db.execute("UPDATE memories SET updated_at=CURRENT_TIMESTAMP WHERE id=?", (existing[0],))
+                    return text_result({"saved": True, "memory_id": existing[0], "duplicate": True, "storage": "this_pc_only"})
+                cursor = db.execute("INSERT INTO memories(content) VALUES (?)", (content.strip(),))
+                return text_result({"saved": True, "memory_id": cursor.lastrowid, "storage": "this_pc_only"})
+        if name == "pc.memory_recall":
+            query, limit = args.get("query"), args.get("limit", 10)
+            if not isinstance(query, str) or not query.strip() or not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 30:
+                return text_result("query and limit are invalid", True)
+            terms = [term for term in query.lower().split() if len(term) > 1][:8]
+            if not terms:
+                return text_result({"memories": []})
+            where = " OR ".join("lower(content) LIKE ?" for _ in terms)
+            params = [f"%{term}%" for term in terms] + [limit]
+            with sqlite3.connect(self.memory_db) as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute(f"SELECT id,content,created_at FROM memories WHERE {where} ORDER BY updated_at DESC,id DESC LIMIT ?", params).fetchall()
+            return text_result({"memories": [dict(row) for row in rows], "storage": "this_pc_only"})
+        if name == "pc.memory_list":
+            limit = args.get("limit", 50)
+            if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+                return text_result("limit must be 1..100", True)
+            with sqlite3.connect(self.memory_db) as db:
+                db.row_factory = sqlite3.Row
+                rows = db.execute("SELECT id,content,created_at FROM memories ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+                count = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+            return text_result({"total": count, "memories": [dict(row) for row in rows], "storage": "this_pc_only"})
+        if name == "pc.memory_forget":
+            memory_id = args.get("memory_id")
+            if not isinstance(memory_id, int) or isinstance(memory_id, bool) or memory_id < 1:
+                return text_result("memory_id must be a positive integer", True)
+            with sqlite3.connect(self.memory_db) as db:
+                cursor = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
+            return text_result({"deleted": cursor.rowcount == 1, "memory_id": memory_id, "storage": "this_pc_only"})
         if name == "pc.lock_screen":
             try:
                 if os.name == "nt":
