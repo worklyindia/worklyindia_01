@@ -15,7 +15,7 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
-/** Manage cloud API credentials and optional on-device Qwen selection. */
+/** Manage cloud API credentials and optional on-device local AI model selection. */
 class JarvisApiManagerActivity:Activity(){
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt())
  private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt())
@@ -34,7 +34,7 @@ class JarvisApiManagerActivity:Activity(){
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose a downloaded Qwen model to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(14))})
+  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose any downloaded local AI model (including Qwen and Gemma 4 E2B) to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(14))})
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root)
@@ -49,7 +49,7 @@ class JarvisApiManagerActivity:Activity(){
   val localUsable=localModel!=null && manager.valid(manager.file(localModel),localModel)
   val rows=items.map{"api:"+it.id}.toMutableList()
   if(localId!=null) rows.add(items.size,"local")
-  if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download Qwen.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
+  if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download a local AI model.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
   rows.forEachIndexed{position,row->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
    if(row=="local"){
@@ -101,7 +101,7 @@ class JarvisApiManagerActivity:Activity(){
   val providers=JarvisApiStore.catalog
   val qwenManager=QwenModelManager(this)
   val downloaded=qwenManager.models.filter{m->val state=qwenManager.snapshot(m).state;state==QwenModelManager.State.READY||state==QwenModelManager.State.NEEDS_TEST}
-  // Downloaded local models appear directly beside cloud providers in the same platform list.
+  // Downloaded local models, including Gemma 4 E2B, appear directly beside cloud providers in the same Platform list.
   val labels=providers.map{it.label}+downloaded.map{it.title}
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val provider=Spinner(this).apply{
@@ -132,7 +132,7 @@ class JarvisApiManagerActivity:Activity(){
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
    localDownload.visibility=View.GONE
    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-   localHint.text=if(chosen==null)"Select a downloaded Qwen model from Platform. Test Model is optional; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Test optional · Runs locally/offline."
+   localHint.text=if(chosen==null)"Choose a downloaded local AI model from Platform. Test Model is optional; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Test optional · Runs locally/offline."
   }
   fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
@@ -150,7 +150,7 @@ class JarvisApiManagerActivity:Activity(){
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    if(provider.selectedItemPosition>=providers.size){
     val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-    if(chosen==null){Toast.makeText(this,"Choose a downloaded Qwen model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    if(chosen==null){Toast.makeText(this,"Choose a downloaded local AI model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
     JarvisSettingsStore.setSelectedLocalQwenModel(this,chosen.id)
     if(!getSharedPreferences("chatwork_jarvis_api_manager",MODE_PRIVATE).contains("local_fallback_priority"))JarvisApiStore.setLocalPriority(this,JarvisApiStore.entries(this).size)
     dialog.dismiss();refreshList()
