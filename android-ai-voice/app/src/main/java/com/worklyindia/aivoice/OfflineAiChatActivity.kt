@@ -643,8 +643,8 @@ class OfflineAiChatActivity : Activity() {
         status.text = when {
             providers > 0 && localReady -> "JARVIS ready · saved API providers + offline fallback"
             providers > 0 -> "JARVIS ready · using saved API providers"
-            localReady -> "JARVIS ready · offline Qwen fallback"
-            else -> "Open JARVIS Setup to add an API or download a local Qwen model."
+            localReady -> "JARVIS ready · offline local AI fallback"
+            else -> "Open JARVIS Setup to add an API or download a local AI model."
         }
     }
 
@@ -662,7 +662,7 @@ class OfflineAiChatActivity : Activity() {
             return
         }
         if (!hasChatBackend()) {
-            status.text = "No JARVIS AI backend is configured. Open JARVIS Setup and add an API or download a local Qwen model."
+            status.text = "No JARVIS AI backend is configured. Open JARVIS Setup and add an API or download a local AI model."
             startActivity(Intent(this, JarvisSetupActivity::class.java))
             return
         }
