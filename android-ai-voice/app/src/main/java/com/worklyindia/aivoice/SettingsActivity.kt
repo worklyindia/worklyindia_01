@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
+import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -179,6 +180,10 @@ class SettingsActivity : Activity() {
         runCatching {
             val intent = Intent(this, VoiceRelayService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            val deviceToken = SecureDeviceTokenStore.read(this)
+            if (!deviceToken.isNullOrBlank()) FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
+                Thread { runCatching { VoiceRelayApi.registerFcmToken(deviceToken, fcmToken) } }.start()
+            }
         }.onFailure {
             getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
                 .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false).apply()
@@ -198,6 +203,7 @@ class SettingsActivity : Activity() {
         val token = SecureDeviceTokenStore.read(this)
         if (!token.isNullOrBlank()) Thread({
             runCatching { VoiceRelayApi.setWorkerState(token, false, JSONArray()) }
+            runCatching { VoiceRelayApi.unregisterFcmToken(token) }
         }, "ChatWork-relay-disable").start()
         android.widget.Toast.makeText(this, "Website voice relay stopped. No new website jobs will be processed.", android.widget.Toast.LENGTH_LONG).show()
         render()
