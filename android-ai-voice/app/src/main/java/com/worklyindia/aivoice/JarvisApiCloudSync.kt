@@ -5,6 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 /** Authenticated Supabase RPC bridge for durable, encrypted JARVIS API credentials. */
 object JarvisApiCloudSync {
@@ -75,6 +76,7 @@ object JarvisApiCloudSync {
             ?: error("Sign in to your Workly India account before saving JARVIS APIs.")
 
     fun syncFromCloud(context: Context) {
+        if (!JarvisPrivacyControls.isApiVaultSyncEnabled(context)) return
         val token = accessToken(context)
         val previousLocal = JarvisApiStore.entries(context)
         var array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
@@ -90,6 +92,26 @@ object JarvisApiCloudSync {
                 request(context, "/rest/v1/rpc/jarvis_api_save", saveBody, token)
             }
             array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
+        }
+        // When the account already has cloud entries, preserve local-only providers
+        // instead of silently replacing them. A cloud entry wins only for the same provider.
+        if (array.length() > 0 && previousLocal.isNotEmpty()) {
+            val cloudProviders = (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.optString("provider")?.takeIf { it.isNotBlank() }
+            }.toSet()
+            val localOnly = previousLocal.filter { it.provider.id !in cloudProviders }
+            localOnly.forEachIndexed { index, entry ->
+                val saveBody = JSONObject()
+                    .put("p_provider", entry.provider.id)
+                    .put("p_model", entry.model)
+                    .put("p_endpoint", entry.endpoint)
+                    .put("p_api_key", entry.apiKey)
+                    .put("p_priority", array.length() + index + 1)
+                request(context, "/rest/v1/rpc/jarvis_api_save", saveBody, token)
+            }
+            if (localOnly.isNotEmpty()) {
+                array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
+            }
         }
         val entries = mutableListOf<JarvisApiStore.Entry>()
         for (i in 0 until array.length()) {
@@ -107,6 +129,17 @@ object JarvisApiCloudSync {
     }
 
     fun save(context: Context, provider: String, model: String, endpoint: String, key: String, priority: Int) {
+        if (!JarvisPrivacyControls.isApiVaultSyncEnabled(context)) {
+            val selectedProvider = JarvisApiStore.catalog.firstOrNull { it.id == provider }
+                ?: error("Unsupported AI provider.")
+            val local = JarvisApiStore.entries(context).toMutableList()
+            val existing = local.indexOfFirst { it.provider.id == provider }
+            val id = if (existing >= 0) local.removeAt(existing).id else "local_" + UUID.randomUUID().toString()
+            val entry = JarvisApiStore.Entry(id, selectedProvider, key, model, endpoint)
+            local.add((priority - 1).coerceIn(0, local.size), entry)
+            JarvisApiStore.replaceAll(context, local)
+            return
+        }
         val body = JSONObject()
             .put("p_provider", provider)
             .put("p_model", model)
@@ -118,16 +151,40 @@ object JarvisApiCloudSync {
     }
 
     fun delete(context: Context, id: String) {
+        if (!JarvisPrivacyControls.isApiVaultSyncEnabled(context)) {
+            JarvisApiStore.replaceAll(context, JarvisApiStore.entries(context).filterNot { it.id == id })
+            return
+        }
         request(context, "/rest/v1/rpc/jarvis_api_delete",
             JSONObject().put("p_id", id), accessToken(context))
         syncFromCloud(context)
     }
 
     fun reorder(context: Context, entries: List<JarvisApiStore.Entry>) {
+        if (!JarvisPrivacyControls.isApiVaultSyncEnabled(context)) {
+            JarvisApiStore.replaceAll(context, entries)
+            return
+        }
         val ids = JSONArray()
         entries.forEach { ids.put(it.id) }
         request(context, "/rest/v1/rpc/jarvis_api_reorder",
             JSONObject().put("p_ids", ids), accessToken(context))
         syncFromCloud(context)
+    }
+
+    /** Delete every account-vault credential while leaving this phone's encrypted local copy intact. */
+    fun deleteCloudVault(context: Context) {
+        val token = accessToken(context)
+        val array = JSONArray(request(context, "/rest/v1/rpc/jarvis_api_list", JSONObject(), token))
+        for (index in 0 until array.length()) {
+            val row = array.optJSONObject(index) ?: continue
+            val id = row.optString("id")
+            if (id.isNotBlank()) request(
+                context,
+                "/rest/v1/rpc/jarvis_api_delete",
+                JSONObject().put("p_id", id),
+                token
+            )
+        }
     }
 }
