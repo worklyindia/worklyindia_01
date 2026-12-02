@@ -190,7 +190,8 @@ class SpeechDownloadsActivity : Activity() {
         val row = DownloadRow(status, progress, action, updateStatus) {
             val snapshot = runCatching { qwenManager.snapshot(model) }.getOrNull() ?: return@DownloadRow
             val storageOk = availableStorageBytes() >= model.size + 512L * 1024L * 1024L
-            val supported = storageOk
+            val ramOk = qwenManager.isSupported(model, availableRam)
+            val supported = storageOk && ramOk
             progress.progress = snapshot.progressPercent
             progress.visibility = if (snapshot.state == QwenModelManager.State.RUNNING) View.VISIBLE else View.GONE
             test.visibility = if (snapshot.state == QwenModelManager.State.READY) View.VISIBLE else View.GONE
@@ -277,6 +278,7 @@ class SpeechDownloadsActivity : Activity() {
                     status.visibility = View.VISIBLE
                     status.text = when {
                         !storageOk -> "Not supported on this phone · Requires ${formatModelSize(model.size + 512L * 1024L * 1024L)} free storage; available ${formatModelSize(availableStorageBytes())}."
+                        !ramOk -> "Not enough currently available RAM · This model needs at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} free. Close other apps and retry."
                         snapshot.state == QwenModelManager.State.FAILED -> "Download failed · Check internet and retry."
                         else -> ""
                     }
@@ -285,7 +287,7 @@ class SpeechDownloadsActivity : Activity() {
                     action.isEnabled = true
                     action.setOnClickListener {
                         if (!supported) {
-                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "${model.title} uses memory-mapped weights. Downloading does not guarantee that Android has enough free RAM to run it."
+                            val guidance = if (!storageOk) "Free up at least ${formatModelSize(model.size + 512L * 1024L * 1024L)} of phone storage, then reopen Download Models." else "Close other apps to make at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} of real RAM available, then reopen Download Models."
                             AlertDialog.Builder(this).setTitle("Unlock ${model.title}").setMessage(guidance).setPositiveButton("OK", null).show()
                             return@setOnClickListener
                         }
@@ -314,12 +316,10 @@ class SpeechDownloadsActivity : Activity() {
             val engine = OfflineAiEngine()
             val result = runCatching {
                 val candidateFile = if (isUpdate) qwenManager.updateFile(model) else qwenManager.file(model)
-                if (model.id == "gemma4-e2b-qat-q4") {
-                    val memoryInfo = ActivityManager.MemoryInfo()
-                    (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
-                    check(qwenManager.isSupported(model, memoryInfo.availMem)) {
-                        "Gemma 4 needs at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} of currently available RAM. Close other apps and retry; the model has not been selected."
-                    }
+                val memoryInfo = ActivityManager.MemoryInfo()
+                (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+                check(qwenManager.isSupported(model, memoryInfo.availMem)) {
+                    "${model.title} needs at least ${formatModelSize(qwenManager.requiredAvailableRam(model))} of currently available RAM. Close other apps and retry; the model has not been selected."
                 }
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
                 if (!isUpdate) check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
