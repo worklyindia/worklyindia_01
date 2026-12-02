@@ -43,6 +43,10 @@ class VoiceRelayService : Service() {
         val relayEnabled = getSharedPreferences(STATUS_PREFS, MODE_PRIVATE)
             .getBoolean(RELAY_ENABLED_KEY, false)
         if (!relayEnabled) {
+            val pairedToken = SecureDeviceTokenStore.read(this)
+            if (!pairedToken.isNullOrBlank()) Thread({
+                runCatching { VoiceRelayApi.setWorkerState(pairedToken, false, org.json.JSONArray()) }
+            }, "ChatWork-relay-disable-stale-worker").start()
             setStatus("Website voice relay is OFF. Enable it from ChatWork Settings after reviewing the data-use notice.")
             stopSelf(startId)
             return START_NOT_STICKY
