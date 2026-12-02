@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="index,follow">
+<title>ChatWork JARVIS Privacy Policy - Workly India</title>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:900px;margin:0 auto;padding:24px;line-height:1.65;color:CanvasText;background:Canvas}h1,h2{line-height:1.25}a{color:LinkText}li{margin:.35rem 0}.notice{border:1px solid GrayText;border-radius:12px;padding:14px}
+</style>
+</head>
+<body>
+<h1>ChatWork JARVIS Privacy Policy</h1>
+<p><strong>Last updated: 2 December 2026</strong></p>
+<p>This policy applies to the ChatWork Android application (package <code>com.worklyindia.chatwork</code>) and its JARVIS assistant, device-control, voice, AI, memory and optional phone-relay features. It is separate from the Workly India job-platform privacy notice.</p>
+<p><strong>Developer / service operator:</strong> Workly India<br>
+<strong>Privacy contact:</strong> <a href="mailto:gohilacademy.in@gmail.com">gohilacademy.in@gmail.com</a><br>
+<strong>Address:</strong> 1260 Shaktinagar, Panchasar, Patan, Gujarat 384246, India</p>
+
+<h2>1. Data ChatWork may access or process</h2>
+<ul>
+<li><strong>Account and authentication:</strong> account identifiers and authentication tokens when you sign in or pair the optional phone relay.</li>
+<li><strong>Prompts and AI responses:</strong> text you type or dictate, responses, and relevant conversation context. If you use a configured cloud AI provider, the prompt and relevant context used for that request are sent to that provider for processing.</li>
+<li><strong>Selected documents:</strong> text extracted from files you explicitly choose to import or attach may be included in the AI request. Do not attach information you do not want processed by the selected AI provider.</li>
+<li><strong>Device and app information:</strong> app/Android version, device model, available memory, battery, time zone, and app state needed for device features, troubleshooting or relay readiness.</li>
+<li><strong>Screen and accessibility information:</strong> when you enable JARVIS Mobile Control and ask it to inspect or operate the current app, it may read visible accessibility labels, control states and foreground-app identifiers. On supported Android versions it may capture a transient screenshot for on-device OCR and coarse visual analysis.</li>
+<li><strong>Microphone and speech:</strong> audio captured when you tap the microphone or explicitly enable the visible wake-word service. Speech recognition may run on-device; if you use cloud AI, the resulting text and relevant context may be sent to your configured AI provider.</li>
+<li><strong>Camera:</strong> camera frames are accessed only after you open AI Vision and tap Start Camera. The current AI Vision implementation analyses frames on-device and does not automatically save or upload camera frames.</li>
+<li><strong>Notifications:</strong> if you separately grant Android Notification Access, ChatWork can read notification app labels, titles, text and timestamps and keep a bounded local notification history. Notifications can contain sensitive information.</li>
+<li><strong>Calendar:</strong> if you grant calendar access, JARVIS may read event titles, times and locations for briefings. The current briefing integration is read-only.</li>
+<li><strong>Optional relay and push data:</strong> if you pair and enable the Workly phone relay, ChatWork exchanges job metadata and requested text/audio outputs with Workly's Supabase relay. Firebase Cloud Messaging registration tokens are registered for push delivery.</li>
+<li><strong>Optional MCP integrations:</strong> if you add a remote MCP server, the server receives the tool arguments and data needed for the tool you explicitly invoke. Only connect HTTPS servers you trust.</li>
+</ul>
+
+<h2>2. Screen reading and device control</h2>
+<p>In the separately distributed Direct build, JARVIS Mobile Control uses Android Accessibility only after you accept the separate in-app disclosure and enable the service in Android Settings. It can inspect visible app text and controls and perform supported taps, typing and scrolling in response to your command. The Play Store build excludes the autonomous Accessibility service and its phone-control workflow. Screen inspection is on-demand, not a continuous screen recording.</p>
+<p><strong>Screen privacy boundary:</strong> screenshot OCR and screen/image reasoning are processed on this phone. The screen-analysis route is designed to fail closed: screen/image content is not sent to a cloud AI provider. A downloaded and selected local model is required for AI reasoning over captured screen text. If a local model is unavailable, JARVIS should report that it cannot privately analyse the screen rather than upload it to the cloud. Screenshot pixels are held transiently in memory and released after processing; they are not intentionally stored as screenshots.</p>
+<p>JARVIS attempts to skip screenshot OCR when it detects password or Android-sensitive fields. This is a defensive filter, not a guarantee that every sensitive field in every third-party app will be detected. Do not ask JARVIS to inspect OTPs, passwords, banking screens, payment details or private content. Android protected screens, secure unlock, permission dialogs and other restricted surfaces remain controlled by Android.</p>
+
+<h2>3. Local AI and cloud AI</h2>
+<p>When you select a local model and it is available, inference runs on the phone. When you use a cloud provider configured in JARVIS AI API Manager, the provider receives the request text and relevant context needed to generate the answer. Depending on the feature and settings, that context can include recent conversation, saved memory, device status or a document you selected. The configured provider processes data under its own terms and privacy policy. Workly India does not control that provider's retention or model-training settings.</p>
+<p>Cloud API credentials are encrypted locally using Android Keystore. If you use the account API-vault sync feature, credentials are sent to Workly's Supabase backend and encrypted server-side using a key held in Supabase Vault. Do not share API keys or account tokens.</p>
+
+<h2>4. Voice relay data flow</h2>
+<p>The optional Workly phone relay is separate from ordinary on-device chat. When enabled and paired, the phone polls Workly's Supabase relay for jobs initiated by your signed-in Workly session. For speech-to-text jobs, the phone downloads the requested audio from the relay, transcribes it locally and sends the transcript result back to the relay. For text-to-speech jobs, the phone synthesizes audio locally and uploads the generated audio so the requesting Workly session can receive it. Translation and AI jobs exchange the requested text and result. Temporary voice jobs have a short expiry (currently 15 minutes); relay job/operational history is retained for a limited period (currently up to 30 days). Storage cleanup and provider logs may have separate operational retention.</p>
+
+<h2>5. Notifications, memory and diagnostics</h2>
+<ul>
+<li>Saved JARVIS memories and recent conversation context are stored in app-private local storage. Use the in-app memory controls to review or delete saved memories. Clearing chat messages does not automatically delete saved memories or imported documents.</li>
+<li>Notification history, when Notification Access is enabled, is stored locally in app-private preferences. Revoke Notification Access in Android Settings to stop future reads. Clearing app storage or uninstalling removes local app data.</li>
+<li>Optional diagnostic metadata sharing is OFF by default. If you explicitly enable it, limited operational metadata such as app/device version, provider/model, action type/status, error class, processing stage and duration may be sent to Workly through Supabase. Diagnostic uploads do not include chat text, AI replies, screen text, screenshots, microphone audio, notification contents, passwords or API keys.</li>
+<li>Some optional relay diagnostics contain operational event type, model/device version, coarse byte counts, duration and error details. Do not include personal content in support reports.</li>
+</ul>
+
+<h2>6. Service providers and sharing</h2>
+<p>Depending on the feature you use, data may be processed by Workly's Supabase services, Firebase Cloud Messaging, the AI provider you configure (for example a provider such as Google, OpenAI, Anthropic or Groq), and any MCP server you choose to connect. These services receive only the data needed for the feature you invoke, subject to the actual request path. Review each provider's privacy terms before connecting it. Workly India does not sell personal data.</p>
+
+<h2>7. Permissions and your choices</h2>
+<p>ChatWork requests or offers optional Android capabilities including microphone, camera, notification access, calendar, phone state, usage access, overlay, modify-system-settings, exact alarms, full-screen notifications, all-files/media special access, the default assistant role and Accessibility. Availability and restrictions depend on Android and your device manufacturer. Grant only the permissions needed for features you use. You can revoke them in Android Settings. JARVIS must not bypass Android security controls or system confirmation screens.</p>
+
+<h2>8. Retention and deletion</h2>
+<p>Local memories and settings remain in app-private storage until you delete them, clear ChatWork app storage or uninstall the app. Notification history is bounded locally. Optional JARVIS conversation diagnostics in Supabase have a one-hour expiry configured in the database. Optional relay jobs and their temporary audio use short job expiries and a limited operational-history retention window; deletion may be subject to cleanup execution and provider backup/log policies. Removing the app does not automatically delete data already held by cloud providers or Workly services.</p>
+<p>To request access, correction or deletion of account-linked ChatWork data, contact <a href="mailto:gohilacademy.in@gmail.com">gohilacademy.in@gmail.com</a> from your account email and identify the ChatWork feature concerned. You may withdraw optional diagnostics sharing in ChatWork's privacy controls, revoke Android permissions, disconnect the relay, remove MCP connections, or delete local memories in the app. You may also delete the Workly account through the account deletion process where available.</p>
+
+<h2>9. Security</h2>
+<p>ChatWork uses Android Keystore for local API-key encryption, authenticated HTTPS for its configured cloud services, user-scoped Supabase access controls and Android app-private storage. No internet-connected service can guarantee absolute security. Keep your device updated, use a secure screen lock and do not expose your API keys or pairing tokens.</p>
+
+<h2>10. Children and changes</h2>
+<p>ChatWork is not designed for children under 18. We may update this policy when app features, providers or legal requirements change. The date above indicates the latest revision.</p>
+
+<h2>11. Contact and grievance requests</h2>
+<p>For privacy questions, data requests or complaints, contact <a href="mailto:gohilacademy.in@gmail.com">gohilacademy.in@gmail.com</a>. Please do not email passwords, OTPs, API keys or other credentials.</p>
+
+<div class="notice">
+<strong>Important release note:</strong> This notice describes the current intended app data flows and must be checked against the exact release APK, SDK behaviour, Supabase policies, Firebase configuration and Google Play Data safety answers before publication. It is not a legal opinion or a guarantee of regulatory or store-policy compliance.
+</div>
+<p><a href="/">Workly India home</a> · <a href="/privacy">Workly India website privacy policy</a> · <a href="/terms-conditions">Website terms</a></p>
+</body></html>
