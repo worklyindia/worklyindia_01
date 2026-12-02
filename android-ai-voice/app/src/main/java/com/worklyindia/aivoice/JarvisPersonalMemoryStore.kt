@@ -73,7 +73,6 @@ class JarvisPersonalMemoryStore(context: Context) {
         val value = content.trim().lowercase(Locale.ROOT)
         // Keep all dated personal episodes, profile facts, plans and commitments.
         if (value.startsWith("jarvis_episode|")) return false
-        if (value.length < 12) return true
         val durableSignals = listOf(
             "birthday", "born", "family", "wife", "husband", "son", "daughter",
             "prefer", " पसंद", "પસંદ", "મને ગમે", "i like", "i love",
