@@ -202,6 +202,11 @@ class VoiceActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startRelayService() {
+        if (!getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE)
+                .getBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false)) {
+            if (::relayStatusText.isInitialized) relayStatusText.text = "Website voice relay is OFF. Enable it from ChatWork Settings after reviewing the data-use notice."
+            return
+        }
         val intent = Intent(this, VoiceRelayService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         relayStatusText.text = "Starting secure phone server…"
