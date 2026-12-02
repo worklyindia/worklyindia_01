@@ -71,11 +71,65 @@ class ChatWorkMobileControlService : AccessibilityService() {
     @Volatile private var lastForegroundPackage: String = ""
     @Volatile private var lastWindowEventAt: Long = 0L
 
+    // Monotonic screen-change signal for an active JARVIS task. The task loop
+    // can wait for a real UI transition instead of relying only on fixed sleeps.
+    @Volatile private var screenChangeGeneration: Long = 0L
+    @Volatile private var lastScreenChangePackage: String = ""
+    private val screenChangeMonitor = Object()
+
+    data class ScreenChangeSnapshot(
+        val generation: Long,
+        val packageName: String,
+        val elapsedRealtime: Long
+    )
+
+    fun screenChangeSnapshot(): ScreenChangeSnapshot =
+        ScreenChangeSnapshot(
+            screenChangeGeneration,
+            lastScreenChangePackage,
+            android.os.SystemClock.elapsedRealtime()
+        )
+
+    /**
+     * Wait for a foreground-window/content transition. Accessibility events are
+     * the low-latency signal; callers must still re-read the live tree/OCR and
+     * verify the target state before acting. This is not a screenshot recorder.
+     */
+    fun awaitScreenChange(afterGeneration: Long, timeoutMs: Long = 1200L): ScreenChangeSnapshot {
+        synchronized(screenChangeMonitor) {
+            if (screenChangeGeneration <= afterGeneration && timeoutMs > 0L) {
+                runCatching { screenChangeMonitor.wait(timeoutMs.coerceAtMost(5000L)) }
+            }
+        }
+        return screenChangeSnapshot()
+    }
+
+    fun isForegroundPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val selected = findForegroundApplicationRoot() ?: return false
+        return try { selected.second == packageName } finally { selected.first.recycle() }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val packageNameFromEvent = event.packageName?.toString().orEmpty()
         if (packageNameFromEvent.isNotBlank()) lastForegroundPackage = packageNameFromEvent
         lastWindowEventAt = android.os.SystemClock.elapsedRealtime()
+
+        // Signal window, content and scroll changes to the running task loop.
+        // Do not retain screen text or screenshots; only a counter/package/time.
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                synchronized(screenChangeMonitor) {
+                    screenChangeGeneration += 1L
+                    lastScreenChangePackage = packageNameFromEvent
+                    screenChangeMonitor.notifyAll()
+                }
+            }
+        }
 
         // Passive foreground changes are deliberately not treated as app
         // preferences. Pattern learning is recorded by MobileActionEngine only
