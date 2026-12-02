@@ -5,6 +5,7 @@ on:
     branches: [feature/workly-ai-voice-server-app]
     paths:
       - "supabase/functions/workly-ai-voice-relay/**"
+      - "supabase/functions/unified-voice/index.ts"
       - "supabase/migrations/*workly_ai_voice_relay*"
       - ".github/workflows/workly-ai-voice-relay-check.yml"
   pull_request:
@@ -38,3 +39,5 @@ jobs:
       - name: Type-check Edge Function
         working-directory: supabase/functions/workly-ai-voice-relay
         run: deno check index.ts
+      - name: Type-check unified voice parent and relay action routing
+        run: deno check supabase/functions/unified-voice/index.ts
