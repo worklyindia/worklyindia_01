@@ -151,6 +151,45 @@ object JarvisVoiceMemory {
         return result.toString()
     }
 
+    /**
+     * AI maintenance API: it may add or correct a memory, but cannot silently erase
+     * user-authored facts. Replacements are exact and committed to local app storage.
+     */
+    fun aiUpsertMemory(context: Context, oldValue: String?, newValue: String): Boolean {
+        val replacement = newValue.trim().takeIf { it.isNotBlank() && it.length <= MAX_ITEM_CHARS } ?: return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = readItems(prefs).toMutableList()
+        if (oldValue != null) {
+            val index = items.indexOfFirst { it.equals(oldValue.trim(), ignoreCase = true) }
+            if (index >= 0) items[index] = replacement else items.add(replacement)
+        } else if (items.none { it.equals(replacement, ignoreCase = true) }) {
+            items.add(replacement)
+        } else {
+            return true
+        }
+        // Deduplicate without changing the relative order of retained memories.
+        val unique = items.distinctBy { it.lowercase(Locale.ROOT) }.takeLast(MAX_ITEMS)
+        val saved = prefs.edit().putString(ITEMS, unique.joinToString("\\n")).commit()
+        if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
+        return saved
+    }
+
+    /**
+     * Destructive AI maintenance is approval-gated. The caller must obtain explicit
+     * user confirmation for this exact memory before setting userApproved=true.
+     */
+    fun aiDeleteMemory(context: Context, target: String, userApproved: Boolean = false): Boolean {
+        if (!userApproved || target.isBlank()) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val items = readItems(prefs).toMutableList()
+        val index = items.indexOfFirst { it.equals(target.trim(), ignoreCase = true) }
+        if (index < 0) return false
+        items.removeAt(index)
+        val saved = prefs.edit().putString(ITEMS, items.joinToString("\\n")).commit()
+        if (saved && JarvisSemanticModelManager.isInstalled(context)) JarvisSemanticIndexWorker.enqueue(context)
+        return saved
+    }
+
     fun allItems(context: Context): List<String> = readItems(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
 
     private fun readItems(prefs: android.content.SharedPreferences): List<String> =
