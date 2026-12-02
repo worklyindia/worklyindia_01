@@ -85,6 +85,12 @@ class Agent:
              "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
             {"name": "pc.lock_screen", "description": "Lock the current PC session.",
              "inputSchema": obj, "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True}},
+            {"name": "pc.set_volume", "description": "Set the default system output volume to a percentage (0..100).",
+             "inputSchema": {"type": "object", "properties": {"percent": {"type": "integer", "minimum": 0, "maximum": 100}}, "required": ["percent"], "additionalProperties": False},
+             "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True}},
+            {"name": "pc.set_brightness", "description": "Set display brightness to a percentage where the OS and hardware expose a supported control.",
+             "inputSchema": {"type": "object", "properties": {"percent": {"type": "integer", "minimum": 0, "maximum": 100}}, "required": ["percent"], "additionalProperties": False},
+             "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True}},
             {"name": "pc.memory_save", "description": "Save a user-approved memory in this PC's local SQLite database only.",
              "inputSchema": {"type": "object", "properties": {"content": {"type": "string", "minLength": 1, "maxLength": 4000}}, "required": ["content"], "additionalProperties": False},
              "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
@@ -283,6 +289,44 @@ class Agent:
             with sqlite3.connect(self.memory_db) as db:
                 cursor = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
             return text_result({"deleted": cursor.rowcount == 1, "memory_id": memory_id, "storage": "this_pc_only"})
+        if name in {"pc.set_volume", "pc.set_brightness"}:
+            percent = args.get("percent")
+            if not isinstance(percent, int) or isinstance(percent, bool) or not 0 <= percent <= 100:
+                return text_result("percent must be an integer from 0 to 100", True)
+            try:
+                if name == "pc.set_volume":
+                    if os.name == "nt":
+                        import ctypes
+                        scalar = int(0xFFFF * percent / 100)
+                        packed = scalar | (scalar << 16)
+                        if ctypes.windll.winmm.waveOutSetVolume(0, packed) != 0:
+                            raise OSError("Windows audio API rejected volume change")
+                    elif platform.system() == "Darwin":
+                        subprocess.run(["osascript", "-e", "set volume output volume " + str(percent)], timeout=5, check=True, shell=False, capture_output=True)
+                    else:
+                        wpctl, pactl = shutil.which("wpctl"), shutil.which("pactl")
+                        if wpctl:
+                            subprocess.run([wpctl, "set-volume", "@DEFAULT_AUDIO_SINK@", f"{percent / 100:.2f}"], timeout=5, check=True, shell=False, capture_output=True)
+                        elif pactl:
+                            subprocess.run([pactl, "set-sink-volume", "@DEFAULT_SINK@", f"{percent}%"], timeout=5, check=True, shell=False, capture_output=True)
+                        else:
+                            return text_result("No supported Linux audio control found (wpctl/pactl).", True)
+                else:
+                    if os.name == "nt":
+                        script = ("$m=Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop; "
+                                  "if(-not $m){throw 'No supported brightness controller'}; "
+                                  f"$m | ForEach-Object {{ Invoke-CimMethod -InputObject $_ -MethodName WmiSetBrightness -Arguments @{{Timeout=1;Brightness={percent}}} -ErrorAction Stop | Out-Null }}")
+                        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], timeout=10, check=True, shell=False, capture_output=True)
+                    elif platform.system() == "Linux":
+                        brightnessctl = shutil.which("brightnessctl")
+                        if not brightnessctl:
+                            return text_result("No supported Linux brightness controller found (brightnessctl).", True)
+                        subprocess.run([brightnessctl, "set", f"{percent}%"], timeout=8, check=True, shell=False, capture_output=True)
+                    else:
+                        return text_result("macOS does not expose a supported generic brightness API to this agent.", True)
+                return text_result({"accepted": True, "action": name, "percent": percent, "note": "Verify the actual device level; hardware may clamp the requested value."})
+            except (OSError, subprocess.SubprocessError) as exc:
+                return text_result(f"System control failed: {type(exc).__name__}", True)
         if name == "pc.lock_screen":
             try:
                 if os.name == "nt":
