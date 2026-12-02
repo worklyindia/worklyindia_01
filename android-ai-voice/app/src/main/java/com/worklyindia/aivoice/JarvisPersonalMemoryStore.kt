@@ -74,10 +74,20 @@ class JarvisPersonalMemoryStore(context: Context) {
         val now = System.currentTimeMillis()
         val normalized = normalize(safe)
         open().use { db ->
-            db.execSQL("""INSERT INTO memories(id,content,normalized,created_at,updated_at)
-                VALUES(?,?,?,?,?)
-                ON CONFLICT(normalized) DO UPDATE SET content=excluded.content,updated_at=excluded.updated_at""".trimIndent(),
-                arrayOf(UUID.randomUUID().toString(), safe, normalized, now, now))
+            db.beginTransaction()
+            try {
+                val existingId = db.rawQuery("SELECT id FROM memories WHERE normalized=? LIMIT 1", arrayOf(normalized)).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                if (existingId == null) {
+                    db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
+                        arrayOf(UUID.randomUUID().toString(), safe, normalized, now, now))
+                } else {
+                    db.execSQL("UPDATE memories SET content=?,updated_at=? WHERE id=?", arrayOf(safe, now, existingId))
+                }
+                db.execSQL("DELETE FROM memories WHERE id IN (SELECT id FROM memories ORDER BY updated_at DESC LIMIT -1 OFFSET 10000)")
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
         }
         true
     }
@@ -90,13 +100,20 @@ class JarvisPersonalMemoryStore(context: Context) {
             try {
                 val oldNorm = normalize(oldValue)
                 val newNorm = normalize(safe)
-                val exists = db.rawQuery("SELECT 1 FROM memories WHERE normalized=? LIMIT 1", arrayOf(oldNorm)).use { it.moveToFirst() }
-                if (!exists) {
-                    db.execSQL("INSERT OR IGNORE INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
+                val oldId = db.rawQuery("SELECT id FROM memories WHERE normalized=? LIMIT 1", arrayOf(oldNorm)).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                val duplicateId = db.rawQuery("SELECT id FROM memories WHERE normalized=? LIMIT 1", arrayOf(newNorm)).use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+                if (oldId == null) {
+                    if (duplicateId == null) db.execSQL("INSERT INTO memories(id,content,normalized,created_at,updated_at) VALUES(?,?,?,?,?)",
                         arrayOf(UUID.randomUUID().toString(), safe, newNorm, System.currentTimeMillis(), System.currentTimeMillis()))
+                } else if (duplicateId != null && duplicateId != oldId) {
+                    db.delete("memories", "id=?", arrayOf(oldId))
                 } else {
-                    db.execSQL("UPDATE memories SET content=?,normalized=?,updated_at=? WHERE normalized=?",
-                        arrayOf(safe, newNorm, System.currentTimeMillis(), oldNorm))
+                    db.execSQL("UPDATE memories SET content=?,normalized=?,updated_at=? WHERE id=?",
+                        arrayOf(safe, newNorm, System.currentTimeMillis(), oldId))
                 }
                 db.setTransactionSuccessful()
             } finally { db.endTransaction() }
@@ -112,12 +129,14 @@ class JarvisPersonalMemoryStore(context: Context) {
         val needle = target.trim().lowercase(Locale.ROOT)
         if (needle.isBlank()) return@synchronized false
         open().use { db ->
-            db.rawQuery("SELECT id,content FROM memories ORDER BY updated_at DESC", null).use { c ->
-                while (c.moveToNext()) {
-                    if (c.getString(1).contains(needle, true)) return@use db.delete("memories", "id=?", arrayOf(c.getString(0))) > 0
+            val id = db.rawQuery("SELECT id,content FROM memories ORDER BY updated_at DESC", null).use { c ->
+                var match: String? = null
+                while (c.moveToNext() && match == null) {
+                    if (c.getString(1).contains(needle, true)) match = c.getString(0)
                 }
+                match
             }
-            false
+            id?.let { db.delete("memories", "id=?", arrayOf(it)) > 0 } ?: false
         }
     }
 
