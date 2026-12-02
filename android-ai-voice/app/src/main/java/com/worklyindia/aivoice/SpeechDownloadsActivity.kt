@@ -324,12 +324,7 @@ class SpeechDownloadsActivity : Activity() {
                 if (isUpdate) check(qwenManager.verifiedUpdateFile(model)) { "The downloaded update failed SHA-256 or GGUF verification." }
                 if (!isUpdate) check(qwenManager.verifyChecksum(candidateFile, model)) { "The downloaded model failed its pinned SHA-256 checksum." }
                 check(engine.loadModel(candidateFile, this)) { "Native engine could not load this model." }
-                val smokePrompt = if (model.id == "bharat-tiny-llm-1-5b-q4km") {
-                    "नमस्ते! हिंदी में छोटा जवाब दो। ગુજરાતી માં પણ કહો: કેમ છો? Then say hello in English."
-                } else {
-                    "Reply with a short greeting and confirm that the offline model is working."
-                }
-                engine.generate(smokePrompt)
+                engine.generate("Reply with a short greeting and confirm that the offline model is working.")
             }
             runCatching { engine.unload() }
             if (result.isSuccess && !result.getOrNull().isNullOrBlank()) {
