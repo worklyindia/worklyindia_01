@@ -15,6 +15,8 @@ object JarvisSemanticRuntime {
     private const val INDEX_BATCH = 24
     @Volatile private var embedder: JarvisE5OnnxEmbedder? = null
 
+    fun isLoaded(): Boolean = embedder != null
+
     /**
      * Avoid loading/running the extra E5 model while Android reports severe
      * thermal pressure. Callers retain the lexical-memory fallback.
@@ -35,15 +37,20 @@ object JarvisSemanticRuntime {
         limit: Int,
         namespace: String = "documents"
     ): List<JarvisRankedChunk>? {
-        if (isThermalPressureHigh(context) || !JarvisSemanticModelManager.isInstalled(context) || query.isBlank() || chunks.isEmpty()) return null
+        if (isThermalPressureHigh(context)) { JarvisSemanticDiagnostics.fallback(context, "Thermal pressure is high"); return null }
+        if (!JarvisSemanticModelManager.isInstalled(context)) { JarvisSemanticDiagnostics.fallback(context, "E5 assets are not installed or verified"); return null }
+        if (query.isBlank() || chunks.isEmpty()) { JarvisSemanticDiagnostics.fallback(context, "Query or memory collection is empty"); return null }
         val model = try {
             embedder ?: JarvisE5OnnxEmbedder(context).also { embedder = it }
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 model could not load")
             return null
         } catch (_: OutOfMemoryError) {
+            JarvisSemanticDiagnostics.fallback(context, "Insufficient RAM to load E5")
             close()
             return null
         }
+        val searchStartedAt = System.nanoTime()
         return try {
             val store = JarvisSemanticMemory(context, model, namespace)
             val eligible = chunks.take(MAX_INDEXED_CHUNKS)
@@ -59,12 +66,16 @@ object JarvisSemanticRuntime {
                 }
             }
             val lookup = eligible.associateBy(::chunkId)
-            store.search(query, (limit * 3).coerceAtLeast(limit))
+            val hits = store.search(query, (limit * 3).coerceAtLeast(limit))
                 .mapNotNull { hit -> lookup[hit.id]?.let { JarvisRankedChunk(it, hit.score.toDouble()) } }
                 .take(limit)
-        } catch (_: Exception) {
+            JarvisSemanticDiagnostics.search(context, hits.size, (System.nanoTime() - searchStartedAt) / 1_000_000L)
+            hits
+        } catch (failure: Exception) {
+            JarvisSemanticDiagnostics.fallback(context, failure.message ?: "E5 semantic search failed")
             null
         } catch (_: OutOfMemoryError) {
+            JarvisSemanticDiagnostics.fallback(context, "Insufficient RAM during E5 search")
             close()
             null
         }
@@ -181,7 +192,10 @@ object JarvisSemanticRuntime {
             return emptyList()
         }
         val chunks = items.mapIndexed { index, value -> JarvisKnowledgeChunk("Saved JARVIS memory", index + 1, value) }
-        val semantic = rank(context, query, chunks, limit * 2, namespace = "saved_memories") ?: return null
+        val semantic = rank(context, query, chunks, limit * 2, namespace = "saved_memories") ?: run {
+            JarvisSemanticDiagnostics.fallback(context, "E5 unavailable; lexical memory retrieval selected")
+            return null
+        }
         val lexical = JarvisKnowledgeRetrieval.rank(query, chunks, limit * 2)
         val lexicalScores = lexical.associate { chunkId(it.chunk) to it.score }
         val maxLexical = lexical.maxOfOrNull { it.score }?.takeIf { it > 0.0 } ?: 1.0
