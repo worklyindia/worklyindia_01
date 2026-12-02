@@ -157,15 +157,29 @@ class MobileControlActivity : Activity() {
             Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
             return
         }
-        val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse {
-            "Could not inspect the active screen: ${it.message ?: "accessibility read failed"}"
-        }
-        val body = JarvisUiStyle.styleBody(this, TextView(this).apply { text = snapshot; setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16)) })
-        AlertDialog.Builder(this).setTitle("Visible screen labels")
-            .setView(JarvisUiStyle.scrollView(this, LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(body) }))
-            .setPositiveButton("Close", null).show()
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Inspecting current screen")
+            .setMessage("Reading visible labels and local screenshot OCR…")
+            .setNegativeButton("Cancel", null)
+            .create()
+        progress.show()
+        Thread({
+            val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse { error ->
+                "Could not inspect the active screen: " + (error.message ?: "accessibility read failed")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.dismiss()
+                val body = JarvisUiStyle.styleBody(this, TextView(this).apply {
+                    text = snapshot
+                    setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16))
+                })
+                AlertDialog.Builder(this).setTitle("Visible screen labels")
+                    .setView(JarvisUiStyle.scrollView(this, LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(body) }))
+                    .setPositiveButton("Close", null).show()
+            }
+        }, "JARVIS-manual-screen-inspection").start()
     }
-
     private fun tapVisibleControl() {
         val input = EditText(this).apply { hint = "Exact visible button or link label" }
         AlertDialog.Builder(this).setTitle("Tap visible control").setView(input)
