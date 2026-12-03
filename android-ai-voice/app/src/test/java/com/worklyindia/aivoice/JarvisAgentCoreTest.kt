@@ -236,4 +236,31 @@ class JarvisAgentCoreTest {
         ).run("open YouTube")
         assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
     }
+
+    @Test fun traceAnalyticsCountOnlyMetadataAndExposeVerificationRate() {
+        val summary = summarizeJarvisAgentTraceCounts(
+            mapOf(
+                ("task_started" to "") to 3,
+                ("action_planned" to "REVERSIBLE") to 5,
+                ("action_executed" to "accepted") to 4,
+                ("action_executed" to "rejected") to 1,
+                ("action_verified" to "verified") to 3
+            ),
+            taskCount = 3
+        )
+        assertEquals(3, summary.taskCount)
+        assertEquals(5, summary.plannedActions)
+        assertEquals(4, summary.acceptedActions)
+        assertEquals(1, summary.rejectedActions)
+        assertEquals(3, summary.verifiedActions)
+        assertEquals(1, summary.pendingVerificationCount)
+        assertEquals(75, summary.verificationRatePercent)
+    }
+
+    @Test fun emptyTraceAnalyticsNeverDivideByZero() {
+        val summary = summarizeJarvisAgentTraceCounts(emptyMap(), -1)
+        assertEquals(0, summary.taskCount)
+        assertEquals(0, summary.pendingVerificationCount)
+        assertEquals(0, summary.verificationRatePercent)
+    }
 }
