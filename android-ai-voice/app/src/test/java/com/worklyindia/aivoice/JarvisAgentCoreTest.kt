@@ -271,4 +271,37 @@ class JarvisAgentCoreTest {
         assertEquals(0L, summary.averageExecutionDurationMs)
         assertEquals(0L, summary.averageVerificationDurationMs)
     }
+
+    @Test fun cancellationDuringReadOnlyRetryBackoffPreventsSecondDispatch() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("read.status", 1, "Read status", risk = JarvisSkillRisk.READ_ONLY))
+        var cancelled = false
+        var attempts = 0
+        val planner = object : JarvisActionPlanner {
+            private var planned = false
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("read.status", "status", JarvisActionRisk.READ_ONLY, "cancel-retry", retryable = true)
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String): JarvisActionResult {
+                attempts++
+                cancelled = true
+                return JarvisActionResult(false, "temporary read failure")
+            }
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(false, "must not verify")
+        }
+        val report = JarvisAgentLoop(
+            registry, planner, executor,
+            object : JarvisConfirmationGate {
+                override fun isConfirmed(action: JarvisPlannedAction) = false
+            }
+        ).run("read status", cancellation = JarvisAgentCancellation { cancelled })
+        assertEquals(JarvisAgentOutcome.CANCELLED, report.outcome)
+        assertEquals(1, attempts)
+    }
 }
