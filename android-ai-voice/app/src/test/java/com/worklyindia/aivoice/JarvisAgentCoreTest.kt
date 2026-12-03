@@ -175,4 +175,65 @@ class JarvisAgentCoreTest {
         assertEquals(1, attempts)
     }
 
+
+    @Test fun agentLoopEmitsMetadataOnlyTraceEvents() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("app.open", 1, "Open app", risk = JarvisSkillRisk.REVERSIBLE))
+        var planned = false
+        val events = mutableListOf<JarvisAgentTraceEvent>()
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("app.open", "private app input must not be traced", JarvisActionRisk.REVERSIBLE, "trace-test")
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) =
+                JarvisActionResult(true, "private tool output must not be traced")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(true, "verified")
+        }
+        val report = JarvisAgentLoop(
+            registry, planner, executor,
+            object : JarvisConfirmationGate {
+                override fun isConfirmed(action: JarvisPlannedAction) = true
+            },
+            traceSink = JarvisAgentTraceSink { events += it }
+        ).run("private user request must not be traced")
+
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+        assertEquals(listOf("task_started", "action_planned", "action_executed", "action_verified"), events.map { it.kind })
+        assertTrue(events.all { it.traceId.isNotBlank() && it.timestampMs > 0L })
+        assertFalse(events.toString().contains("private"))
+    }
+
+    @Test fun traceSinkFailureDoesNotBreakAgentExecution() {
+        val registry = JarvisSkillRegistry()
+        registry.register(JarvisSkillDescriptor("app.open", 1, "Open app", risk = JarvisSkillRisk.REVERSIBLE))
+        var planned = false
+        val planner = object : JarvisActionPlanner {
+            override fun nextAction(userRequest: String, completedEvidence: List<String>): JarvisPlannedAction? {
+                if (planned) return null
+                planned = true
+                return JarvisPlannedAction("app.open", "YouTube", JarvisActionRisk.REVERSIBLE, "trace-failure")
+            }
+        }
+        val executor = object : JarvisSkillExecutor {
+            override fun hasCapabilities(skill: JarvisSkillDescriptor) = true
+            override fun execute(skill: JarvisSkillDescriptor, input: String, idempotencyKey: String) =
+                JarvisActionResult(true, "launched")
+            override fun verify(skill: JarvisSkillDescriptor, input: String, result: JarvisActionResult) =
+                JarvisVerification(true, "foreground package verified")
+        }
+        val report = JarvisAgentLoop(
+            registry, planner, executor,
+            object : JarvisConfirmationGate {
+                override fun isConfirmed(action: JarvisPlannedAction) = true
+            },
+            traceSink = JarvisAgentTraceSink { error("trace storage unavailable") }
+        ).run("open YouTube")
+        assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
+    }
 }
