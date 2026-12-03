@@ -30,6 +30,7 @@ class JarvisSetupActivity:Activity(){
  private val packs by lazy{SpeechPackDownloadManager(this)}
  private val mainHandler=Handler(Looper.getMainLooper())
  private var servicePollAttempts=0
+ private var settingsReady=false
  private val servicePoll=object:Runnable{override fun run(){pollJarvisServiceStatus()}}
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt());private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt());private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt());private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
@@ -76,7 +77,7 @@ class JarvisSetupActivity:Activity(){
   val scroll=ScrollView(this);val c=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(12),dp(16),dp(28))};scroll.addView(c);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   c.addView(section("1. AI APIs"))
   c.addView(hint("Add multiple cloud AI platforms and arrange their fallback priority. Or choose an on-device local AI model (Qwen or Gemma 4 E2B) in AI API Manager after downloading it on this phone. No API key or Cloudflare is needed; run Test Model before relying on experimental models."))
-  c.addView(button("AI API Save · Manage APIs"){startActivity(Intent(this,JarvisApiManagerActivity::class.java))},match())
+  c.addView(button("Manage AI APIs & Local Model"){startActivity(Intent(this,JarvisApiManagerActivity::class.java))},match())
   c.addView(hint("API keys are encrypted on this device. Existing Groq or Gemini credentials are migrated into the new API list automatically."))
   c.addView(section("2. AI Converter Language"))
   c.addView(hint("Choose the language JARVIS AI uses to understand, compose its own replies, and speak voice responses. This does not control the letters used when typing into apps."))
@@ -102,11 +103,46 @@ class JarvisSetupActivity:Activity(){
   c.addView(button("☎  Call ChatWork"){startActivity(Intent(this,JarvisCallActivity::class.java))},match())
   c.addView(section("8. System Permissions"));c.addView(hint("Review the Enable / Optional / Disable / Avoid permission checklist. Android opens its own Settings screen; ChatWork never grants special access silently."));c.addView(button("Open JARVIS System Permissions Setup"){startActivity(Intent(this,JarvisPermissionSetupActivity::class.java))},match())
   c.addView(section("9. JARVIS status"));status=TextView(this).apply{textSize=14f;setTextColor(muted);setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)};c.addView(status,match())
-  c.addView(button("Save AI & model settings"){save(true)},match())
+  c.addView(section("10. All JARVIS & Chat options"))
+  c.addView(hint("All switches save immediately on this phone. API keys remain encrypted locally; API settings are not uploaded to cloud."))
+  addToggle(c,"Think harder","Use a more deliberate response style in AI Chat.",getSharedPreferences("jarvis_chat_preferences",MODE_PRIVATE).getBoolean("think_mode",false)){enabled,_->getSharedPreferences("jarvis_chat_preferences",MODE_PRIVATE).edit().putBoolean("think_mode",enabled).apply()}
+  addToggle(c,"Voice replies","Speak JARVIS replies when voice conversation is enabled. The microphone is not automatically opened.",getSharedPreferences("jarvis_voice_continuity",MODE_PRIVATE).getBoolean("enabled",false)){enabled,_->getSharedPreferences("jarvis_voice_continuity",MODE_PRIVATE).edit().putBoolean("enabled",enabled).apply()}
+  addToggle(c,"Proactive task follow-ups","Optional paused-task notification; it does not resume actions or start the microphone.",JarvisProactiveAwareness.isEnabled(this)){enabled,_->JarvisProactiveAwareness.setEnabled(this,enabled);if(enabled)JarvisBackgroundSupervisor.ensureScheduled(this)}
+  addToggle(c,"Daily JARVIS briefing","Optional daily briefing and upcoming calendar alerts. Calendar data is read only after Android permission.",JarvisDailyAwareness.isEnabled(this)){enabled,_->if(JarvisDailyAwareness.setEnabled(this,enabled)&&enabled)JarvisBackgroundSupervisor.ensureScheduled(this)}
+  addToggle(c,"Conversation memory","Keep recent chat context locally. Turning it off clears recent chat history, not saved personal memories.",JarvisConversationMemory.isEnabled(this)){enabled,toggle->
+   if(enabled) JarvisConversationMemory.setEnabled(this,true)
+   else AlertDialog.Builder(this).setTitle("Pause conversation memory?").setMessage("This clears recent chat history saved on this phone. Separately saved personal memories are not deleted.").setNegativeButton("Cancel"){_,_->toggle.isChecked=true}.setPositiveButton("Pause and clear"){_,_->JarvisConversationMemory.setEnabled(this,false)}.show()
+  }
+  addToggle(c,"Diagnostics sharing","Optional troubleshooting metadata only; chat text, screenshots, audio and API keys are excluded.",JarvisPrivacyControls.isDiagnosticsSharingEnabled(this)){enabled,toggle->
+   if(enabled) AlertDialog.Builder(this).setTitle("Enable optional diagnostics?").setMessage("Only limited app/device version, provider/model, action type/status, error class and timing metadata may be shared. Chat text, AI replies, screen text, screenshots, microphone audio, notification contents, passwords and API keys are not included.").setNegativeButton("Keep off"){_,_->toggle.isChecked=false}.setPositiveButton("Enable"){_,_->JarvisPrivacyControls.setDiagnosticsSharingEnabled(this,true)}.show()
+   else JarvisPrivacyControls.setDiagnosticsSharingEnabled(this,false)
+  }
+  c.addView(button("JARVIS personality · "+JarvisCompanionProfile.selected(this).label){val profiles=JarvisCompanionProfile.profiles;val current=profiles.indexOfFirst{it.id==JarvisCompanionProfile.selected(this).id}.coerceAtLeast(0);AlertDialog.Builder(this).setTitle("Choose JARVIS personality").setSingleChoiceItems(profiles.map{it.label}.toTypedArray(),current){dialog,which->JarvisCompanionProfile.select(this,profiles[which].id);dialog.dismiss();render()}.setNegativeButton("Cancel",null).show()},match())
+  c.addView(button(if(JarvisDailyAwareness.hasCalendarPermission(this))"Calendar access · Connected (read-only)" else "Connect calendar · Read-only"){if(JarvisDailyAwareness.hasCalendarPermission(this)){Toast.makeText(this,"Calendar is connected read-only.",Toast.LENGTH_SHORT).show()}else if(Build.VERSION.SDK_INT>=23){requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR),8103)}},match())
+  c.addView(button("Test JARVIS notifications"){if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),8104)else Toast.makeText(this,if(JarvisDailyAwareness.sendTestNotification(this))"Test notification submitted." else "Notification could not be posted.",Toast.LENGTH_LONG).show()},match())
   active=button(if(cfg.active||WakeWordAssistantService.isRunning)"Deactivate JARVIS" else "Active JARVIS"){if(isActive())deactivateConfirm() else activate()};c.addView(active,match())
   c.addView(button("Background / Battery Settings"){AlertDialog.Builder(this).setTitle("Allow JARVIS to keep listening").setMessage("On Realme / Android, open App info → Battery usage and choose Unrestricted / Allow background activity. Also allow Auto-launch if your phone provides it. Keep the JARVIS foreground notification enabled. Android and phone power controls can still stop microphone access; 24-hour uptime must be verified on your device.").setNegativeButton("Cancel",null).setPositiveButton("Open App Info"){_,_->runCatching{startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}}.show()},match())
   c.addView(hint("Settings are stored on this device for the signed-in account. The API key is encrypted with Android Keystore. Selected languages are saved and restored when this page is reopened."))
-  setContentView(root);refreshAvailability()
+  setContentView(root);refreshAvailability();settingsReady=true;bindAutoSaveControls()
+ }
+ private fun bindAutoSaveControls(){
+  val listener=object:android.widget.AdapterView.OnItemSelectedListener{
+   override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+   override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(settingsReady)save(false)}
+  }
+  primaryLanguage.onItemSelectedListener=listener
+  typingLanguage.onItemSelectedListener=listener
+ }
+ private fun addToggle(parent:LinearLayout,title:String,description:String,initial:Boolean,onChange:(Boolean,android.widget.Switch)->Unit){
+  val row=LinearLayout(this).apply{orientation=0;gravity=Gravity.CENTER_VERTICAL;setPadding(dp(12),dp(10),dp(12),dp(10));setBackgroundColor(surface)}
+  val labels=LinearLayout(this).apply{orientation=1}
+  labels.addView(TextView(this).apply{text=title;textSize=15f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
+  labels.addView(TextView(this).apply{text=description;textSize=12f;setTextColor(muted);setPadding(0,dp(3),dp(8),0)})
+  row.addView(labels,LinearLayout.LayoutParams(0,-2,1f))
+  val toggle=android.widget.Switch(this).apply{isChecked=initial}
+  toggle.setOnCheckedChangeListener{_,enabled->onChange(enabled,toggle)}
+  row.addView(toggle)
+  val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);parent.addView(row,lp)
  }
  private fun sttEngineValue()=selectedSttEngine
  private fun ttsEngineValue()=selectedTtsEngine
@@ -137,6 +173,7 @@ class JarvisSetupActivity:Activity(){
     if(selectedTtsEngine=="offline")selectedTts.retainAll(ready.map{it.code}.toSet())
     if(selectedTts.isEmpty())selectedTts.add(if(selectedTtsEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
     if(::ttsSummary.isInitialized)ttsSummary.text=if(selectedTtsEngine=="mobile")"Phone TTS language: "+selectedTts.joinToString() else selectionText(ttsCatalog,selectedTts,availableTts(),"No downloaded language pack for this model.")
+    if(settingsReady)save(false)
    }
   }
   val sttChoices=listOf("offline" to "AI4Bharat IndicConformer INT8","mobile" to "Mobile Google Mic · Android Speech Recognition")
@@ -151,6 +188,7 @@ class JarvisSetupActivity:Activity(){
     if(selectedSttEngine=="offline")selectedStt.retainAll(ready.map{it.code}.toSet())
     if(selectedStt.isEmpty())selectedStt.add(if(selectedSttEngine=="mobile")"hi" else ready.firstOrNull()?.code ?: "hi")
     if(::sttSummary.isInitialized)sttSummary.text=if(selectedSttEngine=="mobile")"Mobile recognition language: "+selectedStt.joinToString() else selectionText(sttCatalog,selectedStt,ready,"No complete downloaded IndicConformer language packs found.")
+    if(settingsReady)save(false)
    }
   }
   if(selectedSttEngine=="offline" && availableSttModels.isNotEmpty())selectedStt.retainAll(availableSttModels.map{it.code}.toSet())
@@ -181,7 +219,7 @@ class JarvisSetupActivity:Activity(){
   val labels=ready.map{it.label}.toTypedArray();val checked=BooleanArray(ready.size){ready[it].code in selected}
   AlertDialog.Builder(this).setTitle(if(isStt)"Downloaded Voice To Text languages" else "Downloaded Text To Voice languages")
    .setMultiChoiceItems(labels,checked){_,which,on->if(on)selected.add(ready[which].code)else selected.remove(ready[which].code)}
-   .setNegativeButton("Cancel",null).setPositiveButton("Save selection"){_,_->if(selected.isEmpty()){Toast.makeText(this,"Select at least one downloaded language.",Toast.LENGTH_SHORT).show()}else{if(isStt)sttSummary.text=selectionText(catalog,selected,ready,"")else ttsSummary.text=selectionText(catalog,selected,ready,"")}}
+   .setNegativeButton("Cancel",null).setPositiveButton("Apply"){_,_->if(selected.isEmpty()){Toast.makeText(this,"Select at least one downloaded language.",Toast.LENGTH_SHORT).show()}else{if(isStt)sttSummary.text=selectionText(catalog,selected,ready,"")else ttsSummary.text=selectionText(catalog,selected,ready,"");save(false)}}
    .show()
  }
  private fun save(show:Boolean):Boolean{
@@ -194,7 +232,7 @@ class JarvisSetupActivity:Activity(){
   return runCatching{
    JarvisSettingsStore.save(this,oldConfig.provider,oldConfig.apiKey,selectedStt.toList(),selectedTts.toList(),selectedTtsModel,sttEngineValue(),ttsEngineValue(),selectedWakeWordModel,primaryCode,listOf("hi","gu","en").getOrElse(typingLanguage.selectedItemPosition) { "hi" })
    if(show)Toast.makeText(this,"JARVIS settings saved.",Toast.LENGTH_SHORT).show()
-   refreshAvailability();true
+   true
   }.getOrElse{status.text=it.message?: "Save failed";false}
  }
  private fun activate(){
