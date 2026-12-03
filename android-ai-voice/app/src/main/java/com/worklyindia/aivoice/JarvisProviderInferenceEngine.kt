@@ -17,6 +17,16 @@ data class JarvisInferenceRequest(
     val readTimeoutMs: Int
 )
 
+/** Wire format shared by the native provider adapters. */
+internal enum class JarvisProviderProtocol { GEMINI, ANTHROPIC, OPENAI_COMPATIBLE }
+
+internal fun resolveJarvisProviderProtocol(format: String): JarvisProviderProtocol =
+    when (format.lowercase()) {
+        "gemini" -> JarvisProviderProtocol.GEMINI
+        "anthropic" -> JarvisProviderProtocol.ANTHROPIC
+        else -> JarvisProviderProtocol.OPENAI_COMPATIBLE
+    }
+
 /** Successful provider response. Credentials and request content are never included. */
 data class JarvisInferenceResult(
     val text: String,
@@ -49,7 +59,8 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
     ): JarvisInferenceResult {
         require(request.prompt.isNotBlank()) { "Enter a message first." }
         require(request.maxOutputTokens in 1..4096) { "Output token budget is invalid." }
-        val endpoint = if (entry.provider.format == "gemini") {
+        val protocol = resolveJarvisProviderProtocol(entry.provider.format)
+        val endpoint = if (protocol == JarvisProviderProtocol.GEMINI) {
             entry.endpoint.trimEnd('/') + "/" + entry.model +
                 ":generateContent?key=" + URLEncoder.encode(entry.apiKey, "UTF-8")
         } else entry.endpoint
@@ -68,14 +79,15 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
         }
         val startedAt = android.os.SystemClock.elapsedRealtime()
         try {
-            val body = requestBody(entry, request)
-            when (entry.provider.format) {
-                "anthropic" -> {
+            val body = requestBody(entry, request, protocol)
+            when (protocol) {
+                JarvisProviderProtocol.ANTHROPIC -> {
                     connection.setRequestProperty("x-api-key", entry.apiKey)
                     connection.setRequestProperty("anthropic-version", "2023-06-01")
                 }
-                "gemini" -> Unit
-                else -> connection.setRequestProperty("Authorization", "Bearer " + entry.apiKey)
+                JarvisProviderProtocol.GEMINI -> Unit
+                JarvisProviderProtocol.OPENAI_COMPATIBLE ->
+                    connection.setRequestProperty("Authorization", "Bearer " + entry.apiKey)
             }
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
@@ -93,7 +105,7 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                     ?.trim()?.toLongOrNull()?.coerceIn(1L, 3600L)
                 throw JarvisProviderHttpException(status, "HTTP $status: " + message.take(300), retryAfter)
             }
-            val answer = extractText(entry.provider.format, json).trim()
+            val answer = extractText(protocol, json).trim()
             check(answer.isNotBlank()) { "Provider returned an empty response." }
             return JarvisInferenceResult(
                 answer,
@@ -104,10 +116,14 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
         }
     }
 
-    private fun requestBody(entry: JarvisApiStore.Entry, request: JarvisInferenceRequest): JSONObject {
+    private fun requestBody(
+        entry: JarvisApiStore.Entry,
+        request: JarvisInferenceRequest,
+        protocol: JarvisProviderProtocol
+    ): JSONObject {
         val prompt = request.prompt.take(12_000)
-        return when (entry.provider.format) {
-            "gemini" -> JSONObject()
+        return when (protocol) {
+            JarvisProviderProtocol.GEMINI -> JSONObject()
                 .put("contents", JSONArray().put(JSONObject()
                     .put("role", "user")
                     .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
@@ -116,13 +132,13 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
                 .put("generationConfig", JSONObject()
                     .put("temperature", request.temperature)
                     .put("maxOutputTokens", request.maxOutputTokens))
-            "anthropic" -> JSONObject()
+            JarvisProviderProtocol.ANTHROPIC -> JSONObject()
                 .put("model", entry.model)
                 .put("max_tokens", request.maxOutputTokens)
                 .put("system", request.systemDirective)
                 .put("messages", JSONArray().put(JSONObject()
                     .put("role", "user").put("content", prompt)))
-            else -> JSONObject()
+            JarvisProviderProtocol.OPENAI_COMPATIBLE -> JSONObject()
                 .put("model", entry.model)
                 .put("messages", JSONArray()
                     .put(JSONObject().put("role", "system").put("content", request.systemDirective))
@@ -132,13 +148,13 @@ object JarvisProviderInferenceEngine : JarvisInferenceEngine {
         }
     }
 
-    private fun extractText(format: String, json: JSONObject): String = when (format) {
-        "gemini" -> json.optJSONArray("candidates")?.optJSONObject(0)
+    private fun extractText(protocol: JarvisProviderProtocol, json: JSONObject): String = when (protocol) {
+        JarvisProviderProtocol.GEMINI -> json.optJSONArray("candidates")?.optJSONObject(0)
             ?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)
             ?.optString("text").orEmpty()
-        "anthropic" -> json.optJSONArray("content")?.optJSONObject(0)
+        JarvisProviderProtocol.ANTHROPIC -> json.optJSONArray("content")?.optJSONObject(0)
             ?.optString("text").orEmpty()
-        else -> json.optJSONArray("choices")?.optJSONObject(0)
+        JarvisProviderProtocol.OPENAI_COMPATIBLE -> json.optJSONArray("choices")?.optJSONObject(0)
             ?.optJSONObject("message")?.optString("content").orEmpty()
     }
 
