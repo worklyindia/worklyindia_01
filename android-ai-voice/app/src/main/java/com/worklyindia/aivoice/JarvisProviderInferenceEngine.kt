@@ -27,6 +27,13 @@ internal fun resolveJarvisProviderProtocol(format: String): JarvisProviderProtoc
         else -> JarvisProviderProtocol.OPENAI_COMPATIBLE
     }
 
+/** Visual/screen tasks must never cross the device boundary to a cloud provider. */
+internal fun requiresLocalOnlyInference(
+    taskClass: JarvisAdvancedCorePolicy.TaskClass,
+    containsScreenEvidence: Boolean
+): Boolean = containsScreenEvidence ||
+    taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS
+
 /** Successful provider response. Credentials and request content are never included. */
 data class JarvisInferenceResult(
     val text: String,
