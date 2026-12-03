@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -15,14 +16,13 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
-/** Manage cloud API credentials and optional on-device Qwen selection. */
+/** Manage locally encrypted API credentials and optional on-device local AI model selection. */
 class JarvisApiManagerActivity:Activity(){
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt())
  private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt())
  private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt())
  private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  private lateinit var list:LinearLayout
- private var cloudReady=false
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
  private fun render(){
@@ -34,11 +34,10 @@ class JarvisApiManagerActivity:Activity(){
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="Cloud APIs are tried in priority order. You can also choose a downloaded Qwen model to run JARVIS directly on this phone without an API key, Cloudflare, or internet access.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(14))})
+  content.addView(TextView(this).apply{text="Your AI provider APIs are tried in the order shown. API keys and fallback order are saved only on this phone using Android Keystore encryption. A selected, tested local model stays as the final offline fallback.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root)
-  Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) }.onSuccess { cloudReady=true;runOnUiThread { refreshList() } }.onFailure { error -> cloudReady=false;runOnUiThread { Toast.makeText(this,error.message ?: "Could not restore saved APIs.",Toast.LENGTH_LONG).show();refreshList() } } }.start()
  }
  private fun refreshList(){
   list.removeAllViews()
@@ -49,7 +48,7 @@ class JarvisApiManagerActivity:Activity(){
   val localUsable=localModel!=null && manager.valid(manager.file(localModel),localModel)
   val rows=items.map{"api:"+it.id}.toMutableList()
   if(localId!=null) rows.add(items.size,"local")
-  if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download Qwen.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
+  if(rows.isEmpty()) list.addView(TextView(this).apply{text="No API or local model selected. Add an API or download a local AI model.";textSize=14f;setTextColor(muted);setPadding(0,dp(18),0,dp(18))})
   rows.forEachIndexed{position,row->
    val card=LinearLayout(this).apply{orientation=1;setPadding(dp(12),dp(12),dp(12),dp(12));setBackgroundColor(surface)}
    if(row=="local"){
@@ -60,7 +59,7 @@ class JarvisApiManagerActivity:Activity(){
      val v=TextView(this@JarvisApiManagerActivity).apply{text=label;textSize=20f;gravity=Gravity.CENTER;setTextColor(ink);contentDescription=description;isEnabled=enabled;alpha=if(enabled)1f else 0.35f;setOnClickListener{run()};background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),null,null)}
      actions.addView(v,LinearLayout.LayoutParams(0,dp(44),1f))
     }
-    // Local Qwen is intentionally fixed as the final fallback.
+    // The selected local model is intentionally fixed as the final fallback.
     icon("×","Remove local model"){JarvisSettingsStore.setSelectedLocalQwenModel(this@JarvisApiManagerActivity,null);refreshList()}
     card.addView(actions)
    }else{
@@ -75,7 +74,7 @@ class JarvisApiManagerActivity:Activity(){
     icon("↑","Move up",position>0){moveFallbackRow(rows,position,-1)}
     icon("↓","Move down",position<rows.lastIndex){moveFallbackRow(rows,position,1)}
     icon("✎","Edit API"){showAddDialog(item.provider.id,item.model,item.endpoint)}
-    icon("×","Delete API"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage("This API will be removed from the fallback order.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->Thread { runCatching { JarvisApiCloudSync.delete(this,item.id) }.onSuccess { runOnUiThread { refreshList();Toast.makeText(this,"API removed from your account.",Toast.LENGTH_SHORT).show() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Delete failed.",Toast.LENGTH_LONG).show() } } }.start()}.show()}
+    icon("×","Remove API from this phone"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage("This removes the locally encrypted API key and its fallback entry from this phone.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisApiStore.remove(this,item.id);refreshList();Toast.makeText(this,"API removed from this phone.",Toast.LENGTH_SHORT).show()}.show()}
     card.addView(actions)
    }
    val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
@@ -86,28 +85,39 @@ class JarvisApiManagerActivity:Activity(){
   if(to !in rows.indices)return
   val reordered=rows.toMutableList()
   val moved=reordered.removeAt(from);reordered.add(to,moved)
+  // The local model remains pinned last; provider order is persisted locally.
+  if ("local" in reordered) {
+   reordered.remove("local")
+   reordered.add("local")
+  }
   val localIndex=reordered.indexOf("local")
   if(localIndex>=0)JarvisApiStore.setLocalPriority(this,localIndex)
   val apiIds=reordered.filter{it.startsWith("api:")}.map{it.removePrefix("api:")}
   val byId=JarvisApiStore.entries(this).associateBy{it.id}
-  val orderedApis=apiIds.mapNotNull{byId[it]}
-  if(!cloudReady && orderedApis.isNotEmpty()){
-   Toast.makeText(this,"Wait until saved APIs finish restoring.",Toast.LENGTH_SHORT).show()
-   return
-  }
-  Thread { runCatching { if(orderedApis.isNotEmpty())JarvisApiCloudSync.reorder(this,orderedApis) }.onSuccess { runOnUiThread { refreshList() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Could not update fallback order.",Toast.LENGTH_LONG).show();refreshList() } } }.start()
+  JarvisApiStore.replaceAll(this,apiIds.mapNotNull{byId[it]})
+  refreshList()
  }
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null){
   val providers=JarvisApiStore.catalog
   val qwenManager=QwenModelManager(this)
-  val downloaded=qwenManager.models.filter{m->val state=qwenManager.snapshot(m).state;state==QwenModelManager.State.READY||state==QwenModelManager.State.NEEDS_TEST}
-  // Downloaded local models appear directly beside cloud providers in the same platform list.
-  val labels=providers.map{it.label}+downloaded.map{it.title}
+  // Every supported local model appears in the same Platform picker, even before download.
+  // Selection is enabled only after the local inference smoke test passes.
+  val localModels=qwenManager.models
+  fun modelStateLabel(m:QwenModelManager.Model):String = when(qwenManager.snapshot(m).state){
+   QwenModelManager.State.READY -> " · Ready"
+   QwenModelManager.State.NEEDS_TEST -> " · Downloaded · Test required"
+   QwenModelManager.State.RUNNING -> " · Downloading"
+   QwenModelManager.State.PENDING -> " · Queued · Mobile data"
+   QwenModelManager.State.PAUSED -> " · Paused · Mobile data"
+   QwenModelManager.State.FAILED -> " · Download failed"
+   else -> " · Not downloaded"
+  }
+  val labels=providers.map{it.label}+localModels.map{it.title+modelStateLabel(it)}
   val box=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(8),dp(20),0)}
   val provider=Spinner(this).apply{
    adapter=ArrayAdapter(this@JarvisApiManagerActivity,android.R.layout.simple_spinner_dropdown_item,labels)
    val savedLocal=JarvisSettingsStore.selectedLocalQwenModel(this@JarvisApiManagerActivity)
-   val localIndex=downloaded.indexOfFirst{it.id==savedLocal}
+   val localIndex=localModels.indexOfFirst{it.id==savedLocal}
    setSelection(if(existingId==null && localIndex>=0)providers.size+localIndex else providers.indexOfFirst{it.id==existingId}.coerceAtLeast(0))
    isEnabled=existingId==null
   }
@@ -130,11 +140,33 @@ class JarvisApiManagerActivity:Activity(){
    accountIdLabel.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    accountId.visibility=if(isCloudflare)View.VISIBLE else View.GONE
    localHint.visibility=if(isLocal)View.VISIBLE else View.GONE
-   localDownload.visibility=View.GONE
-   val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-   localHint.text=if(chosen==null)"Select a downloaded Qwen model from Platform. Test Model is optional; no API key or Cloudflare is needed." else chosen.title+" · Downloaded on this phone · Test optional · Runs locally/offline."
+   val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size)
+   val state=chosen?.let{qwenManager.snapshot(it).state}
+   localDownload.visibility=if(chosen!=null && state!=QwenModelManager.State.READY)View.VISIBLE else View.GONE
+   localDownload.text=when(state){
+    QwenModelManager.State.NOT_DOWNLOADED,QwenModelManager.State.FAILED -> "Download using Mobile Data"
+    QwenModelManager.State.NEEDS_TEST -> "Open Downloads · Test Model"
+    QwenModelManager.State.RUNNING,QwenModelManager.State.PENDING,QwenModelManager.State.PAUSED -> "View Download Progress"
+    else -> "Download using Mobile Data"
+   }
+   localHint.text=when(state){
+    QwenModelManager.State.READY -> chosen!!.title+" · Tested and ready · Runs locally/offline · No API key needed."
+    QwenModelManager.State.NEEDS_TEST -> chosen!!.title+" downloaded. Run Test Model in Downloads before selecting it."
+    QwenModelManager.State.RUNNING,QwenModelManager.State.PENDING,QwenModelManager.State.PAUSED -> chosen!!.title+" is downloading/queued. Downloads use mobile data only."
+    else -> (chosen?.title?: "Choose a local model")+" · Download on mobile data, then run Test Model. Experimental Gemma needs sufficient free RAM and storage."
+   }
   }
   fun updateDefaults(){val p=providers[provider.selectedItemPosition.coerceIn(0,providers.lastIndex)];if(model.text.isNullOrBlank()||modelValue==null)model.setText(p.model);if(endpoint.text.isNullOrBlank()||endpointValue==null)endpoint.setText(p.endpoint)}
+  localDownload.setOnClickListener{
+   val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size) ?: return@setOnClickListener
+   when(qwenManager.snapshot(chosen).state){
+    QwenModelManager.State.NOT_DOWNLOADED,QwenModelManager.State.FAILED -> runCatching{qwenManager.startDownload(chosen)}.onSuccess{
+     Toast.makeText(this,chosen.title+" download queued using mobile data only.",Toast.LENGTH_LONG).show()
+     startActivity(Intent(this,SpeechDownloadsActivity::class.java))
+    }.onFailure{Toast.makeText(this,it.message?: "Could not start mobile-data download.",Toast.LENGTH_LONG).show()}
+    else -> startActivity(Intent(this,SpeechDownloadsActivity::class.java))
+   }
+  }
   provider.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
    override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
    override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){if(position<providers.size&&existingId==null)updateDefaults();showMode()}
@@ -149,8 +181,12 @@ class JarvisApiManagerActivity:Activity(){
   val dialog=AlertDialog.Builder(this).setTitle(if(existingId==null)"Add API / Select local AI" else "Edit AI API").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Test & Save",null).create()
   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
    if(provider.selectedItemPosition>=providers.size){
-    val chosen=downloaded.getOrNull(provider.selectedItemPosition-providers.size)
-    if(chosen==null){Toast.makeText(this,"Choose a downloaded Qwen model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    val chosen=localModels.getOrNull(provider.selectedItemPosition-providers.size)
+    if(chosen==null){Toast.makeText(this,"Choose a local model from Platform.",Toast.LENGTH_LONG).show();return@setOnClickListener}
+    if(qwenManager.snapshot(chosen).state!=QwenModelManager.State.READY){
+     Toast.makeText(this,"Download and pass Test Model first. Selection is enabled only after a successful local test.",Toast.LENGTH_LONG).show()
+     return@setOnClickListener
+    }
     JarvisSettingsStore.setSelectedLocalQwenModel(this,chosen.id)
     if(!getSharedPreferences("chatwork_jarvis_api_manager",MODE_PRIVATE).contains("local_fallback_priority"))JarvisApiStore.setLocalPriority(this,JarvisApiStore.entries(this).size)
     dialog.dismiss();refreshList()
@@ -164,13 +200,13 @@ class JarvisApiManagerActivity:Activity(){
     "https://api.cloudflare.com/client/v4/accounts/"+id+"/ai/v1/chat/completions"
    } else endpoint.text.toString().trim()
    val secret=key.text?.toString().orEmpty().trim().ifBlank { JarvisApiStore.entries(this).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty() }
-   if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+
    if(secret.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
    val saveButton=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
    saveButton.isEnabled=false;saveButton.text="Testing API…"
    Thread { runCatching {
     val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),resolvedEndpoint)
-    JarvisApiCloudSync.save(this,p.id,model.text.toString(),resolvedEndpoint,secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
+    JarvisApiStore.save(this,p.id,secret,model.text.toString(),resolvedEndpoint)
     result
    }.onSuccess { result ->
     runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,result+" · Saved securely.",Toast.LENGTH_LONG).show()}
@@ -178,8 +214,5 @@ class JarvisApiManagerActivity:Activity(){
    }.start()
   }}
   dialog.show()
- }
- private fun runCloudOrder(items:List<JarvisApiStore.Entry>){
-  Thread { runCatching{JarvisApiCloudSync.reorder(this,items)}.onSuccess{runOnUiThread{refreshList()}}.onFailure{e->runCatching{JarvisApiCloudSync.syncFromCloud(this)};runOnUiThread{refreshList();Toast.makeText(this,e.message?:"Could not update fallback priority.",Toast.LENGTH_LONG).show()}} }.start()
  }
 }

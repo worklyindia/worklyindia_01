@@ -11,13 +11,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.MANAGE_MEDIA" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -107,6 +106,8 @@
 
         <activity android:name=".JarvisMcpSettingsActivity" android:exported="false" />
         <activity android:name=".JarvisHomeAssistantSettingsActivity" android:exported="false" />
+        <activity android:name=".JarvisHomeAssistantVoiceActivity" android:exported="false" />
+        <activity android:name=".JarvisMcpWriteConfirmationActivity" android:exported="false" />
         <activity
             android:name=".JarvisMcpOAuthCallbackActivity"
             android:exported="true"
@@ -124,15 +125,13 @@
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync" />
         <activity android:name=".AssistantToolsActivity" android:exported="false" />
+        <activity android:name=".JarvisDownloadModelActivity" android:exported="false" />
         <activity android:name=".JarvisPermissionSetupActivity" android:exported="false" />
         <activity android:name=".JarvisNotificationsActivity" android:exported="false" />
         <activity android:name=".ChatWorkAgentActivity" android:exported="false" />
+        <activity android:name=".JarvisControlCenterActivity" android:exported="false" />
         <activity android:name=".JarvisAgentTeamActivity" android:exported="false" />
         <activity android:name=".MobileControlActivity" android:exported="false" />
-        <service android:name=".ChatWorkMobileControlService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
-            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
-            <meta-data android:name="android.accessibilityservice" android:resource="@xml/chatwork_mobile_control_accessibility" />
-        </service>
         <activity android:name=".TextToVoiceActivity" android:exported="false" />
         <activity android:name=".VoiceToTextActivity" android:exported="false" />
         <activity android:name=".DataCollectionActivity" android:exported="false" />
@@ -155,7 +154,10 @@
             </intent-filter>
         </activity>
         <receiver android:name=".ChatWorkReminderReceiver" android:exported="false">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>

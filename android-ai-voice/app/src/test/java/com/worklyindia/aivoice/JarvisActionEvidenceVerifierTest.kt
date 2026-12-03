@@ -20,7 +20,7 @@ class JarvisActionEvidenceVerifierTest {
         assertEquals(true, JarvisActionEvidenceVerifier.verifyYouTubeSearch("lo-fi beats", screen))
         assertEquals(null, JarvisActionEvidenceVerifier.verifyYouTubeSearch(
             "lo-fi beats",
-            screen.replace("Videos.", "Home.")
+            screen.replace("Search results for lo-fi beats. Videos.", "Home.")
         ))
     }
 
@@ -57,4 +57,49 @@ class JarvisActionEvidenceVerifierTest {
         assertEquals(true, JarvisActionEvidenceVerifier.verifyTypedText("lo-fi beats", screen))
         assertEquals(null, JarvisActionEvidenceVerifier.verifyTypedText("jazz", screen))
     }
+
+    @Test
+    fun hindiYouTubeSongRequestsWithCommonSpeechRecognitionErrorsRouteToPhoneActions() {
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "कोई अच्छा सा हिंदी सोंग बचा सकते है युतुबे में"
+        ))
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "युतुबे ओपन करो और हिंदी सोंग चलाओ"
+        ))
+        assertEquals(true, MobileActionEngine.isPhoneActionRequest(
+            "YouTube par Hindi song baja do"
+        ))
+    }
+
+    @Test
+    fun ordinaryConversationAboutMusicDoesNotBecomePhoneActionWithoutAppTarget() {
+        assertEquals(false, MobileActionEngine.isPhoneActionRequest(
+            "मुझे हिंदी गाने पसंद हैं"
+        ))
+    }
+
+    @Test
+    fun systemLevelVerificationRequiresExactAndroidReadBack() {
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyIntegerState(7, 7))
+        assertEquals(false, JarvisActionEvidenceVerifier.verifyIntegerState(7, 6))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyIntegerState(7, null))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyIntegerState(-1, 7))
+    }
+
+    @Test
+    fun clipboardVerificationRequiresExactReadBack() {
+        assertEquals(true, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello"))
+        assertEquals(false, JarvisActionEvidenceVerifier.verifyClipboardText("hello", "hello!"))
+        assertEquals(null, JarvisActionEvidenceVerifier.verifyClipboardText("hello", null))
+    }
+
+    @Test
+    fun successfulSystemDispatchesAreNotMisclassifiedAsFailures() {
+        assertEquals(true, isMobileActionDispatchAccepted("uninstall_app", "Opened Android's uninstall confirmation for com.example.app."))
+        assertEquals(true, isMobileActionDispatchAccepted("play_store_search", "Opened Google Play search for Maps."))
+        assertEquals(true, isMobileActionDispatchAccepted("copy_text", "Copied the exact requested text to clipboard."))
+        assertEquals(true, isMobileActionDispatchAccepted("open_app", "Opened Chrome, but independent foreground verification is unavailable."))
+        assertEquals(false, isMobileActionDispatchAccepted("copy_text", "Clipboard access failed."))
+    }
+
 }

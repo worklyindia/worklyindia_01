@@ -43,7 +43,7 @@ class JarvisPermissionSetupActivity : Activity() {
         Row(15, "Phone state access (Away Mode)", "OPTIONAL", "Lets JARVIS detect that a cellular call is ringing while Away Mode is ON and alert you. It does not answer calls, record calls, or send messages to callers."),
         Row(16, "Default digital assistant app", "OPTIONAL · RECOMMENDED", "Choose ChatWork as Android default assistant. Android will ask you to confirm; Google Assistant can be selected again any time."),
         Row(17, "Access onscreen text & screenshots", "USER-CONTROLLED", "After ChatWork is selected as the default assistant, open Android Voice Input / Digital Assistant settings and enable Access onscreen text and Access screenshots if your device exposes these switches. Android controls these grants; ChatWork cannot switch them on silently.")
-    )
+    ).filterNot { BuildConfig.FLAVOR.equals("playStore", ignoreCase = true) && it.number in setOf(4, 7, 14) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,18 +73,19 @@ class JarvisPermissionSetupActivity : Activity() {
         })
         page.addView(TextView(this).apply {
             text = "Tap a row to open the closest Android setting. Some items are not grantable permissions; Android or Realme controls them. After returning, the status is checked again."
-            textSize = 13f
+            textSize = 14f
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(muted)
             setPadding(0, 0, 0, dp(12))
         })
 
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEach { row ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                setBackgroundColor(if (dark) 0xFF172337.toInt() else 0xFFFFFFFF.toInt())
+                JarvisUiStyle.applyCardBackground(this@JarvisPermissionSetupActivity, this)
             }
             card.addView(TextView(this).apply {
                 text = "${row.number}. ${row.name}  ·  ${row.classification}"
@@ -93,7 +94,8 @@ class JarvisPermissionSetupActivity : Activity() {
             })
             card.addView(TextView(this).apply {
                 text = row.description
-                textSize = 12f
+                textSize = 14f
+                setLineSpacing(dp(2).toFloat(), 1f)
                 setTextColor(muted)
                 setPadding(0, dp(4), 0, dp(6))
             })
@@ -102,20 +104,18 @@ class JarvisPermissionSetupActivity : Activity() {
                 textSize = 12f
                 setTextColor(muted)
             })
-            card.addView(Button(this).apply {
+            card.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
                 text = buttonLabel(row.number)
-                isAllCaps = false
                 setOnClickListener { openSettings(row.number) }
-            })
+            }), JarvisUiStyle.buttonParams(this))
             list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
         scroll.addView(list)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        page.addView(Button(this).apply {
+        page.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Done"
-            isAllCaps = false
             setOnClickListener { finish() }
-        })
+        }), JarvisUiStyle.buttonParams(this))
         setContentView(page)
     }
 
@@ -170,6 +170,14 @@ class JarvisPermissionSetupActivity : Activity() {
     }
 
     private fun openSettings(id: Int) {
+        if (id == 14) {
+            JarvisAccessibilityDisclosure.show(this) { openSettingsInternal(id) }
+            return
+        }
+        openSettingsInternal(id)
+    }
+
+    private fun openSettingsInternal(id: Int) {
         val appInfo = { Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri) }
         val intent: Intent = when (id) {
             1 -> if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, appUri) else appInfo()

@@ -35,6 +35,12 @@ class JarvisHomeAssistantClient(
         }
     }
 
+    /** Read the entity catalogue for explicit, unique friendly-name resolution. */
+    fun listStates(): Result = request("GET", "/api/states", null)
+
+    /** Read Home Assistant's installed domain/service catalogue. */
+    fun listServices(): Result = request("GET", "/api/services", null)
+
     fun getState(entityId: String): Result {
         require(entityId.matches(ENTITY_ID)) { "Invalid Home Assistant entity id." }
         return request("GET", "/api/states/" + pathSegment(entityId), null)
@@ -100,7 +106,7 @@ class JarvisHomeAssistantClient(
         private val ID = Regex("[a-z][a-z0-9_]{0,63}")
         private val SERVICE_ID = Regex("[a-z][a-z0-9_]{0,63}\\.[a-z][a-z0-9_]{0,63}")
         private val ENTITY_ID = Regex("[a-z][a-z0-9_]{0,63}\\.[a-z0-9_]{1,128}")
-        private val SENSITIVE_DOMAINS = setOf("lock", "alarm_control_panel", "cover", "garage_door")
+        private val SENSITIVE_DOMAINS = setOf("lock", "alarm_control_panel", "cover", "garage_door", "valve", "lawn_mower", "water_heater", "remote", "automation", "script", "button")
 
         internal fun validateBaseEndpoint(value: String): URI {
             require(value.length <= 2_048) { "Home Assistant endpoint is too long." }

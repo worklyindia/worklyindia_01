@@ -52,7 +52,8 @@ const ResumeScannerPanel = ({ onImport }: { onImport: (data: { fullName: string;
   const scanPdf = async (file: File) => {
     if (file.size > 20 * 1024 * 1024) throw new Error("Choose a PDF smaller than 20 MB.");
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), disableWorker: true }).promise;
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.mjs", import.meta.url).toString();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     if (!pdf.numPages) throw new Error("This PDF has no readable pages.");
     const pages: string[] = [];
     for (let pageNo = 1; pageNo <= Math.min(pdf.numPages, 5); pageNo++) {

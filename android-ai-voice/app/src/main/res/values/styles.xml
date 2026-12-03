@@ -9,6 +9,7 @@
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowSplashScreenBackground">#F4F7FF</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_workly_voice</item>
+            <item name="android:windowLightNavigationBar">true</item>
     </style>
     <string name="mobile_control_service_description">JARVIS Mobile Control reads visible screen controls only when you give a spoken command. Screen content is processed locally and is not stored by this service.</string>
 </resources>

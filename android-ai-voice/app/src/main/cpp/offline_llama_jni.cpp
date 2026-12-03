@@ -103,10 +103,8 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
     std::lock_guard<std::mutex> lock(engine_mutex);
     if (model == nullptr) return env->NewStringUTF("Offline AI model is not loaded.");
 
-    // Qwen3 uses the ChatML conversation format with an explicit non-thinking mode for fast mobile replies.
-    const std::string system_prompt =
-        "<|im_start|>system\n"
-        "You are JARVIS, a helpful offline assistant running a small Qwen model on an Android phone. "
+    const std::string system_text =
+        "You are JARVIS, a helpful offline assistant running locally on an Android phone. "
         "Answer the latest user message clearly; do not continue an unrelated topic. "
         "Understand the exact request first. Give a short direct answer for simple questions and practical steps when asked. "
         "Never invent facts, device actions, app states, or completed work. If you do not know, say so plainly. "
@@ -114,13 +112,12 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
         "Match the user's language: Hindi in natural Devanagari, Gujarati in natural Gujarati script, English in clear English, and Roman Hindi/Hinglish in the same style. "
         "Keep technical terms such as API, Android, model, and fallback in English when helpful. "
         "Do not output random words, repeated phrases, hidden reasoning, token names, or generic greetings. "
-        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.\n"
-        "<|im_end|>\n<|im_start|>user\n";
+        "Use complete grammatical sentences. Prefer a concise correct answer over a long uncertain answer.";
+    std::string prompt = "<|im_start|>system\n" + system_text +
+        "\n<|im_end|>\n<|im_start|>user\n";
     std::string user_content = question;
-    // Qwen3 supports an explicit non-thinking chat mode. Qwen2.5 ignores this branch.
     if (model_is_qwen3) user_content += "\n/no_think";
-    const std::string prompt = system_prompt + user_content +
-        "\n<|im_end|>\n<|im_start|>assistant\n";
+    prompt += user_content + "\n<|im_end|>\n<|im_start|>assistant\n";
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int required = -llama_tokenize(
@@ -192,7 +189,8 @@ Java_com_worklyindia_aivoice_OfflineAiEngine_nativeGenerate(
 
     llama_sampler_free(sampler);
     llama_free(context);
-    if (output.empty()) output = "I could not generate a response. Please try again.";
+    // Preserve an empty native result so Kotlin can mark the inference smoke
+    // test as FAILED. Never turn an empty generation into a fake successful reply.
     // Model output is standard UTF-8; NewStringUTF expects JNI modified UTF-8.
     // Use the same validated UTF-8 → UTF-16 conversion as streaming tokens so
     // Hindi/Gujarati and supplementary Unicode characters survive final replies.

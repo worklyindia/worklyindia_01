@@ -38,7 +38,47 @@ class SpeechPackDownloadManager(context: Context) {
     private val manager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = appContext.getSharedPreferences("speech_pack_downloads", Context.MODE_PRIVATE)
 
-    fun start(pack: SpeechModelCatalog.Pack, allowMobileData: Boolean): Snapshot {
+    init {
+        // Cancel only active legacy transfers created before the cellular-only policy.
+        // Completed files are preserved; their download records remain intact.
+        if (!prefs.getBoolean("cellular_only_download_migration_v1", false)) {
+            val legacyKeys = prefs.all.keys.filter { it.startsWith("download_id_") }
+            val edit = prefs.edit()
+            legacyKeys.forEach { key ->
+                val id = (prefs.all[key] as? Long) ?: -1L
+                if (id > 0L) {
+                    val cursor = runCatching { manager.query(DownloadManager.Query().setFilterById(id)) }.getOrNull()
+                    val active = cursor?.use {
+                        it.moveToFirst() && it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) in setOf(
+                            DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING, DownloadManager.STATUS_PAUSED
+                        )
+                    } ?: false
+                    if (active) {
+                        runCatching { manager.remove(id) }
+                        edit.remove(key)
+                    }
+                }
+            }
+            edit.putBoolean("cellular_only_download_migration_v1", true).apply()
+        }
+        // Remove the retired PocketSphinx/Hark pack and cancel any queued downloads
+        // left by older ChatWork versions. Vosk English is now the only wake engine.
+        val retiredPackId = "chatwork-wake-word-pocketsphinx-en"
+        val retiredKeys = prefs.all.keys.filter { it.contains(retiredPackId) }
+        val retiredDownloadIds = retiredKeys.mapNotNull { key -> (prefs.all[key] as? Long)?.takeIf { it > 0L } }
+        if (retiredDownloadIds.isNotEmpty()) runCatching { manager.remove(*retiredDownloadIds.toLongArray()) }
+        File(
+            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "workly-voice-models/$retiredPackId"
+        ).deleteRecursively()
+        if (retiredKeys.isNotEmpty()) {
+            val edit = prefs.edit()
+            retiredKeys.forEach(edit::remove)
+            edit.apply()
+        }
+    }
+
+    fun start(pack: SpeechModelCatalog.Pack, allowMobileData: Boolean = true): Snapshot {
         prefs.edit().remove(testedKey(pack.id)).apply()
         pack.files.forEachIndexed { index, modelFile ->
             val target = targetFile(pack, modelFile.relativePath)
@@ -51,11 +91,9 @@ class SpeechPackDownloadManager(context: Context) {
                 .setTitle("${pack.title} (${index + 1}/${pack.files.size})")
                 .setDescription("Downloading offline speech model")
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setAllowedNetworkTypes(
-                    if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE
-                    else DownloadManager.Request.NETWORK_WIFI
-                )
-                .setAllowedOverMetered(allowMobileData)
+                // Every offline speech/model asset is cellular-only, regardless of legacy caller preferences.
+                .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
                 .setDestinationInExternalFilesDir(
                     appContext,

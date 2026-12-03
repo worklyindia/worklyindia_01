@@ -32,62 +32,60 @@ class ChatWorkAgentActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 20), JarvisUiStyle.dp(this@ChatWorkAgentActivity, 24))
         }
         root.addView(TextView(this).apply { text = "AI Agent"; textSize = 24f })
-        root.addView(TextView(this).apply {
-            text = "Create an offline task plan, or choose a supported phone action. Every action is previewed and requires your confirmation."
-            setPadding(0, 12, 0, 16)
-        })
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+            text = "JARVIS Control Center · 12 Systems"
+            setOnClickListener {
+                startActivity(Intent(this@ChatWorkAgentActivity, JarvisControlCenterActivity::class.java))
+            }
+        }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
+            text = "Create an offline task plan or choose a supported phone action. Every action is previewed and requires your confirmation."
+            setPadding(0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 12), 0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16))
+        }))
         val goal = EditText(this).apply {
             hint = "What would you like the agent to plan?"
             minLines = 2
             maxLines = 4
+            textSize = 16f
         }
-        root.addView(goal)
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Create plan"
-            isAllCaps = false
-            setOnClickListener { createPlan(goal.text.toString()) }
-        })
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Advanced Task Mode"
-            isAllCaps = false
-            setOnClickListener { runAdvancedTask(goal.text.toString()) }
-        })
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Task progress"
-            isAllCaps = false
-            setOnClickListener {
-                content.removeAllViews()
-                content.addView(TextView(this@ChatWorkAgentActivity).apply {
-                    text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
-                    textSize = 15f
-                    setPadding(0, 16, 0, 16)
-                })
-            }
-        })
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Safe phone actions"
-            isAllCaps = false
-            setOnClickListener { showSafeActions() }
-        })
-        buttons.addView(Button(this@ChatWorkAgentActivity).apply {
-            text = "Audit history"
-            isAllCaps = false
-            setOnClickListener { showHistory() }
-        })
+        root.addView(goal, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = JarvisUiStyle.dp(this@ChatWorkAgentActivity, 8) })
+
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun addAction(label: String, action: () -> Unit) {
+            buttons.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
+                text = label
+                setOnClickListener { action() }
+            }), JarvisUiStyle.buttonParams(this))
+        }
+        addAction("Create plan") { createPlan(goal.text.toString()) }
+        addAction("Advanced Task Mode") { runAdvancedTask(goal.text.toString()) }
+        addAction("Check phone capabilities") { showCapabilityReport() }
+        addAction("Learn & manage permissions") { startActivity(Intent(this, JarvisPermissionSetupActivity::class.java)) }
+        addAction("What can JARVIS do?") { showCapabilityReport() }
+        addAction("E5 Semantic Memory diagnostics") { showSemanticDiagnostics() }
+        addAction("Task progress") {
+            content.removeAllViews()
+            content.addView(JarvisUiStyle.styleBody(this, TextView(this).apply {
+                text = JarvisAgentTeamManager.statusReport(this@ChatWorkAgentActivity)
+                setPadding(0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16), 0, JarvisUiStyle.dp(this@ChatWorkAgentActivity, 16))
+            }))
+        }
+        addAction("Safe phone actions") { showSafeActions() }
+        addAction("Audit history") { showHistory() }
         root.addView(buttons)
+
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(content) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(Button(this).apply {
+        root.addView(content)
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = "Back"
-            isAllCaps = false
             setOnClickListener { finish() }
-        })
-        setContentView(root)
+        }), JarvisUiStyle.buttonParams(this))
+        setContentView(JarvisUiStyle.scrollView(this, root))
     }
 
     /**
@@ -98,7 +96,7 @@ class ChatWorkAgentActivity : Activity() {
     private fun runAdvancedTask(rawGoal: String) {
         val goal = rawGoal.trim().take(500)
         if (goal.isBlank()) {
-            AlertDialog.Builder(this).setMessage("Pehle batayein JARVIS ko kaunsa bada kaam karna hai.")
+            AlertDialog.Builder(this).setMessage("Describe the task you want JARVIS to complete first.")
                 .setPositiveButton("OK", null).show()
             return
         }
@@ -106,7 +104,7 @@ class ChatWorkAgentActivity : Activity() {
         plannerRunning = true
         content.removeAllViews()
         content.addView(TextView(this).apply {
-            text = "JARVIS Operations Manager task ko teams mein divide karke supported work execute kar raha hai…"
+            text = "JARVIS Operations Manager is assigning this task to specialist teams and running the supported steps…"
             textSize = 15f
             setPadding(0, 16, 0, 16)
         })
@@ -119,7 +117,7 @@ class ChatWorkAgentActivity : Activity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 content.removeAllViews()
                 val report = result.getOrElse { error ->
-                    "Task start nahi ho saka: ${error.message ?: error.javaClass.simpleName}"
+                    "Task could not be started: ${error.message ?: error.javaClass.simpleName}"
                 }
                 content.addView(TextView(this).apply {
                     text = report
@@ -158,6 +156,7 @@ class ChatWorkAgentActivity : Activity() {
         val localModelId = JarvisSettingsStore.selectedLocalQwenModel(this)
         val localModel = QwenModelManager(this).models.firstOrNull { it.id == localModelId }
         val plannerLabel = localModel?.title ?: "JARVIS AI API fallback order"
+        val capabilitySnapshot = JarvisMobileCapabilitySnapshot.read(this)
         plannerRunning = true
         pendingGoal = ""
         pendingSteps = emptyList()
@@ -173,6 +172,10 @@ class ChatWorkAgentActivity : Activity() {
                 val prompt = """
                     Create a practical, safe task plan for this goal:
                     $goal
+
+                    Current Android device capabilities and permission state:
+                    $capabilitySnapshot
+                    Only plan actions supported by these capabilities. If a required permission or service is unavailable, explain that setup is needed instead of assuming access.
 
                     Reply in the same language and writing style as the goal.
                     Give 3 to 6 short numbered steps only.
@@ -242,6 +245,23 @@ class ChatWorkAgentActivity : Activity() {
             text = "Plan approved and saved to local audit history. No actions were executed."
             textSize = 16f
         })
+    }
+
+    private fun showSemanticDiagnostics() {
+        AlertDialog.Builder(this)
+            .setTitle("JARVIS · E5 Semantic Memory")
+            .setMessage(JarvisSemanticDiagnostics.report(this))
+            .setPositiveButton("Refresh") { _, _ -> showSemanticDiagnostics() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showCapabilityReport() {
+        val report = JarvisMobileCapabilitySnapshot.read(this) + "\n\n" + JarvisDeviceContext.snapshot(this) + "\n\n" + JarvisMobileCapabilitySnapshot.permissionHelp(this)
+        AlertDialog.Builder(this).setTitle("JARVIS · Phone readiness")
+            .setMessage(report)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private data class SafeAction(val label: String, val details: String, val intent: Intent)

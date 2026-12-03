@@ -17,7 +17,8 @@ class QwenModelManager(context: Context) {
     data class Model(
         val id: String, val title: String, val size: Long, val url: String,
         val fileName: String, val minFreeRam: Long, val premium: Boolean = false,
-        val repository: String
+        val repository: String,
+        val expectedSha256: String? = null
     ) {
         override fun toString() = title + " · " + (size / 1_000_000) + " MB" + if (premium) " · Premium" else ""
     }
@@ -30,9 +31,7 @@ class QwenModelManager(context: Context) {
     private val dm = app.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val prefs = app.getSharedPreferences("workly_qwen_models", Context.MODE_PRIVATE)
     private val dir get() = File(app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: throw IOException("App storage unavailable"), "workly-ai")
-    // The app intentionally offers one local LLM to keep storage and model selection simple.
-    // File size is an approximate display/storage estimate; the registry supplies the exact size
-    // and SHA-256 before an update is staged.
+    // Local language models are separate downloadable choices. A model becomes selectable only after its local inference smoke test passes.
     val models = listOf(
         Model(
             "qwen3-4b-q4km",
@@ -46,10 +45,8 @@ class QwenModelManager(context: Context) {
     )
     fun file(model: Model) = File(dir, model.fileName)
     fun updateFile(model: Model) = File(dir, model.fileName + ".update")
-    fun recommendedModel(availableRam: Long): Model = models.first()
-    // The old 512 MiB threshold was unsafe for a multi-gigabyte 4B model. mmap reduces
-    // eager loading, but inference still needs resident weight pages, KV cache and runtime
-    // memory. Require model file size plus a 1 GiB headroom, or the catalog minimum if larger.
+    fun recommendedModel(availableRam: Long): Model =
+        models.firstOrNull { isSupported(it, availableRam) } ?: models.first()
     fun requiredAvailableRam(model: Model): Long =
         requiredQwenAvailableRam(model.size, model.minFreeRam)
 
@@ -104,8 +101,8 @@ class QwenModelManager(context: Context) {
         val request=DownloadManager.Request(Uri.parse(model.url))
             .setTitle("Workly AI · " + model.title)
             .setDescription("Downloading offline AI model")
-            .setAllowedNetworkTypes(if (allowMobileData) DownloadManager.Request.NETWORK_WIFI or DownloadManager.Request.NETWORK_MOBILE else DownloadManager.Request.NETWORK_WIFI)
-            .setAllowedOverMetered(allowMobileData)
+            .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+            .setAllowedOverMetered(true)
             .setAllowedOverRoaming(false)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalFilesDir(app,Environment.DIRECTORY_DOWNLOADS,"workly-ai/" + model.fileName)
@@ -141,7 +138,7 @@ class QwenModelManager(context: Context) {
         } finally { connection.disconnect() }
     }
 
-    /** Runs daily on an unmetered connection. The existing model file is never overwritten here. */
+    /** Runs daily on mobile data only. The existing model file is never overwritten here. */
     @Synchronized
     fun checkAndQueueUpdates(): List<String> {
         val messages = mutableListOf<String>()
@@ -156,7 +153,7 @@ class QwenModelManager(context: Context) {
                     // so an old model is not mistakenly treated as current.
                     val alreadyCurrent = runCatching { sha256(file(model)) == release.sha256 }.getOrDefault(false)
                     if (alreadyCurrent) {
-                        prefs.edit().putString(revisionKey, release.revision).putString("update_note_" + model.id, "Model is up to date. Automatic checks run daily on Wi-Fi.").apply()
+                        prefs.edit().putString(revisionKey, release.revision).putString("update_note_" + model.id, "Model is up to date. Automatic checks run daily using mobile data.").apply()
                         messages += "${model.title}: current version verified."
                         continue
                     }
@@ -196,16 +193,16 @@ class QwenModelManager(context: Context) {
                 val url = "https://huggingface.co/${model.repository}/resolve/${release.revision}/${model.fileName}"
                 val request = DownloadManager.Request(Uri.parse(url))
                     .setTitle("JARVIS AI update · " + model.title)
-                    .setDescription("Downloading a verified model update over Wi-Fi")
-                    .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI)
-                    .setAllowedOverMetered(false).setAllowedOverRoaming(false)
+                    .setDescription("Downloading a verified model update over mobile data")
+                    .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_MOBILE)
+                    .setAllowedOverMetered(true).setAllowedOverRoaming(false)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     .setDestinationInExternalFilesDir(app, Environment.DIRECTORY_DOWNLOADS, "workly-ai/" + model.fileName + ".update")
                 val id = dm.enqueue(request)
                 prefs.edit().putString("update_revision_" + model.id, release.revision)
                     .putString("update_sha_" + model.id, release.sha256).putLong("update_size_" + model.id, release.size)
                     .putLong("update_download_" + model.id, id).remove("update_tested_" + model.id)
-                    .putString("update_note_" + model.id, "Update downloading over Wi-Fi.").apply()
+                    .putString("update_note_" + model.id, "Update downloading over mobile data.").apply()
                 messages += "${model.title}: update download queued."
             } catch (error: Exception) {
                 prefs.edit().putString("update_note_" + model.id, error.message ?: "Update check failed.").apply()
@@ -222,13 +219,13 @@ class QwenModelManager(context: Context) {
             if (cursor != null) cursor.use {
                 if (it.moveToFirst()) {
                     when (it.getInt(it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                        DownloadManager.STATUS_PENDING -> return "AI update queued · waiting for Wi-Fi."
+                        DownloadManager.STATUS_PENDING -> return "AI update queued · waiting for mobile data."
                         DownloadManager.STATUS_RUNNING -> {
                             val done = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
                             val total = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                             return "Downloading AI update · " + if (total > 0) "${(done * 100 / total).coerceIn(0,100)}%" else "in progress"
                         }
-                        DownloadManager.STATUS_PAUSED -> return "AI update paused · waiting for Wi-Fi."
+                        DownloadManager.STATUS_PAUSED -> return "AI update paused · waiting for mobile data."
                         DownloadManager.STATUS_SUCCESSFUL -> {
                             if (updateFile(model).isFile) return if (prefs.getBoolean("update_tested_" + model.id, false)) "Update tested · ready for your approval." else "Update downloaded · checksum and inference test required."
                             return "Update download failed verification. Your installed model is unchanged."
@@ -238,7 +235,7 @@ class QwenModelManager(context: Context) {
                 }
             }
         }
-        return note ?: "Automatic model updates check daily on Wi-Fi."
+        return note ?: "Automatic model updates check daily using mobile data."
     }
 
     fun verifiedUpdateFile(model: Model): Boolean {
@@ -297,12 +294,28 @@ class QwenModelManager(context: Context) {
         RandomAccessFile(file, "r").use { val b=ByteArray(4); it.readFully(b); b.contentEquals(byteArrayOf(71,71,85,70)) }
     } catch (_: Exception) { false }
 
-    fun markTested(model: Model, passed: Boolean) {
-        prefs.edit().putBoolean("tested_" + model.id, passed).apply()
+    fun verifyChecksum(candidate: File, model: Model): Boolean {
+        val expected = model.expectedSha256 ?: return true
+        return candidate.isFile && sha256(candidate).equals(expected, ignoreCase = true)
+    }
+
+    fun markTested(model: Model, passed: Boolean, result: String? = null) {
+        val edit = prefs.edit().putBoolean("tested_" + model.id, passed)
+        if (result.isNullOrBlank()) edit.remove("test_result_" + model.id)
+        else edit.putString("test_result_" + model.id, result.take(320))
+        edit.apply()
         if (passed) {
             prefs.edit().putString("selected_model_id", model.id).apply()
             runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, model.id) }
         }
+    }
+
+    fun testResult(model: Model): String? =
+        prefs.getString("test_result_" + model.id, null)
+
+    /** Save a temporary environmental pause without marking a valid model test as failed. */
+    fun markTestDeferred(model: Model, reason: String) {
+        prefs.edit().putString("test_result_" + model.id, "Test paused · " + reason.take(280)).apply()
     }
 
     @Synchronized
@@ -321,7 +334,7 @@ class QwenModelManager(context: Context) {
         val edit = prefs.edit()
         if (prefs.getString("selected_model_id", null) == model.id) edit.remove("selected_model_id")
         edit.remove("download_" + model.id).remove("installed_at_" + model.id)
-            .remove("tested_" + model.id).remove("installed_revision_" + model.id)
+            .remove("tested_" + model.id).remove("test_result_" + model.id).remove("installed_revision_" + model.id)
             .remove("update_download_" + model.id).remove("update_revision_" + model.id)
             .remove("update_sha_" + model.id).remove("update_size_" + model.id)
             .remove("update_tested_" + model.id).remove("update_note_" + model.id).apply()
@@ -335,12 +348,61 @@ class QwenModelManager(context: Context) {
     @Synchronized
     fun removeLegacyModels(): Boolean {
         if (WakeWordAssistantService.isRunning || OfflineAiChatActivity.isOpen) return false
+        // Remove the retired Bharat-Tiny-LLM model once. Only its exact app-managed
+        // download/update filenames and DownloadManager IDs are touched.
+        if (!prefs.getBoolean("bharat_tiny_model_removed_v1", false)) {
+            val retiredId = "bharat-tiny-llm-1-5b-q4km"
+            val retiredFile = "bharat-tiny-llm-q4_k_m.gguf"
+            val retiredDownload = prefs.getLong("download_" + retiredId, -1L)
+            val retiredUpdate = prefs.getLong("update_download_" + retiredId, -1L)
+            if (retiredDownload > 0) dm.remove(retiredDownload)
+            if (retiredUpdate > 0) dm.remove(retiredUpdate)
+            listOf(retiredFile, "$retiredFile.update", "$retiredFile.previous").forEach { name ->
+                val target = File(dir, name)
+                if (target.exists() && !target.delete()) return false
+            }
+            if (JarvisSettingsStore.selectedLocalQwenModel(app) == retiredId) {
+                runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+            }
+            val retiredPrefs = prefs.edit()
+            listOf("download_", "installed_at_", "tested_", "test_result_", "installed_revision_",
+                "update_download_", "update_revision_", "update_sha_", "update_size_",
+                "update_tested_", "update_note_").forEach { prefix -> retiredPrefs.remove(prefix + retiredId) }
+            if (prefs.getString("selected_model_id", null) == retiredId) retiredPrefs.remove("selected_model_id")
+            check(retiredPrefs.putBoolean("bharat_tiny_model_removed_v1", true).commit()) {
+                "Could not save retired Bharat-Tiny cleanup state."
+            }
+        }
+        // Remove the retired Gemma E2B model once, including its exact app-managed
+        // download/update files and stale selection metadata. Never scan or delete user files.
+        if (!prefs.getBoolean("gemma4_model_removed_v1", false)) {
+            val retiredId = "gemma4-e2b-qat-q4"
+            val retiredFile = "gemma-4-E2B_q4_0-it.gguf"
+            val retiredDownload = prefs.getLong("download_" + retiredId, -1L)
+            val retiredUpdate = prefs.getLong("update_download_" + retiredId, -1L)
+            if (retiredDownload > 0) dm.remove(retiredDownload)
+            if (retiredUpdate > 0) dm.remove(retiredUpdate)
+            listOf(retiredFile, "$retiredFile.update", "$retiredFile.previous").forEach { name ->
+                val target = File(dir, name)
+                if (target.exists() && !target.delete()) return false
+            }
+            if (JarvisSettingsStore.selectedLocalQwenModel(app) == retiredId) {
+                runCatching { JarvisSettingsStore.setSelectedLocalQwenModel(app, null) }
+            }
+            val retiredPrefs = prefs.edit()
+            listOf("download_", "installed_at_", "tested_", "test_result_", "installed_revision_",
+                "update_download_", "update_revision_", "update_sha_", "update_size_",
+                "update_tested_", "update_note_").forEach { prefix -> retiredPrefs.remove(prefix + retiredId) }
+            if (prefs.getString("selected_model_id", null) == retiredId) retiredPrefs.remove("selected_model_id")
+            check(retiredPrefs.putBoolean("gemma4_model_removed_v1", true).commit()) {
+                "Could not save retired Gemma cleanup state."
+            }
+        }
         if (prefs.getBoolean("legacy_qwen_models_pruned_v1", false)) return true
         val legacy = listOf(
             "0.5b" to "qwen2.5-0.5b-instruct-q4_k_m.gguf",
             "1.5b" to "qwen2.5-1.5b-instruct-q4_k_m.gguf",
             "3b" to "qwen2.5-3b-instruct-q4_k_m.gguf",
-            "qwen3-0.6b" to "qwen3-0.6b-q8_0.gguf"
         )
         legacy.forEach { (id, name) ->
             val downloadId = prefs.getLong("download_" + id, -1L)

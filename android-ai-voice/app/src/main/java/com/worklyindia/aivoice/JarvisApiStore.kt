@@ -91,61 +91,85 @@ object JarvisApiStore {
   check(prefs(c).edit().putInt("local_fallback_priority",priority.coerceAtLeast(0)).commit()) { "Could not save local fallback priority." }
  }
  @Synchronized
- fun generateReply(c:Context,prompt:String,localModelId:String?=null):String {
+ fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false):String {
   val savedProviders=entries(c)
-  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded local Qwen model in JARVIS AI API Manager."}
+  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."}
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
-  val complexityText=prompt.lowercase(java.util.Locale.ROOT)
-  val complexTask=Regex("\\b(analy[sz]e|architecture|debug|diagnos|research|compare|multi.?step|plan|reason|strategy|implement|refactor|security|database|migration|long.?term|complex|detailed|review|audit|કોડ|વિશ્લેષણ|योजना|विश्लेषण|जटिल|रिसर्च)\\b").containsMatchIn(complexityText) ||
-   complexityText.length>1800
+  val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
   val providers=savedProviders
-  val maxTokens=if(complexTask)1400 else 480
-  // Short requests should not wait nearly a minute on a slow/unreachable provider
-  // before falling back. Complex work gets a larger generation window.
-  val readTimeoutMs=if(complexTask)40000 else 14000
-  val system="You are JARVIS, an Android-first mobile AI companion. Select an answer strategy suited to the task. For simple commands, answer directly and briefly. For complex work, reason carefully, structure the steps, check assumptions, and state blockers. Never claim an action succeeded unless its tool result confirms it. Write clean spoken sentences without Markdown."
+  val maxTokens=brain.maxOutputTokens
+  // Task-specific budgets keep short commands responsive while allowing bounded
+  // reasoning/research/visual tasks more time before provider fallback.
+  val readTimeoutMs=brain.readTimeoutMs
+  val system=brain.systemDirective
   val failures=mutableListOf<String>()
   fun tryLocal():String {
    val manager=QwenModelManager(c)
-   val model=manager.models.firstOrNull{it.id==localModelId} ?: error("Selected local Qwen model is not in the model catalog.")
+   val model=manager.models.firstOrNull { it.id==localModelId }
+    ?: error("Select a downloaded and tested local model in JARVIS AI Model Downloads.")
    val file=manager.file(model)
-   check(manager.valid(file,model)){"${model.title} is missing or incomplete. Open Download Models and download it again."}
+   check(manager.valid(file,model)) {
+    "${model.title} is not downloaded or is incomplete. Download the selected model before using JARVIS offline."
+   }
    val memoryInfo=android.app.ActivityManager.MemoryInfo()
    (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memoryInfo)
    check(manager.isSupported(model,memoryInfo.availMem)) {
-    val requiredGb = manager.requiredAvailableRam(model).toDouble() / (1024.0 * 1024.0 * 1024.0)
-    "Qwen3-4B needs about ${String.format(java.util.Locale.US, "%.1f", requiredGb)} GB of currently available RAM for a safe load attempt. Close background apps or use a cloud provider; the model stays safely stored."
+    val requiredGb=manager.requiredAvailableRam(model).toDouble()/(1024.0*1024.0*1024.0)
+    "${model.title} needs about ${String.format(java.util.Locale.US,"%.1f",requiredGb)} GB of currently available RAM. Close other apps and retry, or use a saved cloud AI provider. No smaller local model will be substituted."
    }
    val engine=OfflineAiEngine()
    try {
-    check(engine.loadModel(file, c)){"${model.title} could not load. Android may be under memory pressure; close other apps and retry."}
-    return engine.generate(prompt)
+    check(engine.loadModel(file,c)) {
+     "${model.title} could not load. Android may be under memory pressure; close other apps and retry."
+    }
+    val localSystem = if (brain.taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS || JarvisLocalScreenPrompt.containsScreenEvidence(prompt)) {
+     JarvisLocalScreenPrompt.systemDirective(prompt)
+    } else system
+    val localUserPrompt = if (brain.taskClass == JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS || JarvisLocalScreenPrompt.containsScreenEvidence(prompt)) {
+     JarvisLocalScreenPrompt.build(prompt)
+    } else prompt.take((1_700-system.length).coerceAtLeast(200))
+    val localPrompt="System: $localSystem\nUser: $localUserPrompt\nAssistant:"
+    val answer=engine.generate(localPrompt)
+    rememberLastUsed(c,"local_qwen",model.id)
+    return answer
    } finally { engine.unload() }
+  }
+  if (forceLocalOnly) {
+   check(localModelId != null) { "A tested local AI model must be selected for an explicitly local-only request." }
+   return tryLocal()
   }
   val online=hasValidatedInternet(c)
   if(!online) {
-   check(localModelId!=null) { "No internet connection and no downloaded local Qwen model is selected. Select Qwen in AI API Manager to use JARVIS offline." }
-   val answer=tryLocal()
-   rememberLastUsed(c,"local_qwen",localModelId)
-   return answer
+   check(localModelId!=null) { "No internet connection and no downloaded local AI model is selected. Download and test a local model to use JARVIS offline." }
+   return tryLocal()
   }
-  // Online: preserve the user's configured cloud order and insert local Qwen
-  // at the exact position selected in AI API Manager (0 = first, size = last).
-  // A removed/reordered cloud entry cannot make the insertion index out of range.
-  val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,localPriority(c,providers.size)) ?: -1
+  // API-first invariant: saved cloud providers are always tried in their saved
+  // order. The selected local model is the final fallback, regardless of task
+  // class or available RAM; offline requests can still use it immediately.
+  val deviceProfile = runCatching { JarvisRuntimeArbiter.profile(c) }.getOrNull()
+  val runtimeBudget = JarvisAdvancedCorePolicy.RuntimeBudget(
+   availableRamMb = ((deviceProfile?.availableRamMb ?: 0L).coerceAtMost(Int.MAX_VALUE.toLong())).toInt(),
+   networkAvailable = online,
+   localModelReady = localModelId != null,
+   offlineOnly = !online,
+   severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
+  )
+  val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
+  // Keep task classification for diagnostics/policy consistency, but API-first
+  // is authoritative: local AI always occupies the final fallback slot.
+  val selectedPriority = providers.size
+  val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,selectedPriority) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
   for(slot in 0 until total) {
    if(slot==localAt) {
     try {
-     val answer = tryLocal()
-     rememberLastUsed(c, "local_qwen", localModelId ?: "local")
-     return answer
+     return tryLocal()
     }
     catch(error:Exception) {
-     val detail="Local Qwen: "+(error.message ?: "model inference failed").take(220)
+     val detail="Local model: "+(error.message ?: "model inference failed").take(220)
      failures.add(detail)
-     if(!online) throw IllegalStateException("JARVIS is offline and local Qwen could not generate a reply. "+detail,error)
+     if(!online) throw IllegalStateException("JARVIS is offline and the selected local model could not generate a reply. "+detail,error)
     }
     continue
    }
@@ -164,9 +188,9 @@ object JarvisApiStore {
     val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=readTimeoutMs;doOutput=true;setRequestProperty("Content-Type","application/json")}
     connection=h
     val body=when(entry.provider.format){
-     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",0.5).put("maxOutputTokens",maxTokens))
+     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",brain.temperature).put("maxOutputTokens",maxTokens))
      "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",maxTokens).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
-     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",if(complexTask)0.25 else 0.5).put("max_tokens",maxTokens)
+     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",brain.temperature).put("max_tokens",maxTokens)
     }
     if(entry.provider.format=="anthropic"){h.setRequestProperty("x-api-key",entry.apiKey);h.setRequestProperty("anthropic-version","2023-06-01")}
     else if(entry.provider.format!="gemini") h.setRequestProperty("Authorization","Bearer "+entry.apiKey)

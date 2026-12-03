@@ -21,6 +21,12 @@ import java.util.Locale
 class ChatWorkMobileControlService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
+        if (!JarvisAccessibilityDisclosure.isAccepted(this)) {
+            // Do not use a sensitive Accessibility capability before the separate
+            // in-app disclosure has received affirmative user consent.
+            disableSelf()
+            return
+        }
         MobileControlServiceRegistry.service = this
         resumeInterruptedTaskAfterRestart()
     }
@@ -67,15 +73,74 @@ class ChatWorkMobileControlService : AccessibilityService() {
     private val screenshotCallbackExecutor = java.util.concurrent.Executor { command ->
         Thread(command, "JARVIS-screen-ocr").apply { isDaemon = true }.start()
     }
+    @Volatile private var lastScreenshotOcrStatus: String = "not requested"
 
     @Volatile private var lastForegroundPackage: String = ""
     @Volatile private var lastWindowEventAt: Long = 0L
+
+    // Monotonic screen-change signal for an active JARVIS task. The task loop
+    // can wait for a real UI transition instead of relying only on fixed sleeps.
+    @Volatile private var screenChangeGeneration: Long = 0L
+    @Volatile private var lastScreenChangePackage: String = ""
+    private val screenChangeMonitor = java.lang.Object()
+
+    data class ScreenChangeSnapshot(
+        val generation: Long,
+        val packageName: String,
+        val elapsedRealtime: Long
+    )
+
+    fun screenChangeSnapshot(): ScreenChangeSnapshot =
+        ScreenChangeSnapshot(
+            screenChangeGeneration,
+            lastScreenChangePackage,
+            android.os.SystemClock.elapsedRealtime()
+        )
+
+    /**
+     * Wait for a foreground-window/content transition. Accessibility events are
+     * the low-latency signal; callers must still re-read the live tree/OCR and
+     * verify the target state before acting. This is not a screenshot recorder.
+     */
+    fun awaitScreenChange(afterGeneration: Long, timeoutMs: Long = 1200L): ScreenChangeSnapshot {
+        synchronized(screenChangeMonitor) {
+            if (screenChangeGeneration <= afterGeneration && timeoutMs > 0L) {
+                runCatching { screenChangeMonitor.wait(timeoutMs.coerceAtMost(5000L)) }
+            }
+        }
+        return screenChangeSnapshot()
+    }
+
+    fun isForegroundPackage(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        val selected = findForegroundApplicationRoot() ?: return false
+        return try { selected.second == packageName } finally { selected.first.recycle() }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val packageNameFromEvent = event.packageName?.toString().orEmpty()
         if (packageNameFromEvent.isNotBlank()) lastForegroundPackage = packageNameFromEvent
         lastWindowEventAt = android.os.SystemClock.elapsedRealtime()
+
+        // Signal window, content and scroll changes to the running task loop.
+        // Do not retain screen text or screenshots; only a counter/package/time.
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> {
+                synchronized(screenChangeMonitor) {
+                    screenChangeGeneration += 1L
+                    lastScreenChangePackage = packageNameFromEvent
+                    screenChangeMonitor.notifyAll()
+                }
+            }
+        }
+
+        // Passive foreground changes are deliberately not treated as app
+        // preferences. Pattern learning is recorded by MobileActionEngine only
+        // after an explicit JARVIS app-selection request is independently verified.
     }
 
     override fun onInterrupt() {}
@@ -243,18 +308,66 @@ class ChatWorkMobileControlService : AccessibilityService() {
             lines.add("Active window bounds: [${windowBounds.left},${windowBounds.top},${windowBounds.right},${windowBounds.bottom}], size=${windowBounds.width()}x${windowBounds.height()}. Gesture coordinates must be normalized to this window.")
             lines.add("Screen labels are accessibility text only; video pixels, protected surfaces, and unlabeled custom views may not be readable.")
             collectVisibleNodes(root, lines, 0, maxNodes.coerceIn(1, 150))
-            if (lines.size <= 3) {
-                val ocr = if (Build.VERSION.SDK_INT >= 30 && !containsSensitiveNode(root)) {
-                    readForegroundScreenshotText()
-                } else null
-                if (!ocr.isNullOrBlank()) {
-                    lines.add("On-demand screen OCR (local, text only): " + ocr.take(5000))
-                } else {
-                    lines.add("The active screen exposes no readable accessibility labels; screenshot OCR was unavailable or skipped for privacy.")
-                }
+
+            // Combine the live accessibility tree with an on-demand screenshot OCR
+            // pass even when some labels exist. Many apps expose only partial trees:
+            // custom canvases, icon-only toolbars, image-based cards and WebViews can
+            // otherwise make JARVIS miss important visible context. Pixels are used
+            // transiently; only bounded OCR text is returned to the task planner.
+            val sensitiveScreen = containsSensitiveNode(root)
+            val ocr = if (Build.VERSION.SDK_INT >= 30 && !sensitiveScreen) {
+                readForegroundScreenshotText()
+            } else null
+            if (!ocr.isNullOrBlank()) {
+                lines.add("Visual screen text (local multilingual OCR): " + ocr.take(6500))
+            }
+            // Coarse on-device object categories supplement text and accessibility evidence.
+            val visualObjects = if (Build.VERSION.SDK_INT >= 30 && !sensitiveScreen) {
+                readForegroundScreenshotObjects()
+            } else null
+            if (!visualObjects.isNullOrBlank()) {
+                lines.add("Visual object cues (ML Kit categories + approximate screen regions; coarse labels only): " + visualObjects.take(2400))
+            }
+            when {
+                sensitiveScreen -> lines.add("Visual screenshot OCR skipped because this screen contains a password or accessibility-sensitive field. Accessibility labels only are available.")
+                !ocr.isNullOrBlank() -> lines.add("Visual screenshot OCR completed successfully using the local on-device recognizer.")
+                else -> lines.add("Visual screenshot OCR returned no text or could not capture the screen (status: " + lastScreenshotOcrStatus + "). Accessibility labels only are available; do not infer unseen pixels.")
             }
             lines.joinToString("\n").take(11000)
         } finally { root.recycle() }
+    }
+
+    @android.annotation.TargetApi(30)
+    private fun readForegroundScreenshotObjects(): String? {
+        val completed = CountDownLatch(1)
+        val output = AtomicReference<String?>()
+        try {
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                screenshotCallbackExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val hardware = screenshot.hardwareBuffer
+                        var bitmap: Bitmap? = null
+                        try {
+                            bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                            if (bitmap != null && !bitmap.isRecycled) {
+                                output.set(JarvisVisualSceneAnalyzer.describe(bitmap))
+                            }
+                        } catch (_: Exception) {
+                            output.set(null)
+                        } finally {
+                            bitmap?.let { if (!it.isRecycled) it.recycle() }
+                            runCatching { hardware.close() }
+                            completed.countDown()
+                        }
+                    }
+                    override fun onFailure(errorCode: Int) { completed.countDown() }
+                }
+            )
+            completed.await(7, TimeUnit.SECONDS)
+        } catch (_: Exception) { return null }
+        return output.get()
     }
 
     /** Avoid screenshot OCR whenever any visible password or accessibility-sensitive field exists. */
@@ -275,71 +388,71 @@ class ChatWorkMobileControlService : AccessibilityService() {
      */
     @android.annotation.TargetApi(30)
     private fun readForegroundScreenshotText(): String? {
-        if (Build.VERSION.SDK_INT < 30) return null
+        if (Build.VERSION.SDK_INT < 30) {
+            lastScreenshotOcrStatus = "Android 11 or newer is required for Accessibility screenshot capture"
+            return null
+        }
+        lastScreenshotOcrStatus = "screenshot capture requested"
         val completed = CountDownLatch(1)
         val output = AtomicReference<String?>()
         try {
-            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, screenshotCallbackExecutor,
+            takeScreenshot(
+                android.view.Display.DEFAULT_DISPLAY,
+                screenshotCallbackExecutor,
                 object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                        val hardware = screenshot.hardwareBuffer
+                        var bitmap: Bitmap? = null
                         try {
-                            val hardware = screenshot.hardwareBuffer
-                            var bitmap: Bitmap? = null
-                            try {
-                                bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
-                                if (bitmap != null) {
-                                    val preferredOcrLanguage = runCatching {
-                                        JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
-                                    }.getOrDefault("en")
-                                    when (JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage)) {
-                                        JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT -> {
-                                            try {
-                                                output.set(JarvisGujaratiOcr.recognize(this@ChatWorkMobileControlService, bitmap))
-                                            } finally {
-                                                if (!bitmap.isRecycled) bitmap.recycle()
-                                            }
-                                        }
-                                        JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT,
-                                        JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT -> {
-                                            val recognizer = if (
-                                                JarvisOcrLanguagePolicy.engineFor(preferredOcrLanguage) ==
-                                                JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT
-                                            ) {
-                                                com.google.mlkit.vision.text.TextRecognition.getClient(
-                                                    com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions.Builder().build()
-                                                )
-                                            } else {
-                                                com.google.mlkit.vision.text.TextRecognition.getClient(
-                                                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS
-                                                )
-                                            }
-                                            try {
-                                                val result = com.google.android.gms.tasks.Tasks.await(
-                                                    recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0)),
-                                                    2500, TimeUnit.MILLISECONDS
-                                                )
-                                                output.set(result.text.replace(Regex("\\s+"), " ").trim().take(5000))
-                                            } finally {
-                                                recognizer.close()
-                                                if (!bitmap.isRecycled) bitmap.recycle()
-                                            }
-                                        }
-                                    }
+                            bitmap = Bitmap.wrapHardwareBuffer(hardware, screenshot.colorSpace)
+                            if (bitmap != null && !bitmap.isRecycled) {
+                                val preferredLanguage = runCatching {
+                                    JarvisSettingsStore.read(this@ChatWorkMobileControlService).sttLanguage
+                                }.getOrDefault("en")
+                                val language = when (JarvisOcrLanguagePolicy.engineFor(preferredLanguage)) {
+                                    JarvisOcrLanguagePolicy.Engine.GUJARATI_TESSERACT ->
+                                        JarvisScreenOcr.Language.GUJARATI
+                                    JarvisOcrLanguagePolicy.Engine.DEVANAGARI_MLKIT ->
+                                        JarvisScreenOcr.Language.HINDI
+                                    JarvisOcrLanguagePolicy.Engine.LATIN_MLKIT ->
+                                        JarvisScreenOcr.Language.LATIN
                                 }
-                            } finally {
-                                hardware.close()
+                                // Route every screenshot OCR request through the shared
+                                // inference arbiter. This prevents the screenshot fallback
+                                // from bypassing the 6 GB device's OCR/ASR/E5/Qwen exclusion.
+                                val recognized = JarvisScreenOcr.recognize(
+                                    this@ChatWorkMobileControlService,
+                                    bitmap,
+                                    language
+                                )
+                                output.set(recognized)
+                                lastScreenshotOcrStatus = if (recognized.isNullOrBlank()) {
+                                    "screenshot captured; OCR found no readable text (language: " + preferredLanguage + ")"
+                                } else {
+                                    "OCR text extracted (language: " + preferredLanguage + ")"
+                                }
                             }
                         } catch (_: Exception) {
                             output.set(null)
-                        } finally { completed.countDown() }
+                        } finally {
+                            bitmap?.let { if (!it.isRecycled) it.recycle() }
+                            runCatching { hardware.close() }
+                            completed.countDown()
+                        }
                     }
 
                     override fun onFailure(errorCode: Int) {
+                        lastScreenshotOcrStatus = "Android screenshot capture failed with error code " + errorCode
                         completed.countDown()
                     }
-                })
-            completed.await(3, TimeUnit.SECONDS)
-        } catch (_: Exception) {
+                }
+            )
+            // Gujarati model initialization can take longer on first use. Keep
+            // this bounded, but allow the shared OCR dispatcher its full timeout.
+            val finished = completed.await(15, TimeUnit.SECONDS)
+            if (!finished) lastScreenshotOcrStatus = "screenshot/OCR callback timed out after 15 seconds"
+        } catch (error: Exception) {
+            lastScreenshotOcrStatus = "screenshot/OCR failed: " + error.javaClass.simpleName
             return null
         }
         return output.get()

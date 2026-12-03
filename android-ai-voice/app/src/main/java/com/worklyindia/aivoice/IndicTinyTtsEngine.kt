@@ -44,9 +44,11 @@ class IndicTinyTtsEngine private constructor(
     private val maleLengthScale: Float,
     private val timesteps: Int,
     private val temperature: Float,
-    private val pauseSamples: Int
+    private val pauseSamples: Int,
+    private val onClose: () -> Unit = {}
 ) : AutoCloseable {
     @Volatile private var activeTrack: AudioTrack? = null
+    @Volatile private var closed = false
 
     fun speak(text: String, voice: String = "female", speed: Float = 1.0f) {
         require(speed in 0.5f..2.0f) { "Speech speed must be between 0.5x and 2x." }
@@ -442,11 +444,18 @@ class IndicTinyTtsEngine private constructor(
 
     fun stop() { runCatching { activeTrack?.stop() } }
 
+    @Synchronized
     override fun close() {
-        stop()
-        encoder.close()
-        flow.close()
-        vocoder.close()
+        if (closed) return
+        closed = true
+        try {
+            stop()
+            encoder.close()
+            flow.close()
+            vocoder.close()
+        } finally {
+            onClose()
+        }
     }
 
     companion object {
@@ -487,12 +496,21 @@ class IndicTinyTtsEngine private constructor(
                 ?: voices.keys().asSequence().firstOrNull { it.startsWith(voicePrefix) && it.endsWith("_M") }
                 ?: throw IllegalStateException("Speaker IDs are missing from the model config.")
             val maleName = voices.keys().asSequence().firstOrNull { it.startsWith(voicePrefix) && it.endsWith("_M") } ?: femaleName
-            val env = OrtEnvironment.getEnvironment()
-            val options = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
-                setInterOpNumThreads(1)
+            check(JarvisRuntimeArbiter.acquireSpeech(context)) {
+                "Indic Tiny TTS is paused by the shared RAM/thermal budget. Close other local models and retry."
             }
+            var transferred = false
+            var options: OrtSession.SessionOptions? = null
+            var encoderSession: OrtSession? = null
+            var flowSession: OrtSession? = null
+            var vocoderSession: OrtSession? = null
             try {
+                val env = OrtEnvironment.getEnvironment()
+                val sessionOptions = OrtSession.SessionOptions().apply {
+                    setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(2, 4))
+                    setInterOpNumThreads(1)
+                }
+                options = sessionOptions
                 val base = File(directory, "onnx")
                 val encoderFile = File(base, "text_encoder.onnx")
                 val flowFile = File(base, "flow_decoder.onnx")
@@ -506,24 +524,32 @@ class IndicTinyTtsEngine private constructor(
                     check(file.isFile && file.length() > 1_000_000L) { "Indic Tiny TTS model file is missing: ${file.name}" }
                     check(sha256(file) == expected) { "Indic Tiny TTS checksum failed for ${file.name}. Delete this pack and download it again." }
                 }
-                val encoder = env.createSession(encoderFile.absolutePath, options)
-                val flow = env.createSession(flowFile.absolutePath, options)
-                val vocoder = env.createSession(vocoderFile.absolutePath, options)
+                encoderSession = env.createSession(encoderFile.absolutePath, sessionOptions)
+                flowSession = env.createSession(flowFile.absolutePath, sessionOptions)
+                vocoderSession = env.createSession(vocoderFile.absolutePath, sessionOptions)
                 val stats = config.getJSONArray("mel_stats")
                 val synthesis = config.getJSONObject("synthesis")
                 val scaleObject = synthesis.getJSONObject("length_scale")
                 val femaleScale = scaleObject.optDouble(femaleName, 1.0).toFloat()
                 val maleScale = scaleObject.optDouble(maleName, femaleScale.toDouble()).toFloat()
                 return IndicTinyTtsEngine(
-                    env, encoder, flow, vocoder, code,
+                    env, encoderSession ?: error("TTS encoder session missing."),
+                    flowSession ?: error("TTS flow session missing."),
+                    vocoderSession ?: error("TTS vocoder session missing."), code,
                     voices.getLong(femaleName), voices.getLong(maleName), ids.getLong("language"), ids.getJSONObject("styles").getLong("read"),
                     tokens, stats.getDouble(0).toFloat(), stats.getDouble(1).toFloat(), femaleScale, maleScale,
                     synthesis.optInt("n_timesteps", 4), synthesis.optDouble("temperature", 0.667).toFloat(),
-                    (synthesis.optDouble("sentence_pause_s", 0.15) * SAMPLE_RATE).toInt()
-                )
-            } catch (error: Exception) {
-                options.close()
+                    (synthesis.optDouble("sentence_pause_s", 0.15) * SAMPLE_RATE).toInt(),
+                    onClose = { JarvisRuntimeArbiter.releaseSpeech() }
+                ).also { transferred = true }
+            } catch (error: Throwable) {
+                runCatching { vocoderSession?.close() }
+                runCatching { flowSession?.close() }
+                runCatching { encoderSession?.close() }
                 throw error
+            } finally {
+                runCatching { options?.close() }
+                if (!transferred) JarvisRuntimeArbiter.releaseSpeech()
             }
         }
     }

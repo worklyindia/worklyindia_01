@@ -40,6 +40,18 @@ class VoiceRelayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val relayEnabled = getSharedPreferences(STATUS_PREFS, MODE_PRIVATE)
+            .getBoolean(RELAY_ENABLED_KEY, false)
+        if (!relayEnabled) {
+            val pairedToken = SecureDeviceTokenStore.read(this)
+            if (!pairedToken.isNullOrBlank()) Thread({
+                runCatching { VoiceRelayApi.setWorkerState(pairedToken, false, org.json.JSONArray()) }
+                runCatching { VoiceRelayApi.unregisterFcmToken(pairedToken) }
+            }, "ChatWork-relay-disable-stale-worker").start()
+            setStatus("Website voice relay is OFF. Enable it from ChatWork Settings after reviewing the data-use notice.")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         val token = SecureDeviceTokenStore.read(this)
         if (token.isNullOrBlank()) {
             setStatus("Phone server stopped: connect the owner account first.")
@@ -47,11 +59,6 @@ class VoiceRelayService : Service() {
             return START_NOT_STICKY
         }
         activeToken = token
-        // Community worker mode is automatic for every paired ChatWork install.
-        // The relay loop immediately publishes only models that are fully downloaded
-        // and have a working local inference adapter.
-        getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE)
-            .edit().putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, true).apply()
         val initialStatus = currentConnectionNotificationText()
         startForeground(NOTIFICATION_ID, buildNotification(initialStatus))
         registerNetworkCallback()
@@ -620,6 +627,8 @@ class VoiceRelayService : Service() {
         const val NOTIFICATION_ID = 6401
         const val STATUS_PREFS = "workly_ai_voice_status"
         const val STATUS_KEY = "server_status"
+        const val RELAY_ENABLED_KEY = "website_voice_relay_enabled"
+        const val RELAY_PRIVACY_MIGRATION_KEY = "relay_privacy_optin_migration_v1"
         const val LAST_POLL_KEY = "last_successful_relay_poll"
         const val EVENTS_KEY = "recent_activity_events"
         const val POLL_INTERVAL_MS = 1_000L

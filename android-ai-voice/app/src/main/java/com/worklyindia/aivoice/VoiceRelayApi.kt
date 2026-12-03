@@ -78,6 +78,13 @@ object VoiceRelayApi {
         }
     }
 
+    fun unregisterFcmToken(deviceToken: String) {
+        val result = post("unregister_fcm_token", JSONObject(), deviceToken = deviceToken)
+        if (result.statusCode !in 200..299) {
+            throw RelayApiException(result.statusCode, result.body.optString("error", "Could not unregister push notifications"))
+        }
+    }
+
     fun reportDiagnostic(deviceToken: String, eventType: String, message: String, detail: String = "", model: String = "") {
         val isError = eventType.contains("error", true) ||
             message.contains("failed", true) || message.contains("error", true) ||
@@ -87,14 +94,14 @@ object VoiceRelayApi {
             RegexOption.IGNORE_CASE
         )
         val reportedModel = model.takeIf { it.isNotBlank() } ?: modelPattern.find("$message $detail")?.value
+        // Do not upload free-form status/error text: platform exceptions can
+        // contain URLs, identifiers or user-provided values. Keep only a known model id.
         val metadata = JSONObject()
-            .put("message", message.take(300))
-            .put("detail", detail.take(300))
             .put("model", reportedModel ?: JSONObject.NULL)
         val values = JSONObject()
             .put("event_type", eventType.take(80))
             .put("error_type", if (isError) eventType.take(80) else JSONObject.NULL)
-            .put("error_message", if (isError) message.take(500) else JSONObject.NULL)
+            .put("error_message", JSONObject.NULL)
             .put("app_version", BuildConfig.VERSION_NAME)
             .put("android_version", android.os.Build.VERSION.RELEASE ?: "unknown")
             .put("device_model", (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).take(100))

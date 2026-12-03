@@ -199,11 +199,22 @@ export async function handleWorklyVoiceRelay(req: Request) {
       const device = await deviceFor(req);
       if (!device) return json({ error: "Device authentication failed" }, 401);
       const eventType = typeof body?.event_type === "string" ? body.event_type.trim().slice(0, 80) : "";
-      if (!eventType) return json({ error: "event_type is required" }, 400);
-      const metadata = body?.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? body.metadata : {};
-      if (JSON.stringify(metadata).length > 4_000) return json({ error: "Diagnostic metadata exceeds 4 KB" }, 413);
-      const errorType = typeof body?.error_type === "string" ? body.error_type.slice(0, 80) : null;
-      const errorMessage = typeof body?.error_message === "string" ? body.error_message.slice(0, 500) : null;
+      const allowedEventTypes = new Set(["Error / connection", "Website request", "Server status"]);
+      if (!allowedEventTypes.has(eventType)) return json({ error: "Unsupported diagnostic event type" }, 400);
+      const metadataInput = body?.metadata && typeof body.metadata === "object" && !Array.isArray(body.metadata) ? body.metadata : {};
+      const allowedMetadataKeys = new Set(["model", "language", "job_type", "duration_ms", "audio_bytes", "status_code"]);
+      const metadata = Object.fromEntries(Object.entries(metadataInput)
+        .filter(([key, value]) =>
+          allowedMetadataKeys.has(key) &&
+          ((typeof value === "string" && value.length <= 120) ||
+           (typeof value === "number" && Number.isFinite(value)) ||
+           typeof value === "boolean"))
+        .map(([key, value]) => [key, value]));
+      if (JSON.stringify(metadata).length > 1_000) return json({ error: "Diagnostic metadata exceeds 1 KB" }, 413);
+      const errorType = eventType === "Error / connection" ? eventType : null;
+      // Never persist free-form error text: exception messages may contain URLs,
+      // identifiers or user-provided content. Keep only a coarse error category.
+      const errorMessage = null;
       const jobId = typeof body?.job_id === "string" && /^[0-9a-f-]{36}$/i.test(body.job_id) ? body.job_id : null;
       const { data: linkedJob, error: linkedJobError } = jobId
         ? await db.from("workly_ai_voice_jobs")
@@ -377,6 +388,17 @@ export async function handleWorklyVoiceRelay(req: Request) {
         .is("revoked_at", null);
       if (error) throw error;
       return json({ registered: true });
+    }
+
+    if (action === "unregister_fcm_token") {
+      const device = await deviceFor(req);
+      if (!device) return json({ error: "Device authentication failed" }, 401);
+      const { error } = await db.from("workly_ai_voice_devices")
+        .update({ fcm_token: null, fcm_token_updated_at: null })
+        .eq("id", device.id)
+        .is("revoked_at", null);
+      if (error) throw error;
+      return json({ unregistered: true });
     }
 
     if (action === "create_job") {

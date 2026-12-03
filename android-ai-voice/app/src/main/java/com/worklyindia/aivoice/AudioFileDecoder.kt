@@ -103,25 +103,69 @@ object AudioFileDecoder {
         return mono
     }
 
+    /**
+     * Stateful linear resampler. MediaCodec returns many small output buffers;
+     * resampling each buffer from sample zero resets the phase and corrupts
+     * continuity at every codec-buffer boundary.
+     */
     private class FloatSamples {
         private var data = FloatArray(16_384)
         private var size = 0
+        private var inputFrames = 0L
+        private var nextSourcePosition = 0.0
+        private var previousSample: Float? = null
+        private var sourceRate: Int? = null
+
         fun appendResampledMono(input: FloatArray, inputRate: Int) {
             if (input.isEmpty() || inputRate <= 0) return
-            val outputCount = (input.size.toDouble() * TARGET_RATE / inputRate).roundToInt().coerceAtLeast(1)
-            ensure(size + outputCount)
-            for (i in 0 until outputCount) {
-                val sourcePosition = i.toDouble() * inputRate / TARGET_RATE
-                val left = sourcePosition.toInt().coerceIn(0, input.lastIndex)
-                val right = (left + 1).coerceAtMost(input.lastIndex)
-                val fraction = (sourcePosition - left).toFloat()
-                data[size++] = input[left] * (1f - fraction) + input[right] * fraction
+            val knownRate = sourceRate
+            require(knownRate == null || knownRate == inputRate) {
+                "Audio sample rate changed unexpectedly while decoding."
             }
-            require(size <= TARGET_RATE * 60 * 30) { "Audio exceeds the 30-minute offline limit." }
+            sourceRate = inputRate
+            val chunkStart = inputFrames
+            val chunkEnd = chunkStart + input.size
+            val step = inputRate.toDouble() / TARGET_RATE
+            while (nextSourcePosition + 1.0 < chunkEnd.toDouble()) {
+                val leftIndex = nextSourcePosition.toLong()
+                val rightIndex = leftIndex + 1L
+                val left = sampleAt(input, chunkStart, leftIndex)
+                val right = sampleAt(input, chunkStart, rightIndex)
+                val fraction = (nextSourcePosition - leftIndex).toFloat()
+                append(left * (1f - fraction) + right * fraction)
+                nextSourcePosition += step
+            }
+            inputFrames = chunkEnd
+            previousSample = input.last()
+            require(size <= TARGET_RATE * 60 * 30) {
+                "Audio exceeds the 30-minute offline limit."
+            }
         }
+
+        private fun sampleAt(input: FloatArray, chunkStart: Long, absoluteIndex: Long): Float {
+            val localIndex = absoluteIndex - chunkStart
+            return if (localIndex >= 0L && localIndex < input.size.toLong()) {
+                input[localIndex.toInt()]
+            } else if (localIndex == -1L) {
+                previousSample ?: input.first()
+            } else {
+                error("Audio resampler lost sample continuity.")
+            }
+        }
+
+        private fun append(value: Float) {
+            ensure(size + 1)
+            data[size++] = value.coerceIn(-1f, 1f)
+        }
+
         private fun ensure(required: Int) {
             if (required > data.size) data = data.copyOf(maxOf(required, data.size * 2))
         }
-        fun toArray(): FloatArray = data.copyOf(size)
+
+        fun toArray(): FloatArray {
+            val last = previousSample
+            if (last != null && nextSourcePosition < inputFrames.toDouble()) append(last)
+            return data.copyOf(size)
+        }
     }
 }

@@ -1,6 +1,8 @@
 package com.worklyindia.aivoice
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -18,7 +20,7 @@ import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Explicitly enqueued, unmetered-Wi-Fi model install with SHA-256 checks and a visible progress notification. */
+/** Explicitly enqueued, cellular-network-only model install with SHA-256 checks and a visible progress notification. */
 class JarvisSemanticModelDownloadWorker(
     context: Context,
     parameters: WorkerParameters
@@ -26,8 +28,15 @@ class JarvisSemanticModelDownloadWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
             setForeground(downloadForegroundInfo())
-            setProgress(workDataOf("progress" to 0, "stage" to "Downloading multilingual semantic model"))
-            JarvisSemanticModelManager.downloadAssets(applicationContext) { percent ->
+            val connectivity = applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val cellularNetwork = connectivity.allNetworks.firstOrNull { network ->
+                val capabilities = connectivity.getNetworkCapabilities(network)
+                capabilities != null &&
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            } ?: return@withContext Result.retry() // Keep waiting; do not fall back to Wi-Fi or fail the queued download.
+            setProgress(workDataOf("progress" to 0, "stage" to "Downloading multilingual semantic model over cellular data"))
+            JarvisSemanticModelManager.downloadAssets(applicationContext, cellularNetwork) { percent ->
                 setProgressAsync(workDataOf("progress" to percent, "stage" to "Downloading and verifying model"))
             }
             setProgress(workDataOf("progress" to 100, "stage" to "Model verified"))
@@ -52,7 +61,7 @@ class JarvisSemanticModelDownloadWorker(
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(applicationContext, channelId)
                 .setContentTitle("JARVIS Semantic Memory")
-                .setContentText("Downloading multilingual model on Wi-Fi")
+                .setContentText("Downloading multilingual model over mobile data only")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .build()
@@ -60,7 +69,7 @@ class JarvisSemanticModelDownloadWorker(
             @Suppress("DEPRECATION")
             Notification.Builder(applicationContext)
                 .setContentTitle("JARVIS Semantic Memory")
-                .setContentText("Downloading multilingual model on Wi-Fi")
+                .setContentText("Downloading multilingual model over mobile data only")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .build()
@@ -73,11 +82,14 @@ class JarvisSemanticModelDownloadWorker(
         private const val UNIQUE_WORK = "jarvis_semantic_e5_model_download"
 
         fun enqueue(context: Context) {
+            // WorkManager wakes on connectivity; the worker binds every HTTP
+            // request to an actual cellular Network, never the default Wi-Fi route.
             val request = OneTimeWorkRequestBuilder<JarvisSemanticModelDownloadWorker>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInputData(workDataOf("model" to "intfloat/multilingual-e5-small"))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+            // Replace a previously queued request so the newly selected network policy takes effect.
+            WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

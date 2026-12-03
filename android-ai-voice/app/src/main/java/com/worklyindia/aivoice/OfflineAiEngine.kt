@@ -7,7 +7,7 @@ import android.os.PowerManager
 import java.io.File
 
 /**
- * On-device Qwen GGUF inference through the pinned llama.cpp Android native build.
+ * On-device GGUF inference for supported local models through the pinned llama.cpp Android native build.
  * Call loadModel/generate from a background executor, never the Android main thread.
  */
 class OfflineAiEngine {
@@ -43,11 +43,23 @@ class OfflineAiEngine {
         // The weights are memory-mapped by llama.cpp (no mlock), so Android may
         // reclaim clean pages under pressure instead of pinning the whole model.
         runCatching { System.gc(); System.runFinalization() }
+        var reserved = false
         if (context != null) {
-            val failure = runtimeBudgetFailure(context)
+            val failure = runtimeBudgetFailure(context, file)
             check(failure == null) { failure ?: "Local model runtime budget is unavailable." }
+            check(JarvisRuntimeArbiter.acquireLocalLlm(context)) {
+                JarvisRuntimeArbiter.localLlmBudgetFailure(context)
+                    ?: "Another local inference runtime currently owns the memory budget."
+            }
+            reserved = true
         }
-        val loaded = nativeLoadModel(file.absolutePath)
+        val loaded = try {
+            nativeLoadModel(file.absolutePath)
+        } catch (failure: Throwable) {
+            if (reserved) JarvisRuntimeArbiter.finishLocalLlmLoad(false)
+            throw failure
+        }
+        if (reserved) JarvisRuntimeArbiter.finishLocalLlmLoad(loaded)
         loadedModelPath = if (loaded) file.absolutePath else null
         runtimeContext = if (loaded) context?.applicationContext else null
         loaded
@@ -57,24 +69,25 @@ class OfflineAiEngine {
         check(loadedModelPath != null) { "Load the offline AI model first." }
         require(prompt.isNotBlank()) { "Enter a message first." }
         runtimeContext?.let { context ->
-            val failure = runtimeBudgetFailure(context)
+            val failure = runtimeBudgetFailure(context, loadedModelPath?.let(::File))
             if (failure != null) {
                 // A loaded multi-GB model must not remain resident when Android
                 // reports low headroom or severe thermal pressure on a 6 GB phone.
                 runCatching { nativeUnloadModel() }
                 loadedModelPath = null
                 runtimeContext = null
+                JarvisRuntimeArbiter.releaseLocalLlm()
                 partialResponseListener = null
                 runCatching { System.gc(); System.runFinalization() }
                 throw IllegalStateException(
-                    "$failure The local Qwen model was unloaded to protect ChatWork and Android."
+                    "$failure The local AI model was unloaded to protect ChatWork and Android."
                 )
             }
         }
         partialResponseListener = onPartial
         try {
-            // Qwen3-4B needs enough generation room to finish its answer after prompt processing.
-            // The native engine uses a 1024-token context and enforces its own prompt bound.
+            // Keep a bounded generation budget so supported local models can finish short answers on mobile.
+            // The native engine uses a 1024-token context to limit memory pressure on mobile.
             val result = nativeGenerate(prompt.trim().take(1800), 192).trim()
             check(result.isNotEmpty()) { "The model returned an empty response. Try a shorter message or reload the model." }
             result
@@ -87,12 +100,13 @@ class OfflineAiEngine {
         if (loadedModelPath != null) nativeUnloadModel()
         loadedModelPath = null
         runtimeContext = null
+        JarvisRuntimeArbiter.releaseLocalLlm()
         // Let Android reclaim memory-mapped pages after the native model is freed.
         runCatching { System.gc() }
     }
 
     /** Runtime admission check for the currently loaded multi-GB local model. */
-    private fun runtimeBudgetFailure(context: Context): String? {
+    private fun runtimeBudgetFailure(context: Context, modelFile: File? = null): String? {
         val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             ?: return "Android memory information is unavailable."
         val memory = ActivityManager.MemoryInfo()
@@ -105,11 +119,7 @@ class OfflineAiEngine {
         val physicalRam = memory.totalMem.coerceAtLeast(0L)
         val minimumAvailable = if (
             physicalRam in (5L * 1024L * 1024L * 1024L)..(7L * 1024L * 1024L * 1024L)
-        ) {
-            1_280L * 1024L * 1024L
-        } else {
-            MIN_RUNTIME_FREE_RAM_BYTES
-        }
+        ) 1_280L * 1024L * 1024L else MIN_RUNTIME_FREE_RAM_BYTES
         if (memory.availMem < minimumAvailable) {
             val availableMb = memory.availMem / (1024L * 1024L)
             val requiredMb = minimumAvailable / (1024L * 1024L)

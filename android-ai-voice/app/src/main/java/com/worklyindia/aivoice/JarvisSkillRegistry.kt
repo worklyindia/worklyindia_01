@@ -8,6 +8,12 @@ package com.worklyindia.aivoice
  */
 enum class JarvisSkillRisk { READ_ONLY, REVERSIBLE, SENSITIVE, IRREVERSIBLE }
 
+interface JarvisSkillCatalog {
+    fun find(id: String): JarvisSkillDescriptor?
+    fun list(): List<JarvisSkillDescriptor>
+    fun allowed(id: String, grantedCapabilities: Set<String>): Boolean
+}
+
 data class JarvisSkillDescriptor(
     val id: String,
     val version: Int,
@@ -24,7 +30,7 @@ data class JarvisSkillDescriptor(
     }
 }
 
-class JarvisSkillRegistry {
+class JarvisSkillRegistry : JarvisSkillCatalog {
     private val skills = linkedMapOf<String, JarvisSkillDescriptor>()
 
     @Synchronized
@@ -41,13 +47,13 @@ class JarvisSkillRegistry {
     }
 
     @Synchronized
-    fun find(id: String): JarvisSkillDescriptor? = skills[id]
+    override fun find(id: String): JarvisSkillDescriptor? = skills[id]
 
     @Synchronized
-    fun list(): List<JarvisSkillDescriptor> = skills.values.toList()
+    override fun list(): List<JarvisSkillDescriptor> = skills.values.toList()
 
     @Synchronized
-    fun allowed(id: String, grantedCapabilities: Set<String>): Boolean {
+    override fun allowed(id: String, grantedCapabilities: Set<String>): Boolean {
         val skill = skills[id] ?: return false
         return grantedCapabilities.containsAll(skill.requiredCapabilities)
     }

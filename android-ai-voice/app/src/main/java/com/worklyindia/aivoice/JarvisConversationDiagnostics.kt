@@ -7,6 +7,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+import java.util.Locale
+import java.util.Date
+import java.util.TimeZone
+import java.text.SimpleDateFormat
 import java.util.concurrent.Executors
 
 /**
@@ -28,7 +32,28 @@ object JarvisConversationDiagnostics {
 
     fun action(context: Context, sessionId: String, command: String, result: String, provider: String, durationMs: Long, actionName: String = "mobile_action") =
         record(context, sessionId, "action", userText = command, aiReply = result, provider = provider,
-            actionName = actionName, actionStatus = "result_returned", durationMs = durationMs)
+            actionName = actionName, actionStatus = classifyActionResult(result), durationMs = durationMs)
+
+    /** A returned string is not proof of execution; only explicit verifier-backed results count. */
+    fun classifyActionResult(result: String): String {
+        val value = result.lowercase(Locale.ROOT)
+        return when {
+            ("independently verified" in value && ("done:" in value || "opened and foreground" in value)) ->
+                "verified_success"
+            "paused" in value || "cancelled" in value || "canceled" in value -> "paused"
+            "could not be independently verified" in value ||
+                "couldn't be independently verified" in value ||
+                "could not be verified" in value || "needs verification" in value -> "unverified"
+            listOf("couldn't", "could not", "failed", "not connected", "android blocked", "unavailable").any { it in value } ->
+                "failed"
+            listOf("opening", "started", "search khol raha", "khol raha hoon").any { it in value } ->
+                "started_unverified"
+            else -> "result_returned"
+        }
+    }
+
+    fun isVerifiedActionResult(result: String): Boolean =
+        classifyActionResult(result) == "verified_success"
 
     fun stage(context: Context, sessionId: String, name: String, durationMs: Long? = null) =
         record(context, sessionId, "stage", stage = name, durationMs = durationMs)
@@ -53,24 +78,29 @@ object JarvisConversationDiagnostics {
         durationMs: Long? = null
     ) {
         val app = context.applicationContext
+        // Diagnostics are disabled by default and may only be uploaded after an
+        // explicit user opt-in from the ChatWork privacy controls.
+        if (!JarvisPrivacyControls.isDiagnosticsSharingEnabled(app)) return
         val body = JSONObject()
             .put("session_id", sessionId)
             .put("event_type", eventType)
             .put("metadata", JSONObject()
                 .put("app_version", BuildConfig.VERSION_NAME)
                 .put("android_version", Build.VERSION.RELEASE)
-                .put("device_model", Build.MODEL.take(80)))
+                .put("device_model", Build.MODEL.take(80))
+                // Supabase timestamptz remains UTC; attach an explicit IST display time.
+                .put("timezone", "Asia/Kolkata")
+                .put("device_local_time_ist", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US)
+                    .apply { timeZone = TimeZone.getTimeZone("Asia/Kolkata") }
+                    .format(Date())))
         fun put(name: String, value: String?) {
             if (!value.isNullOrBlank()) body.put(name, sanitize(value).take(8000))
         }
-        put("user_text", userText)
-        put("ai_reply", aiReply)
         put("provider", provider)
         put("model", model)
         put("action_name", actionName)
         put("action_status", actionStatus)
         put("error_type", errorType)
-        put("error_message", errorMessage)
         put("stage", stage)
         if (durationMs != null) body.put("duration_ms", durationMs.coerceAtLeast(0))
         executor.execute {

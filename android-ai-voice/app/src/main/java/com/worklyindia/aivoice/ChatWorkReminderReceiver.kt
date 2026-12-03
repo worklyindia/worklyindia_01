@@ -8,7 +8,9 @@ import android.os.Build
 
 class ChatWorkReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        ) {
             rescheduleAfterBoot(context)
             return
         }
@@ -24,13 +26,7 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
                 do { add(field, 1) } while (timeInMillis <= System.currentTimeMillis())
             }.timeInMillis
             prefs.edit().putLong("reminder_at_$id", next).apply()
-            val nextIntent = Intent(context, ChatWorkReminderReceiver::class.java)
-                .putExtra("id", id).putExtra("title", title)
-            val nextPending = PendingIntent.getBroadcast(
-                context, id, nextIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager)
-                .setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, nextPending)
+            ChatWorkReminderScheduler.scheduleExisting(context, id, title, next)
         } else {
             val ids = prefs.getStringSet("reminder_ids", emptySet()).orEmpty().toMutableSet()
             ids.remove(id.toString())
@@ -63,7 +59,6 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences("chatwork_assistant_tools", Context.MODE_PRIVATE)
         val ids = prefs.getStringSet("reminder_ids", emptySet()).orEmpty()
         val remainingIds = ids.toMutableSet()
-        val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = System.currentTimeMillis()
         ids.forEach { rawId ->
             val id = rawId.toIntOrNull() ?: return@forEach
@@ -84,12 +79,7 @@ class ChatWorkReminderReceiver : BroadcastReceiver() {
                     .remove("reminder_repeat_$id").apply()
                 return@forEach
             }
-            val pending = PendingIntent.getBroadcast(
-                context, id,
-                Intent(context, ChatWorkReminderReceiver::class.java).putExtra("id", id).putExtra("title", title),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            ChatWorkReminderScheduler.scheduleExisting(context, id, title, at)
         }
         if (remainingIds != ids) prefs.edit().putStringSet("reminder_ids", remainingIds).apply()
     }

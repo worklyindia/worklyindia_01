@@ -66,6 +66,18 @@ internal object JarvisActionEvidenceVerifier {
         }
     }
 
+    /** Verify an exact discrete Android system value read back from its platform API. */
+    fun verifyIntegerState(expectedValue: Int, actualValue: Int?): Boolean? {
+        if (expectedValue < 0 || actualValue == null) return null
+        return expectedValue == actualValue
+    }
+
+    /** Clipboard writes are verified by reading back only the exact item JARVIS just wrote. */
+    fun verifyClipboardText(expectedText: String, actualText: String?): Boolean? {
+        if (expectedText.isEmpty() || actualText == null) return null
+        return actualText == expectedText
+    }
+
     /** A text-entry action is verified only when its exact value is visible in the active app. */
     fun verifyTypedText(expectedText: String, screen: String): Boolean? {
         if (JarvisAppStateVerifier.foregroundPackage(screen).isNullOrBlank()) return null

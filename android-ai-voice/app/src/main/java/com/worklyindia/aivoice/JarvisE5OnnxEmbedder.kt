@@ -2,6 +2,7 @@ package com.worklyindia.aivoice
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Network
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -43,17 +44,36 @@ class JarvisE5OnnxEmbedder(
         require(memory.availMem >= minimumAvailableRamBytes) {
             "Semantic model paused to protect RAM. Need at least ${minimumAvailableRamBytes / 1_000_000_000.0} GB free."
         }
-        environment = OrtEnvironment.getEnvironment()
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(2)
-            setInterOpNumThreads(1)
+        check(JarvisRuntimeArbiter.acquireEmbedding(appContext)) {
+            JarvisRuntimeArbiter.embeddingBudgetFailure(appContext)
+                ?: "Another local model currently owns the inference memory budget."
+        }
+        val createdEnvironment = try {
+            OrtEnvironment.getEnvironment()
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
+        }
+        environment = createdEnvironment
+        val options = try {
+            OrtSession.SessionOptions().apply {
+                setIntraOpNumThreads(2)
+                setInterOpNumThreads(1)
+            }
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
         }
         val createdSession = try {
             environment.createSession(modelFile.absolutePath, options)
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseEmbedding()
+            throw failure
         } finally {
             options.close()
         }
         session = createdSession
+        JarvisSemanticDiagnostics.modelLoaded(appContext)
     }
 
     override fun embed(text: String): FloatArray = embedPrefixed("passage: ", text)
@@ -61,6 +81,7 @@ class JarvisE5OnnxEmbedder(
     override fun embedQuery(text: String): FloatArray = embedPrefixed("query: ", text)
 
     private fun embedPrefixed(prefix: String, text: String): FloatArray {
+        val startedAt = System.nanoTime()
         require(text.isNotBlank()) { "Embedding text cannot be blank." }
         val pieces = NativeSentencePiece.encode(sentencePieceFile.absolutePath, prefix + text.take(6_000))
         // XLM-RoBERTa special token IDs: <s>=0, <pad>=1, </s>=2.
@@ -97,7 +118,9 @@ class JarvisE5OnnxEmbedder(
                 for (dimension in pooled.indices) pooled[dimension] /= count.toFloat()
                 val norm = sqrt(pooled.sumOf { it.toDouble() * it.toDouble() }).toFloat()
                 require(norm > 1e-8f && norm.isFinite()) { "E5 produced an invalid embedding." }
-                return FloatArray(pooled.size) { pooled[it] / norm }
+                val embedding = FloatArray(pooled.size) { pooled[it] / norm }
+                JarvisSemanticDiagnostics.embedding(appContext, prefix == "query: ", embedding.size, (System.nanoTime() - startedAt) / 1_000_000L)
+                return embedding
             }
         } finally {
             tensors.values.forEach { runCatching { it.close() } }
@@ -106,6 +129,7 @@ class JarvisE5OnnxEmbedder(
 
     override fun close() {
         runCatching { session.close() }
+        JarvisRuntimeArbiter.releaseEmbedding()
         // OrtEnvironment is process-shared; do not close the singleton.
     }
 }
@@ -132,16 +156,17 @@ object JarvisSemanticModelManager {
 
     fun enqueueDownload(context: Context) = JarvisSemanticModelDownloadWorker.enqueue(context)
 
-    internal fun downloadAssets(context: Context, progress: (Int) -> Unit = {}) {
+    internal fun downloadAssets(context: Context, network: Network, progress: (Int) -> Unit = {}) {
         val directory = File(context.filesDir, DIRECTORY).apply { mkdirs() }
-        downloadVerified(File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
+        downloadVerified(network, File(directory, MODEL_NAME), MODEL_URL, MODEL_SHA256, 450_000_000L, 500_000_000L) { fraction -> progress((fraction * 80f).toInt()) }
         progress(80)
-        downloadVerified(File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
+        downloadVerified(network, File(directory, SENTENCEPIECE_NAME), SENTENCEPIECE_URL, SENTENCEPIECE_SHA256, 4_500_000L, 6_000_000L) { fraction -> progress(80 + (fraction * 20f).toInt()) }
         verifiedMarker(context).writeText(MODEL_SHA256 + "\\n" + SENTENCEPIECE_SHA256)
         progress(100)
     }
 
     private fun downloadVerified(
+        network: Network,
         target: File,
         url: String,
         expectedSha: String,
@@ -152,7 +177,8 @@ object JarvisSemanticModelManager {
         if (isValid(target, expectedSha)) { onProgress(1f); return }
         val partial = File(target.parentFile, target.name + ".part")
         partial.delete()
-        val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        // Pin the HTTP request to the selected cellular transport, even if Wi-Fi is also active.
+        val connection = network.openConnection(java.net.URL(url)) as java.net.HttpURLConnection
         connection.connectTimeout = 30_000
         connection.readTimeout = 60_000
         connection.instanceFollowRedirects = true

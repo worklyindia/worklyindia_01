@@ -23,11 +23,20 @@ object OfflineSpeechEngineFactory {
     ): OfflineSpeechRecognizer {
         val pack = SpeechModelCatalog.indicConformer(language)
         check(isReady(context, pack)) { "${pack.title} (${pack.languageCode}) is not fully downloaded." }
+        check(JarvisRuntimeArbiter.acquireSpeech(context)) {
+            "Offline speech model is paused by the shared RAM/thermal budget. Close other local models and retry."
+        }
         val directory = packDirectory(context, pack)
-        return OfflineSpeechRecognizer.indicConformer(
-            File(directory, "${language.lowercase()}/model.int8.onnx"),
-            File(directory, "tokens.txt")
-        )
+        return try {
+            OfflineSpeechRecognizer.indicConformer(
+                File(directory, "${language.lowercase()}/model.int8.onnx"),
+                File(directory, "tokens.txt"),
+                onClose = { JarvisRuntimeArbiter.releaseSpeech() }
+            )
+        } catch (failure: Throwable) {
+            JarvisRuntimeArbiter.releaseSpeech()
+            throw failure
+        }
     }
 
     private fun packDirectory(context: Context, pack: SpeechModelCatalog.Pack): File {

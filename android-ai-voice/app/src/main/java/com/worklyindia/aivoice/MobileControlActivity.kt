@@ -19,10 +19,18 @@ class MobileControlActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisDistributionPolicy.allowsAccessibilityAutomation(BuildConfig.FLAVOR)) {
+            setContentView(TextView(this).apply {
+                text = "Full autonomous phone-screen control is disabled in the Play Store build. Android Accessibility automation is available only in the separately distributed Direct build after its in-app disclosure and your explicit permission."
+                textSize = 16f
+                setPadding(48, 48, 48, 48)
+            })
+            return
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(24, 24, 24, 24)
+            setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 24))
         }
         root.addView(TextView(this).apply {
             text = "JARVIS Mobile Control"
@@ -30,12 +38,14 @@ class MobileControlActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "Enable this service to let JARVIS open apps, find and tap visible controls, enter text in a focused field, and scroll. Screen content is inspected locally only when you give a command. You can turn this permission off anytime."
-            setPadding(0, 16, 0, 16)
+            setPadding(0, JarvisUiStyle.dp(this@MobileControlActivity, 16), 0, JarvisUiStyle.dp(this@MobileControlActivity, 16))
         })
         status = TextView(this).apply { setPadding(0, 8, 0, 16) }
         root.addView(status)
         button(root, "Enable / Review Accessibility permission") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            JarvisAccessibilityDisclosure.show(this) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
         }
         button(root, "Back") { performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK) }
         button(root, "Home") { performGlobal(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) }
@@ -53,16 +63,17 @@ class MobileControlActivity : Activity() {
         button(root, "Sound settings") { openSetting(Settings.ACTION_SOUND_SETTINGS) }
         button(root, "Location settings") { openSetting(Settings.ACTION_LOCATION_SOURCE_SETTINGS) }
         button(root, "Notification settings") { openSetting(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.EXTRA_APP_PACKAGE, packageName) }
-        button(root, "Accessibility settings") { openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+        button(root, "Accessibility settings") {
+            JarvisAccessibilityDisclosure.show(this) {
+                openSetting(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+        }
         button(root, "ChatWork app settings") {
             openSetting(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, data = android.net.Uri.parse("package:$packageName"))
         }
         button(root, "Launch an installed app") { showInstalledApps() }
         button(root, "Back to Assistant Tools") { finish() }
-        setContentView(android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        })
+        setContentView(JarvisUiStyle.scrollView(this, root))
         refreshStatus()
     }
 
@@ -72,43 +83,42 @@ class MobileControlActivity : Activity() {
     }
 
     private fun button(root: LinearLayout, label: String, action: () -> Unit) {
-        root.addView(Button(this).apply {
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply {
             text = label
-            isAllCaps = false
             setOnClickListener { action() }
-        })
+        }), JarvisUiStyle.buttonParams(this))
         val help = mobileControlHelp(label)
         if (help.isNotBlank()) root.addView(TextView(this).apply {
             text = help
-            textSize = 12f
-            setTextColor(0xFF666666.toInt())
-            setPadding(12, 0, 12, 12)
+            textSize = 14f
+            setLineSpacing(JarvisUiStyle.dp(this@MobileControlActivity, 2).toFloat(), 1f)
+            setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 12), 0, JarvisUiStyle.dp(this@MobileControlActivity, 12), JarvisUiStyle.dp(this@MobileControlActivity, 12))
         })
     }
 
     /** Explain each manual control in plain language, directly below its button. */
     private fun mobileControlHelp(label: String): String = when (label) {
-        "Enable / Review Accessibility permission" -> "Zaroori first step: Android Accessibility settings kholein, Installed apps/Downloaded apps mein ChatWork ya JARVIS Mobile Control chunein, service ON karein aur system warning ko review karke allow karein. Wapas aakar status connected check karein."
-        "Back" -> "Current app/page se ek screen pichhe jaata hai. Voice: “Back jao”."
-        "Home" -> "Phone ki Home screen kholta hai. Voice: “Home kholo”."
-        "Recent apps" -> "Recent apps overview kholta hai, jahan app switch kar sakte hain."
-        "Scroll screen down" -> "Current page ko neeche ki taraf scroll karta hai. Voice: “Neeche scroll karo”."
-        "Scroll screen up" -> "Current page ko upar ki taraf scroll karta hai. Voice: “Upar scroll karo”."
-        "Scroll screen left" -> "Horizontal list/page ko left taraf swipe karta hai."
-        "Scroll screen right" -> "Horizontal list/page ko right taraf swipe karta hai."
-        "Read visible screen labels" -> "Foreground app ke Accessibility labels padhta hai. Ye video ke pixels ya unlabeled images ko nahi dekh sakta."
-        "Tap a visible button or link" -> "Screen par dikh rahe button/link ka exact label type karein; JARVIS us visible control ko tap karne ki koshish karega."
-        "Enter text in focused field" -> "Pehle target app mein text box par tap karke focus karein. Yahan text likhein; JARVIS us focused field mein enter karega."
-        "Wi-Fi settings" -> "Android Wi-Fi settings kholta hai; network select/connect aap control karte hain."
-        "Bluetooth settings" -> "Bluetooth settings kholta hai; device pairing aap confirm karte hain."
-        "Display settings" -> "Brightness, display size aur screen-related Android settings kholta hai."
-        "Sound settings" -> "Ringtone, media aur notification volume ki Android settings kholta hai."
-        "Location settings" -> "Android Location settings kholta hai; location toggle aur app permissions yahan manage karein."
-        "Notification settings" -> "ChatWork ki Android notification settings kholta hai; notification categories aur permission yahan manage karein."
-        "Accessibility settings" -> "Android Accessibility settings par wapas jaakar JARVIS service ON/OFF ya review karein."
-        "ChatWork app settings" -> "ChatWork ki Android App Info screen kholta hai; permissions, battery aur app details yahan milti hain."
-        "Launch an installed app" -> "Installed apps ki list kholein; kisi app ko select karne par woh launch hoga."
-        "Back to Assistant Tools" -> "Assistant Tools page par wapas jaata hai."
+        "Enable / Review Accessibility permission" -> "Required first step: Open Android Accessibility settings, find ChatWork or JARVIS Mobile Control under Installed/Downloaded apps, turn the service ON, review the system warning, and allow access. Return here and check that the status is connected."
+        "Back" -> "Returns to the previous screen. Voice command: “Go back”."
+        "Home" -> "Opens the phone Home screen. Voice command: “Open Home”."
+        "Recent apps" -> "Opens the Recent apps overview so you can switch apps."
+        "Scroll screen down" -> "Scrolls the current page down. Voice command: “Scroll down”."
+        "Scroll screen up" -> "Scrolls the current page up. Voice command: “Scroll up”."
+        "Scroll screen left" -> "Swipes a horizontal list or page to the left."
+        "Scroll screen right" -> "Swipes a horizontal list or page to the right."
+        "Read visible screen labels" -> "Reads accessibility labels from the foreground app. It cannot interpret video pixels or unlabeled images."
+        "Tap a visible button or link" -> "Enter the exact label of a visible button or link. JARVIS will try to tap that visible control."
+        "Enter text in focused field" -> "First focus a text field in the target app. Enter text here and JARVIS will type it into that focused field."
+        "Wi-Fi settings" -> "Opens Android Wi-Fi settings. You choose and connect to the network."
+        "Bluetooth settings" -> "Opens Bluetooth settings. You confirm device pairing."
+        "Display settings" -> "Opens Android settings for brightness, display size, and screen options."
+        "Sound settings" -> "Opens Android sound settings for ringtone, media, and notification volume."
+        "Location settings" -> "Opens Android Location settings, where you manage the location toggle and app permissions."
+        "Notification settings" -> "Opens ChatWork notification settings, where you manage notification categories and permissions."
+        "Accessibility settings" -> "Returns to Android Accessibility settings, where you can review or turn the JARVIS service on or off."
+        "ChatWork app settings" -> "Opens ChatWork App Info, including permissions, battery settings, and app details."
+        "Launch an installed app" -> "Opens the installed apps list. Select an app to launch it."
+        "Back to Assistant Tools" -> "Returns to the Assistant Tools page."
         else -> ""
     }
 
@@ -147,7 +157,15 @@ class MobileControlActivity : Activity() {
     private fun horizontalScroll(toRight: Boolean) {
         val service = MobileControlServiceRegistry.service
         if (service == null) {
-            Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
+            val message = when {
+                !JarvisAccessibilityDisclosure.isAccepted(this) ->
+                    "Open Enable / Review Accessibility permission, accept the in-app explanation, then enable ChatWork in Android Accessibility settings."
+                !ChatWorkMobileControlService.enabled(this) ->
+                    "Enable ChatWork JARVIS Mobile Control in Android Settings > Accessibility."
+                else ->
+                    "Accessibility is enabled but JARVIS is not connected. Turn ChatWork Mobile Control off and on in Accessibility settings, then return here."
+            }
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             return
         }
         val sent = if (toRight) service.swipeScreen(0.15f, 0.5f, 0.85f, 0.5f, 420L)
@@ -161,15 +179,29 @@ class MobileControlActivity : Activity() {
             Toast.makeText(this, "Enable JARVIS Mobile Control in Accessibility settings first.", Toast.LENGTH_LONG).show()
             return
         }
-        val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse {
-            "Could not inspect the active screen: ${it.message ?: "accessibility read failed"}"
-        }
-        val body = TextView(this).apply { text = snapshot; setPadding(20, 16, 20, 16) }
-        AlertDialog.Builder(this).setTitle("Visible screen labels")
-            .setView(ScrollView(this).apply { addView(body) })
-            .setPositiveButton("Close", null).show()
+        val progress = AlertDialog.Builder(this)
+            .setTitle("Inspecting current screen")
+            .setMessage("Reading visible labels and local screenshot OCR…")
+            .setNegativeButton("Cancel", null)
+            .create()
+        progress.show()
+        Thread({
+            val snapshot = runCatching { service.describeActiveScreen(120) }.getOrElse { error ->
+                "Could not inspect the active screen: " + (error.message ?: "accessibility read failed")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.dismiss()
+                val body = JarvisUiStyle.styleBody(this, TextView(this).apply {
+                    text = snapshot
+                    setPadding(JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16), JarvisUiStyle.dp(this@MobileControlActivity, 20), JarvisUiStyle.dp(this@MobileControlActivity, 16))
+                })
+                AlertDialog.Builder(this).setTitle("Visible screen labels")
+                    .setView(JarvisUiStyle.scrollView(this, LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(body) }))
+                    .setPositiveButton("Close", null).show()
+            }
+        }, "JARVIS-manual-screen-inspection").start()
     }
-
     private fun tapVisibleControl() {
         val input = EditText(this).apply { hint = "Exact visible button or link label" }
         AlertDialog.Builder(this).setTitle("Tap visible control").setView(input)
@@ -205,8 +237,10 @@ class MobileControlActivity : Activity() {
             "Accessibility control: enabled and connected"
         } else if (ChatWorkMobileControlService.enabled(this)) {
             "Accessibility permission is enabled. Waiting for Android to connect the service."
+        } else if (!JarvisAccessibilityDisclosure.isAccepted(this)) {
+            "Accessibility control: not ready. Tap Enable / Review Accessibility permission, accept the explanation, then enable ChatWork in Android Accessibility settings."
         } else {
-            "Accessibility control: disabled"
+            "Accessibility control: disabled. Enable ChatWork JARVIS Mobile Control in Android Settings > Accessibility."
         }
     }
 

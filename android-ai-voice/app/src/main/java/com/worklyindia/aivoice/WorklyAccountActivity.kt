@@ -441,25 +441,25 @@ class WorklyAccountActivity : Activity() {
 
     private fun connectAndOpen(accessToken: String, refreshToken: String) {
         SecureDeviceTokenStore.saveAuthSession(this, accessToken, refreshToken)
+        // Re-consent account-scoped cloud sharing after every sign-in/account switch.
+        JarvisPrivacyControls.setApiVaultSyncEnabled(this, false)
+        JarvisPrivacyControls.setDiagnosticsSharingEnabled(this, false)
         val deviceToken = VoiceRelayApi.registerDevice(accessToken, WorkerDeviceMetrics.deviceDisplayName(this))
         SecureDeviceTokenStore.save(this, deviceToken)
-        // Automatically enable community-worker participation after pairing.
-        // The foreground service retries registration if the relay is unavailable.
+        // Account pairing registers this phone but never silently enables the
+        // background voice relay or community-worker processing.
+        getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false).apply()
         getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
-            .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, true).apply()
-        var workerSetupFailed = false
-        try {
-            val capabilities = VoiceWorkerCapabilityRegistry.downloadedRelayCapabilities(this)
-            VoiceRelayApi.setWorkerState(deviceToken, true, capabilities)
-        } catch (_: Exception) {
-            workerSetupFailed = true
-        }
+            .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, false).apply()
+        runCatching { VoiceRelayApi.setWorkerState(deviceToken, false, org.json.JSONArray()) }
+        runCatching { VoiceRelayApi.unregisterFcmToken(deviceToken) }
         runOnUiThread {
-            val relayIntent = Intent(this, VoiceRelayService::class.java)
-            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(relayIntent) else startService(relayIntent)
-            if (workerSetupFailed) {
-                android.widget.Toast.makeText(this, "Signed in. Community worker setup will retry automatically.", android.widget.Toast.LENGTH_LONG).show()
-            }
+            android.widget.Toast.makeText(
+                this,
+                "Signed in. Website voice relay is OFF; enable it in ChatWork Settings only if you want this phone to process website requests.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             finish()
         }

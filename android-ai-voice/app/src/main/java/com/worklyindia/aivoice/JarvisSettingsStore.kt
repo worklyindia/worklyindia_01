@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** Account-scoped settings; API keys are encrypted with Android Keystore. */
 object JarvisSettingsStore {
- data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE,val primaryLanguage:String = ttsLanguage)
+ data class Config(val provider:String,val apiKey:String,val sttLanguage:String,val ttsLanguage:String,val active:Boolean,val sttLanguages:List<String> = listOf(sttLanguage),val ttsLanguages:List<String> = listOf(ttsLanguage),val ttsModel:String = "itantra",val sttEngine:String = "offline",val ttsEngine:String = "offline",val wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,val wakeWordPhrase:String = WakeWordEngineFactory.WAKE_PHRASE,val primaryLanguage:String = ttsLanguage,val typingLanguage:String = "native")
  private const val PREFS="chatwork_jarvis_account_settings"; private const val ALIAS="chatwork_jarvis_api_key_v1"
  private fun scope(c:Context):String {
   val token=SecureDeviceTokenStore.readAccessToken(c)?:return "signed_in"
@@ -38,6 +38,8 @@ object JarvisSettingsStore {
   val stt=p.getString(k(c,"stt"),"hi")?:"hi";val tts=p.getString(k(c,"tts"),"hi")?:"hi"
   fun list(name:String,fallback:String):List<String> = runCatching { val a=JSONArray(p.getString(k(c,name),"[]")?:"[]");(0 until a.length()).map{a.getString(it)}.distinct() }.getOrDefault(emptyList()).ifEmpty{listOf(fallback)}
   val primary = p.getString(k(c,"primary_language"), tts)?.takeIf { it in TTS_CODES } ?: "hi"
+  val legacyTyping = p.getString(k(c,"typing_language"), "native")
+  val typing = when(legacyTyping) { "hi","gu","en" -> legacyTyping; "en" -> "en"; else -> when(primary) { "gu" -> "gu"; "en" -> "en"; else -> "hi" } }
   val savedWakeModel = p.getString(k(c,"wake_word_model"), null)
   val wakeModel = savedWakeModel?.takeIf { it in WakeWordEngineFactory.supportedModelIds() }
       ?: WakeWordEngineFactory.DEFAULT_MODEL_ID
@@ -49,9 +51,9 @@ object JarvisSettingsStore {
    p.edit().putString(k(c,"wake_word_phrase"), WakeWordEngineFactory.WAKE_PHRASE).commit()
    WakeWordEngineFactory.WAKE_PHRASE
   } else storedWakePhrase
-  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary)
+  return Config(provider,encrypted?.let{runCatching{decrypt(it)}.getOrNull()}.orEmpty(),stt,tts,p.getBoolean(k(c,"active"),false),list("stt_languages",stt),list("tts_languages",tts),p.getString(k(c,"tts_model"),"itantra")?: "itantra",p.getString(k(c,"stt_engine"),"offline")?: "offline",p.getString(k(c,"tts_engine"),"offline")?: "offline",wakeModel,savedWakePhrase,primary,typing)
  }
- fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi") {
+ fun save(c:Context,provider:String,key:String,sttLanguages:List<String>,ttsLanguages:List<String>,ttsModel:String = "itantra",sttEngine:String = "offline",ttsEngine:String = "offline",wakeWordModel:String = WakeWordEngineFactory.DEFAULT_MODEL_ID,primaryLanguage:String = "hi",typingLanguage:String = "native") {
   require(provider in setOf("groq","gemini"))
    require(ttsModel in setOf("itantra","indic","kokoro")) { "Unsupported JARVIS Text To Voice model." }
   require(sttEngine in setOf("offline","mobile") && ttsEngine in setOf("offline","mobile")) { "Unsupported mobile speech engine." }
@@ -59,12 +61,13 @@ object JarvisSettingsStore {
   require(sttLanguages.isNotEmpty() && sttLanguages.all{it in STT_CODES})
   require(ttsLanguages.isNotEmpty() && ttsLanguages.all{it in TTS_CODES})
   require(primaryLanguage in TTS_CODES) { "Choose Hindi, Gujarati or English as the primary voice language." }
+  require(typingLanguage in setOf("hi", "gu", "en")) { "Choose Hindi, Gujarati or English typing." }
   val old=read(c)
-  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded local Qwen model." }
+  require(key.isNotBlank() || (old.apiKey.isNotBlank() && old.provider==provider) || JarvisApiStore.entries(c).isNotEmpty() || selectedLocalQwenModel(c)!=null) { "Add an API key or select a downloaded and tested local AI model." }
   val stt=(listOf(primaryLanguage)+sttLanguages.filterNot{it==primaryLanguage}).distinct();val tts=(listOf(primaryLanguage)+ttsLanguages.filterNot{it==primaryLanguage}).distinct()
   val e=c.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit()
    .putString(k(c,"provider"),provider).putString(k(c,"stt"),stt.first()).putString(k(c,"tts"),tts.first()).putString(k(c,"primary_language"),primaryLanguage)
-   .putString(k(c,"stt_languages"),JSONArray(stt).toString()).putString(k(c,"tts_languages"),JSONArray(tts).toString()).putString(k(c,"tts_model"),ttsModel)
+   .putString(k(c,"stt_languages"),JSONArray(stt).toString()).putString(k(c,"tts_languages"),JSONArray(tts).toString()).putString(k(c,"tts_model"),ttsModel).putString(k(c,"typing_language"),typingLanguage)
    .putString(k(c,"stt_engine"),sttEngine).putString(k(c,"tts_engine"),ttsEngine).putString(k(c,"wake_word_model"),wakeWordModel)
   if(key.isNotBlank())e.putString(k(c,"key"),encrypt(key.trim()))
   check(e.commit()) { "Could not persist JARVIS settings to app storage." }
@@ -124,20 +127,30 @@ object JarvisSettingsStore {
  fun selectedLocalQwenModel(c:Context):String? = c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).getString("selected_qwen_model",null)
  fun setSelectedLocalQwenModel(c:Context,modelId:String?){
   if(modelId==null){c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().remove("selected_qwen_model").commit();return}
-  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local Qwen model."}
-  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local Qwen selection."}
+  require(QwenModelManager(c).models.any{it.id==modelId}){"Unsupported local AI model."}
+  check(c.getSharedPreferences("chatwork_jarvis_local_ai",Context.MODE_PRIVATE).edit().putString("selected_qwen_model",modelId).commit()){"Could not save local AI model selection."}
  }
  @Synchronized
  fun generateReply(c:Context,prompt:String,cfg:Config):String {
   val localId=selectedLocalQwenModel(c)
-  if(JarvisApiStore.entries(c).isNotEmpty() || localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
-  check(cfg.apiKey.isNotBlank()){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup."}
+  // Cloud API providers are the primary brain for all tasks, including explicit
+  // screen inspection. The selected local model remains the final fallback or
+  // offline route; OCR evidence alone never forces local-only inference.
+  // Prefer the configured API Manager provider chain. If it is empty, preserve
+  // the legacy Gemini/Groq API path even when a local model is selected; local AI
+  // is only the fallback after the configured cloud provider fails or is offline.
+  if(JarvisApiStore.entries(c).isNotEmpty()) return JarvisApiStore.generateReply(c,prompt,localId)
+  if(cfg.apiKey.isBlank()) {
+   check(localId!=null){"Save your ${cfg.provider.uppercase()} API key in JARVIS Setup, or select a downloaded local model."}
+   return JarvisApiStore.generateReply(c,prompt,localId)
+  }
   val gem=cfg.provider=="gemini"
   val providerId=if(gem)"gemini" else "groq"
   val cooldownPrefs=c.getSharedPreferences("chatwork_jarvis_api_manager",Context.MODE_PRIVATE)
   val cooldownUntil=cooldownPrefs.getLong("cooldown_"+providerId,0L)
-  check(cooldownUntil<=System.currentTimeMillis()) {
-   "${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire."
+  if(cooldownUntil>System.currentTimeMillis()) {
+   if(localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
+   error("${cfg.provider.uppercase()} is temporarily paused after a previous quota or service error. Use another saved provider or wait for its cooldown to expire.")
   }
   val url=if(gem)"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${cfg.apiKey}" else "https://api.groq.com/openai/v1/chat/completions"
   var h:HttpURLConnection?=null
@@ -172,6 +185,7 @@ object JarvisSettingsStore {
    val retryAfterSeconds=retryAfterHeader?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
    val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
    if(effectiveCooldown>0L) cooldownPrefs.edit().putLong("cooldown_"+providerId,System.currentTimeMillis()+effectiveCooldown).apply()
+   if(localId!=null) return JarvisApiStore.generateReply(c,prompt,localId)
    throw error
   }finally{h?.disconnect()}
  }

@@ -120,10 +120,22 @@ object JarvisAgentTeamManager {
             "Manager assigned ${assigned.size} specialist team(s). Preparing an execution checklist.", now, now)
         save(context, listOf(initial) + tasks(context))
         return try {
+            val localContext = listOf(
+                JarvisVoiceMemory.context(context, goal),
+                JarvisKnowledgeRetrieval.context(context, goal),
+                JarvisPersonalLearning.context(context),
+                JarvisSelfImprovement.context(context)
+            ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
             val planPrompt = """
 You are JARVIS Operations Manager. Delegate this task to the named specialist teams:
 ${assigned.joinToString("\n") { "- ${it.title}: ${it.purpose}" }}
-Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):\n${JarvisRoleRules.promptContext(context)}\nUser task: $goal
+Saved JARVIS roles and user-defined rules (follow user rules unless they conflict with mandatory safety/system constraints):
+${JarvisRoleRules.promptContext(context)}
+Relevant local memory and learning context (include personal memories only when the user's AI-context consent is enabled):
+$localContext
+Live Android capability and permission snapshot (sampled now; do not assume unavailable capabilities):
+${JarvisMobileCapabilitySnapshot.read(context)}
+User task: $goal
 Create at most 3 short, practical, independently checkable steps. Use the same language as the user.
 Do not claim anything has been executed. Identify any step needing permission, missing input, live web source or external account.
 Return only a numbered checklist, one step per line. No emojis or Markdown decoration.
@@ -161,10 +173,10 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
             "$statusLine $teamLabel. ${outcome.report.take(500)} Agent Team Manager mein poori report dekh sakte hain."
         } catch (error: Exception) {
-            JarvisErrorReporter.report(context, error, "agent_team_manager")
-            val message = error.message ?: error.javaClass.simpleName
-            updateStatus(context, id, "FAILED", "Manager failed: $message")
-            "Agent Manager ko kaam karte waqt dikkat aayi: $message"
+            val recovery = JarvisSelfHealing.recover(context, error, "agent_team_manager")
+            val message = recovery.userMessage
+            updateStatus(context, id, "NEEDS_USER", "Task safely paused for review. $message")
+            "Agent Manager ka task safely pause kar diya. $message"
         }
     }
 
@@ -204,11 +216,7 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
             return if (result == null) {
                 Outcome("NEEDS_USER", "Mobile Manager ko supported action nahi mila. Sirf essential blocker ya unclear target par user input chahiye.")
-            } else if (
-                result.contains("completed your requested task and verified", true) ||
-                result.contains("verified the result on screen", true) ||
-                result.contains("message send kar diya", true)
-            ) {
+            } else if (JarvisConversationDiagnostics.isVerifiedActionResult(result)) {
                 Outcome("COMPLETED", "Mobile Manager ne requested phone task execute karke result verify kiya: $result", 100, steps.indices.toSet())
             } else if (result.startsWith("Done:", true) && !result.contains("couldn't", true) && !result.contains("failed", true)) {
                 Outcome("AWAITING_VERIFICATION", "Mobile Manager action successful raha, lekin final screen evidence abhi confirm nahi hua: $result")
@@ -241,10 +249,18 @@ Return only a numbered checklist, one step per line. No emojis or Markdown decor
             }
         }
         val researchHandoff = research?.let { "Verified live research handoff:\n" + it.take(6500) }.orEmpty()
+        val localContext = listOf(
+            JarvisVoiceMemory.context(context, goal),
+            JarvisKnowledgeRetrieval.context(context, goal),
+            JarvisPersonalLearning.context(context),
+            JarvisSelfImprovement.context(context)
+        ).filter { it.isNotBlank() }.joinToString("\n").take(5_000)
         val specialistPrompt = """
             You are JARVIS Operations Manager coordinating these specialist roles:
             $specialistInstructions
             Original user task: $goal
+            Relevant local memory and learning context (personal memories are included only with explicit AI-context consent):
+            $localContext
             $researchHandoff
             Produce one consolidated, useful result in the user's language. Do the actual requested reasoning, not a plan to do it later.
             Keep it concise but complete. State real limitations or required user input. Do not invent completed actions, tool access, citations or verification.

@@ -135,3 +135,22 @@ PR #279 remains draft/open and is not merged. This audit does not authorize a me
 - **RAM guard:** the E5 runtime requires at least 1.2 GB currently available RAM before loading and releases its session on Android `TRIM_MEMORY_RUNNING_LOW`. If the model is absent or RAM is low, existing lexical retrieval remains the fallback. This threshold is conservative, not a measured guarantee for the user's handset.
 - **Remaining validation:** Android CI must compile the native SentencePiece/ONNX code and execute JVM tests. The 470 MB ONNX model plus its 5 MB SentencePiece tokenizer must then be downloaded on Wi-Fi and tested on the real 6 GB Android 16 device for SentencePiece/XLM-R tokenization parity, Hindi/Gujarati/English retrieval quality, latency, peak RSS, interaction with Qwen3 and thermal behavior. Until those checks pass, semantic code is implemented but device readiness is unverified.
 - **Remaining background/MCP work:** WorkManager journal recovery remains a 15-minute stale-task monitor, not a continuously autonomous supervisor. Add explicit task stop/resume UI, durable execution leases and lifecycle tests. MCP still needs a server trust/credential management UI, cancellation propagation and mock-server protocol tests.
+
+
+## Semantic memory model download and UI polish
+- Added a dedicated Download Model page for the multilingual E5 semantic retrieval model (approximately 475 MB plus tokenizer).
+- Users explicitly choose unmetered Wi-Fi or a metered-capable connected network (including mobile data); mobile-data downloads display a data-usage confirmation.
+- WorkManager applies the selected network constraint and replaces an older queued request when the user changes the policy. Model files remain SHA-256 verified before installation is accepted.
+- The page explains semantic retrieval benefits, local inference/privacy, storage requirements, and download progress/status.
+- Replaced the JARVIS chat Assistant Tools shortcut with the direct Download Model page. Assistant Tools remains available within its own workflows, with English UI/help copy; JARVIS Mobile Control help is English as well.
+- Light/dark rendering uses the existing day/night application themes and theme-default text colors for readable contrast. Physical Android 16 visual testing is still required.
+
+## Screen inspection and Android control follow-up — 2 December 2026
+
+- Traced the chat screen-inspection path from Hindi/Gujarati/English intent detection through \`MobileControlServiceRegistry\`, \`ChatWorkMobileControlService.describeActiveScreen()\`, foreground-window accessibility labels, Android 11+ screenshot capture, multilingual local OCR, and the local visual-analysis model.
+- Fixed the live chat prompt marker so the exact screen-evidence header emitted by \`OfflineAiChatActivity\` is recognized by \`JarvisLocalScreenPrompt\`. The local fallback now retains the captured screen text instead of treating it as an ordinary chat prompt. Added a regression assertion for this exact marker and its extracted evidence.
+- Screen-inspection prompts now include the saved Primary Conversation Language and Typing Letters settings. The local screen assistant is instructed to answer in the primary language and use the selected script for newly composed text, without transliterating exact on-screen labels.
+- Updated Mobile Control diagnostics so a missing service distinguishes the in-app explanation step, Android Accessibility enablement, and a service that is enabled but not connected.
+- Restored the earlier API-first screen-analysis routing: when the user explicitly asks JARVIS to inspect the current screen, captured screen evidence is passed to the configured AI provider chain. A downloaded local model remains the fallback/offline route, not a mandatory prerequisite. No separate cloud-screen toggle or new privacy settings were added.
+- Screen reading still depends on the Direct distribution flavor, acceptance of the in-app Accessibility explanation, and enabling ChatWork JARVIS Mobile Control in Android Accessibility settings. Android secure/protected screens and sensitive fields may prevent screenshot OCR; Android controls these restrictions.
+- **Verification status:** source changes and regression tests are committed on \`feat/jarvis-completion-code-pass\`. GitHub Actions has not produced a run for the latest commits; the last Android run is for an older commit and failed the Play Store merged-manifest gate. No latest-commit Android build, APK, or realme RMX3999 device pass is claimed.

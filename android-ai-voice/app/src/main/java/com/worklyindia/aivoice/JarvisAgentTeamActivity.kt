@@ -21,7 +21,7 @@ class JarvisAgentTeamActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(22, 22, 22, 22) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 20), JarvisUiStyle.dp(this@JarvisAgentTeamActivity, 24)) }
         root.addView(TextView(this).apply { text = "JARVIS Agent Team Manager"; textSize = 24f })
         root.addView(TextView(this).apply {
             text = "One manager assigns each task to a specialist team, tracks checklist progress and asks for final verification. A plan is not proof that the task was completed."
@@ -31,12 +31,12 @@ class JarvisAgentTeamActivity : Activity() {
             text = "Available teams:\n" + JarvisAgentTeamManager.teams.joinToString("\n") { "• " + it.title + " — " + it.manager }
             textSize = 13f; setPadding(0, 0, 0, 12)
         })
-        root.addView(Button(this).apply { text = "Create new Agent task"; isAllCaps = false; setOnClickListener { createTask() } })
-        root.addView(Button(this).apply { text = "Refresh task status"; isAllCaps = false; setOnClickListener { renderTasks() } })
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Create new Agent task"; setOnClickListener { createTask() } }), JarvisUiStyle.buttonParams(this))
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Refresh task status"; setOnClickListener { renderTasks() } }), JarvisUiStyle.buttonParams(this))
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) },
+        root.addView(ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(list) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        root.addView(Button(this).apply { text = "Back"; isAllCaps = false; setOnClickListener { finish() } })
+        root.addView(JarvisUiStyle.styleButton(this, Button(this).apply { text = "Back"; setOnClickListener { finish() } }), JarvisUiStyle.buttonParams(this))
         setContentView(root)
         renderTasks()
     }
@@ -74,7 +74,7 @@ class JarvisAgentTeamActivity : Activity() {
             val journalCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 16, 16, 16)
-                setBackgroundResource(android.R.drawable.dialog_holo_light_frame)
+                JarvisUiStyle.applyCardBackground(this@JarvisAgentTeamActivity, this)
             }
             journalCard.addView(TextView(this).apply {
                 text = "Phone Task Journal · ${journal.state.name.replace('_', ' ')}"
@@ -147,7 +147,7 @@ class JarvisAgentTeamActivity : Activity() {
                 text = "Updated: " + DateFormat.getDateTimeInstance().format(Date(task.updatedAt))
                 textSize = 11f
             })
-            card.addView(Button(this).apply {
+            card.addView(JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, Button(this).apply {
                 text = "Delete task"
                 isAllCaps = false
                 setOnClickListener {
@@ -160,10 +160,11 @@ class JarvisAgentTeamActivity : Activity() {
                             renderTasks()
                         }.show()
                 }
-            })
+            }), JarvisUiStyle.buttonParams(this@JarvisAgentTeamActivity))
             when (task.status) {
                 "AWAITING_APPROVAL", "NEEDS_REVIEW" -> card.addView(Button(this).apply {
-                    text = "Approve plan"; isAllCaps = false
+                    text = "Approve plan"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity)
                             .setTitle("Approve Agent plan?")
@@ -174,11 +175,13 @@ class JarvisAgentTeamActivity : Activity() {
                 })
                 "IN_PROGRESS" -> {
                     if (task.team == "Mobile Control Team") card.addView(Button(this).apply {
-                        text = "Run approved phone task"; isAllCaps = false
+                        text = "Run approved phone task"
+                        JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                         setOnClickListener { runApprovedMobileTask(task.id, task.goal) }
                     })
                     card.addView(Button(this).apply {
-                        text = "Mark next step complete"; isAllCaps = false
+                        text = "Mark next step complete"
+                        JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                         setOnClickListener {
                             JarvisAgentTeamManager.markNextStepDone(this@JarvisAgentTeamActivity, task.id)
                             renderTasks()
@@ -186,7 +189,8 @@ class JarvisAgentTeamActivity : Activity() {
                     })
                 }
                 "READY_FOR_VERIFICATION" -> card.addView(Button(this).apply {
-                    text = "Verify and complete"; isAllCaps = false
+                    text = "Verify and complete"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity).setTitle("Confirm task completion")
                             .setMessage("Have you checked the actual result and confirmed that the task is complete?")
@@ -198,7 +202,8 @@ class JarvisAgentTeamActivity : Activity() {
                     }
                 })
                 "AWAITING_VERIFICATION" -> card.addView(Button(this).apply {
-                    text = "I checked the phone — verify result"; isAllCaps = false
+                    text = "I checked the phone — verify result"
+                    JarvisUiStyle.styleButton(this@JarvisAgentTeamActivity, this)
                     setOnClickListener {
                         AlertDialog.Builder(this@JarvisAgentTeamActivity).setTitle("Verify phone action")
                             .setMessage("Did the requested action actually succeed on your phone?")

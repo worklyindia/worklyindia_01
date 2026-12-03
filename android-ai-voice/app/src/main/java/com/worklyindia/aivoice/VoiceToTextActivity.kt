@@ -197,11 +197,21 @@ class VoiceToTextActivity : Activity() {
         copyButton.isEnabled = false
         worker.execute {
             val modelStartedAt = SystemClock.elapsedRealtime()
+            var stage = "audio decoding"
+            var samples: FloatArray? = null
             try {
-                val samples = AudioFileDecoder.decode(this, uri)
-                check(samples.isNotEmpty()) { "The selected audio contains no decodable sound." }
+                val decodedSamples = AudioFileDecoder.decode(this, uri)
+                samples = decodedSamples
+                check(decodedSamples.isNotEmpty()) {
+                    "The selected audio could not be decoded. Try an MP3, WAV, M4A or AAC audio file."
+                }
+                check(decodedSamples.any { it.isFinite() && kotlin.math.abs(it) > 0.0001f }) {
+                    "The selected audio is silent or contains no usable speech signal."
+                }
+                stage = "offline speech model loading"
                 val engine = OfflineSpeechEngineFactory.openIndicConformer(this, language)
-                val transcript = try { engine.transcribe(samples) } finally { engine.close() }
+                stage = "speech recognition"
+                val transcript = try { engine.transcribe(decodedSamples) } finally { engine.close() }
                 if (transcript.isBlank()) throw IllegalStateException("No speech was detected in this audio.")
                 ModelUsageTracker.record(this, pack.id, pack.title, "stt", "App", modelStartedAt, samples.size, transcript.toByteArray().size.toLong())
                 runOnUiThread {
@@ -213,12 +223,18 @@ class VoiceToTextActivity : Activity() {
                     convertButton.text = "Convert Offline"
                 }
             } catch (error: Throwable) {
+                val detail = generateSequence(error) { it.cause }
+                    .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+                    .firstOrNull()
+                    ?: error.javaClass.simpleName
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    status.text = error.message ?: "Offline audio conversion failed."
+                    status.text = "Failed during $stage: $detail"
                     convertButton.isEnabled = OfflineSpeechEngineFactory.isReady(this, pack) && selectedAudio != null
-                    convertButton.text = "Convert Offline"
+                    convertButton.text = "Try Convert Again"
                 }
+            } finally {
+                samples?.fill(0f)
             }
         }
     }

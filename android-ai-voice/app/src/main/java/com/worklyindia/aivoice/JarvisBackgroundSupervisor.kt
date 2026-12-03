@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.os.Build
 import androidx.work.CoroutineWorker
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -29,22 +30,29 @@ class JarvisBackgroundSupervisor(
         return try {
             if (!isEnabled(applicationContext)) return Result.success()
             val task = JarvisAgentTaskManager.current(applicationContext)
-                ?: return Result.success()
-            val staleAfterMs = TimeUnit.MINUTES.toMillis(20)
-            val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
-            if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
-                val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
-                    applicationContext, task.id, task.updatedAt, staleAfterMs
-                )
-                if (recovered != null) {
-                    applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .edit()
-                        .putLong("last_recovered_at", System.currentTimeMillis())
-                        .putString("last_recovered_task", recovered.id)
-                        .apply()
-                    notifyPausedTask(recovered.id)
+            if (task != null) {
+                val staleAfterMs = TimeUnit.MINUTES.toMillis(10)
+                val stale = System.currentTimeMillis() - task.updatedAt >= staleAfterMs
+                if (task.state == JarvisAgentTaskManager.State.RUNNING && stale) {
+                    val recovered = JarvisAgentTaskManager.recoverInterruptedIfStale(
+                        applicationContext, task.id, task.updatedAt, staleAfterMs
+                    )
+                    if (recovered != null) {
+                        applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                            .edit()
+                            .putLong("last_recovered_at", System.currentTimeMillis())
+                            .putString("last_recovered_task", recovered.id)
+                            .apply()
+                    }
                 }
             }
+            // Re-check the journal after recovery; only opt-in, long-paused tasks can notify.
+            JarvisAgentTaskManager.current(applicationContext)?.let { current ->
+                JarvisProactiveAwareness.maybeNotifyPausedTask(applicationContext, current)
+            }
+            // Run daily/event awareness even when there is no active JARVIS task.
+            // Calendar access is read-only and only queried after explicit user opt-in + OS permission.
+            JarvisDailyAwareness.run(applicationContext)
             Result.success()
         } catch (_: IllegalStateException) {
             Result.retry()
@@ -53,41 +61,6 @@ class JarvisBackgroundSupervisor(
         }
     }
 
-
-    private fun notifyPausedTask(taskId: String) {
-        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = "jarvis_background_tasks"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(
-                channelId, "JARVIS background tasks", NotificationManager.IMPORTANCE_DEFAULT
-            ))
-        }
-        val intent = Intent(applicationContext, AssistantToolsActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val pending = PendingIntent.getActivity(
-            applicationContext, 9032, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(applicationContext, channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("JARVIS task paused safely")
-                .setContentText("Open Background Tasks to review and resume after checking the phone screen.")
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(applicationContext)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle("JARVIS task paused safely")
-                .setContentText("Open Background Tasks to review and resume after checking the phone screen.")
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .build()
-        }
-        manager.notify(9032, notification)
-    }
 
     companion object {
         private const val PREFS = "jarvis_background_supervisor"
@@ -108,8 +81,12 @@ class JarvisBackgroundSupervisor(
         }
 
         private fun enqueuePeriodic(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiresBatteryNotLow(true)
+                .build()
             val request = PeriodicWorkRequestBuilder<JarvisBackgroundSupervisor>(15, TimeUnit.MINUTES)
                 .setInitialDelay(15, TimeUnit.MINUTES)
+                .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK,

@@ -1,6 +1,9 @@
 package com.worklyindia.aivoice
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -12,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONArray
+import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,6 +29,7 @@ class SettingsActivity : Activity() {
     private val primary get() = if (dark) 0xFFE8EEF7.toInt() else 0xFF142033.toInt()
     private val secondary get() = if (dark) 0xFFB5C1D1.toInt() else 0xFF65748B.toInt()
     private lateinit var content: LinearLayout
+    private var pendingRelayEnable = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,18 +69,41 @@ class SettingsActivity : Activity() {
 
         val prefs = getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE)
         val tokenReady = !SecureDeviceTokenStore.read(this).isNullOrBlank()
+        val relayEnabled = prefs.getBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false)
         val status = prefs.getString(VoiceRelayService.STATUS_KEY, "Phone server has not reported a status yet.") ?: "Unknown"
         val heartbeat = prefs.getLong(VoiceRelayService.LAST_POLL_KEY, 0L)
-        val online = heartbeat > 0 && System.currentTimeMillis() - heartbeat < 60_000L && !status.contains("reconnect", true) && !status.contains("stopped", true)
+        val online = relayEnabled && heartbeat > 0 && System.currentTimeMillis() - heartbeat < 60_000L && !status.contains("reconnect", true) && !status.contains("stopped", true)
+
+        val relay = card()
+        relay.addView(label("Website voice relay", 19, primary, true))
+        relay.addView(label(
+            if (relayEnabled) "ON · This phone can receive website AI / speech jobs while the foreground service notification is active."
+            else "OFF · This phone is not polling for website jobs or processing website audio.",
+            14, if (relayEnabled) 0xFF22A06B.toInt() else secondary, true
+        ))
+        relay.addView(label(
+            "When enabled, Workly may send website-requested text or recorded audio to this phone. Speech is transcribed locally and the transcript is returned to Workly; generated speech is synthesized locally and uploaded. The relay does not record your microphone. Uses internet, battery and a visible foreground notification.",
+            12, secondary, false
+        ))
+        relay.addView(Button(this).apply {
+            text = if (relayEnabled) "Stop website voice relay" else "Review data use & enable relay"
+            isAllCaps = false
+            setOnClickListener {
+                if (relayEnabled) disableWebsiteRelay() else requestWebsiteRelayEnable(tokenReady)
+            }
+        })
 
         val connection = card()
         connection.addView(label("Workly India account", 19, primary, true))
         connection.addView(label(if (tokenReady) "✓ Secure account registration active" else "⚠ Sign-in required", 15, if (tokenReady) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true))
-        connection.addView(label("Connection: " + if (online) "Connected" else "Checking / reconnecting", 16, if (online) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true))
+        connection.addView(label(
+            "Connection: " + if (!relayEnabled) "Relay off" else if (online) "Connected" else "Checking / reconnecting",
+            16, if (!relayEnabled) secondary else if (online) 0xFF22A06B.toInt() else 0xFFD97706.toInt(), true
+        ))
         connection.addView(label(status, 14, secondary, false))
         connection.addView(label("Last successful relay check: " + if (heartbeat > 0) time(heartbeat) + " (" + age(heartbeat) + ")" else "Not recorded yet", 13, secondary, false))
         connection.addView(label("Transport: outbound HTTPS · Relay: Supabase · Poll interval: 1 second", 12, secondary, false))
-        connection.addView(label("Website setup: automatic. This phone uses the signed-in Workly India account; no pairing code is needed.", 13, secondary, false))
+        connection.addView(label("Website relay is optional and OFF by default. Enable it above only if you want this phone to process website AI / speech jobs.", 13, secondary, false))
         connection.addView(Button(this).apply {
             text = "Refresh connection status"; isAllCaps = false; setOnClickListener { render() }
         })
@@ -83,9 +111,9 @@ class SettingsActivity : Activity() {
         val diagnostics = card()
         diagnostics.addView(label("Connection checks", 19, primary, true))
         diagnostics.addView(checkLine("Workly account token", if (tokenReady) "Registered securely" else "Missing — sign in again", tokenReady))
-        diagnostics.addView(checkLine("Phone relay service", if (online) "Online / recent heartbeat" else "Not confirmed online", online))
+        diagnostics.addView(checkLine("Phone relay service", if (!relayEnabled) "Off — not polling or processing jobs" else if (online) "Online / recent heartbeat" else "Enabled, but not confirmed online", !relayEnabled || online))
         diagnostics.addView(checkLine("Website requests", "Requests appear below when received by this phone", true))
-        diagnostics.addView(checkLine("AI / speech processing", if (status.contains("failed", true) || status.contains("error", true)) status else "Ready when a website request arrives", !status.contains("failed", true) && !status.contains("error", true)))
+        diagnostics.addView(checkLine("AI / speech processing", if (!relayEnabled) "Disabled until you enable the relay" else if (status.contains("failed", true) || status.contains("error", true)) status else "Ready when a website request arrives", !relayEnabled || (!status.contains("failed", true) && !status.contains("error", true))))
         diagnostics.addView(label("If a request fails, open its entry below for the recorded error message and time. Share that detail with support; never share account tokens.", 12, secondary, false))
 
         val history = card()
@@ -114,11 +142,98 @@ class SettingsActivity : Activity() {
                 prefs.edit().remove(VoiceRelayService.EVENTS_KEY).apply(); render()
             }
         })
-        content.addView(connection)
-        content.addView(diagnostics)
-        content.addView(history)
         content.addView(label("Privacy & reliability", 17, primary, true))
-        content.addView(label("Only connection and request status/error summaries are kept on this device for this activity list. The list automatically shows the most recent hour. Android can restrict background services; keep ChatWork open if the phone server disconnects.", 12, secondary, false))
+        content.addView(label("Website relay is OFF by default. When enabled, it receives website-requested text/audio jobs and returns local model results to Workly. You can stop it here at any time. A local activity history is kept for up to 24 hours; server-side relay history has a separate limited retention window.", 12, secondary, false))
+        content.addView(Button(this).apply {
+            text = "Open ChatWork Privacy Policy"
+            isAllCaps = false
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/chatwork-privacy.html"))) }
+            }
+        })
+        content.addView(Button(this).apply {
+            text = "Account & personal data deletion"
+            isAllCaps = false
+            setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://worklyindia.devs.surf/data-deletion"))) }
+            }
+        })
+    }
+
+    private fun requestWebsiteRelayEnable(tokenReady: Boolean) {
+        if (!tokenReady) {
+            android.widget.Toast.makeText(this, "Sign in to your Workly India account before enabling the website relay.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Enable Website Voice Relay?")
+            .setMessage(
+                "When enabled, ChatWork keeps a visible foreground service running and checks Workly for jobs requested from your signed-in website session. The phone may download recorded audio for local speech-to-text and return the transcript to Workly. It may also receive text for local AI/translation and upload locally generated speech audio. This does not turn on your microphone or record ambient audio. Job text/audio is exchanged with Workly's Supabase relay, and internet data, battery and a foreground notification are required.\n\nYou can stop the relay here at any time. Keep it OFF if you do not want this phone to process website requests."
+            )
+            .setNegativeButton("Keep Off", null)
+            .setPositiveButton("I understand — continue") { _, _ ->
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingRelayEnable = true
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_RELAY_NOTIFICATIONS)
+                } else enableWebsiteRelay()
+            }
+            .show()
+    }
+
+    private fun enableWebsiteRelay() {
+        if (SecureDeviceTokenStore.read(this).isNullOrBlank()) {
+            android.widget.Toast.makeText(this, "Sign in to Workly India before enabling the relay.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, true).apply()
+        getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, true).apply()
+        runCatching {
+            val intent = Intent(this, VoiceRelayService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            val deviceToken = SecureDeviceTokenStore.read(this)
+            if (!deviceToken.isNullOrBlank()) FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
+                Thread { runCatching { VoiceRelayApi.registerFcmToken(deviceToken, fcmToken) } }.start()
+            }
+        }.onFailure {
+            getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false).apply()
+            getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, false).apply()
+            android.widget.Toast.makeText(this, "Could not start website relay: " + (it.message ?: "Android service error"), android.widget.Toast.LENGTH_LONG).show()
+        }
+        render()
+    }
+
+    private fun disableWebsiteRelay() {
+        getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false).apply()
+        getSharedPreferences(VoiceWorkerCapabilityRegistry.WORKER_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(VoiceWorkerCapabilityRegistry.WORKER_ENABLED_KEY, false).apply()
+        stopService(Intent(this, VoiceRelayService::class.java))
+        val token = SecureDeviceTokenStore.read(this)
+        if (!token.isNullOrBlank()) Thread({
+            runCatching { VoiceRelayApi.setWorkerState(token, false, JSONArray()) }
+            runCatching { VoiceRelayApi.unregisterFcmToken(token) }
+        }, "ChatWork-relay-disable").start()
+        android.widget.Toast.makeText(this, "Website voice relay stopped. No new website jobs will be processed.", android.widget.Toast.LENGTH_LONG).show()
+        render()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_RELAY_NOTIFICATIONS) {
+            val shouldEnable = pendingRelayEnable
+            pendingRelayEnable = false
+            if (shouldEnable && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                enableWebsiteRelay()
+            } else if (shouldEnable) {
+                android.widget.Toast.makeText(this, "Notification permission is required to show the relay's foreground-service status. Relay remains OFF.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun readEvents(): List<JSONObject> {
@@ -156,4 +271,6 @@ class SettingsActivity : Activity() {
         return if (seconds < 60) "${seconds}s ago" else "${seconds / 60}m ago"
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    companion object { private const val REQUEST_RELAY_NOTIFICATIONS = 5201 }
 }

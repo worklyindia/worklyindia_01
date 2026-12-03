@@ -51,7 +51,7 @@ interface JarvisConfirmationGate {
 }
 
 class JarvisAgentLoop(
-    private val registry: JarvisSkillRegistry,
+    private val registry: JarvisSkillCatalog,
     private val planner: JarvisActionPlanner,
     private val executor: JarvisSkillExecutor,
     private val confirmation: JarvisConfirmationGate,
@@ -73,7 +73,9 @@ class JarvisAgentLoop(
         monotonicNowNanos: () -> Long = System::nanoTime
     ): JarvisAgentReport {
         require(maxDurationMs in 1L..3_600_000L) { "AgentLoop deadline must be between 1 ms and 60 minutes." }
-        if (userRequest.isBlank()) return JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Empty request.")
+        JarvisAdvancedCorePolicy.validateGoal(userRequest)?.let {
+            return JarvisAgentReport(JarvisAgentOutcome.BLOCKED, 0, it)
+        }
         val startedAtNanos = monotonicNowNanos()
         val maxDurationNanos = maxDurationMs * 1_000_000L
         var completed = 0
@@ -124,7 +126,7 @@ class JarvisAgentLoop(
             stoppedReport()?.let { return it }
             val safeReadOnly = action.risk == JarvisActionRisk.READ_ONLY &&
                 skill.risk == JarvisSkillRisk.READ_ONLY && !skill.requiresConfirmation
-            val maxAttempts = if (safeReadOnly && action.retryable) 2 else 1
+            val maxAttempts = if (JarvisAdvancedCorePolicy.mayRetryAfterFailure(safeReadOnly, action.retryable, sideEffectMayHaveOccurred = false)) 2 else 1
             var result: JarvisActionResult? = null
             var lastError: Exception? = null
             for (attempt in 1..maxAttempts) {
@@ -163,6 +165,16 @@ class JarvisAgentLoop(
             evidence += verified.evidence.take(500)
             stoppedReport()?.let { return it }
         }
-        return JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
+        stoppedReport()?.let { return it }
+        val remainingAction = try {
+            planner.nextAction(userRequest, evidence.toList())
+        } catch (error: Exception) {
+            return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed during final budget check: ${error.javaClass.simpleName}")
+        }
+        return if (remainingAction == null) {
+            JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
+        } else {
+            JarvisAgentReport(JarvisAgentOutcome.MAX_STEPS_REACHED, completed, "Action budget reached; task is not declared complete.")
+        }
     }
 }

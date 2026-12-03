@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.firebase.messaging.FirebaseMessaging
 import com.airbnb.lottie.LottieAnimationView
 
 /** ChatWork Home screen with the bundled JARVIS Lottie animation. */
@@ -35,24 +34,19 @@ class MainActivity : Activity() {
         }
 
         // Register this installation's push token after the owner device is paired.
-        // Restore the signed-in user's encrypted JARVIS API list before they open the assistant.
-        Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) } }.start()
-
-        val deviceToken = SecureDeviceTokenStore.read(this)
-        if (!deviceToken.isNullOrBlank()) {
-            FirebaseMessaging.getInstance().token.addOnSuccessListener { fcmToken ->
-                Thread {
-                    runCatching { VoiceRelayApi.registerFcmToken(deviceToken, fcmToken) }
-                }.start()
-            }
-        }
-
-        // Keep the website relay worker active; it is required for website voice processing.
-        val relayIntent = Intent(this, VoiceRelayService::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            startForegroundService(relayIntent)
-        } else {
-            startService(relayIntent)
+        // One-time privacy migration: older builds registered a relay worker and FCM token
+        // automatically after sign-in. New builds require explicit opt-in, so revoke old
+        // worker availability and push registration before any relay can be enabled.
+        val relayPrefs = getSharedPreferences(VoiceRelayService.STATUS_PREFS, MODE_PRIVATE)
+        if (!relayPrefs.getBoolean(VoiceRelayService.RELAY_PRIVACY_MIGRATION_KEY, false) &&
+            !relayPrefs.getBoolean(VoiceRelayService.RELAY_ENABLED_KEY, false)
+        ) {
+            relayPrefs.edit().putBoolean(VoiceRelayService.RELAY_PRIVACY_MIGRATION_KEY, true).apply()
+            val pairedDeviceToken = SecureDeviceTokenStore.read(this)
+            if (!pairedDeviceToken.isNullOrBlank()) Thread({
+                runCatching { VoiceRelayApi.setWorkerState(pairedDeviceToken, false, org.json.JSONArray()) }
+                runCatching { VoiceRelayApi.unregisterFcmToken(pairedDeviceToken) }
+            }, "ChatWork-relay-privacy-migration").start()
         }
 
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
