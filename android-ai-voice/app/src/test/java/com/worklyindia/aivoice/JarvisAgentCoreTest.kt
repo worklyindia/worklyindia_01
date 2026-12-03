@@ -246,7 +246,11 @@ class JarvisAgentCoreTest {
                 ("action_executed" to "rejected") to 1,
                 ("action_verified" to "verified") to 3
             ),
-            taskCount = 3
+            taskCount = 3,
+            durationTotals = mapOf(
+                "action_executed" to (4 to 2_000L),
+                "action_verified" to (3 to 900L)
+            )
         )
         assertEquals(3, summary.taskCount)
         assertEquals(5, summary.plannedActions)
@@ -255,6 +259,8 @@ class JarvisAgentCoreTest {
         assertEquals(3, summary.verifiedActions)
         assertEquals(1, summary.pendingVerificationCount)
         assertEquals(75, summary.verificationRatePercent)
+        assertEquals(500L, summary.averageExecutionDurationMs)
+        assertEquals(300L, summary.averageVerificationDurationMs)
     }
 
     @Test fun emptyTraceAnalyticsNeverDivideByZero() {
@@ -262,5 +268,7 @@ class JarvisAgentCoreTest {
         assertEquals(0, summary.taskCount)
         assertEquals(0, summary.pendingVerificationCount)
         assertEquals(0, summary.verificationRatePercent)
+        assertEquals(0L, summary.averageExecutionDurationMs)
+        assertEquals(0L, summary.averageVerificationDurationMs)
     }
 }
