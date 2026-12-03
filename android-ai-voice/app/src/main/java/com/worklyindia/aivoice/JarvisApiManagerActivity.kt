@@ -16,14 +16,13 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 
-/** Manage cloud API credentials and optional on-device local AI model selection. */
+/** Manage locally encrypted API credentials and optional on-device local AI model selection. */
 class JarvisApiManagerActivity:Activity(){
  private val ink get()=ChatWorkTheme.color(this,0xFF142033.toInt())
  private val muted get()=ChatWorkTheme.color(this,0xFF65748B.toInt())
  private val bg get()=ChatWorkTheme.color(this,0xFFF4F7FB.toInt())
  private val surface get()=ChatWorkTheme.color(this,0xFFFFFFFF.toInt())
  private lateinit var list:LinearLayout
- private var cloudReady=false
  private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);ChatWorkTheme.applyWindow(this);render()}
  private fun render(){
@@ -35,14 +34,10 @@ class JarvisApiManagerActivity:Activity(){
   val scroll=ScrollView(this);val content=LinearLayout(this).apply{orientation=1;setPadding(dp(16),dp(8),dp(16),dp(24))}
   scroll.addView(content);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   content.addView(TextView(this).apply{text="AI platforms & fallback";textSize=18f;setTextColor(ink);typeface=android.graphics.Typeface.DEFAULT_BOLD})
-  content.addView(TextView(this).apply{text="JARVIS tries your saved cloud APIs first, in the order shown. A selected downloaded local model (including Qwen or Gemma 4 E2B) stays as the final fallback and can be used when the phone is offline or every API fails.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
-  val vaultSyncEnabled = JarvisPrivacyControls.isApiVaultSyncEnabled(this)
-  content.addView(TextView(this).apply { text = if (vaultSyncEnabled) "Cloud API key backup: ON · Your saved API credentials sync with your Workly account." else "Cloud API key backup: OFF · API credentials stay encrypted on this phone and are not uploaded."; textSize=13f; setTextColor(if (vaultSyncEnabled) 0xFF16804A.toInt() else muted); setPadding(0,dp(4),0,dp(8)) })
-  content.addView(Button(this).apply { text="Manage cloud API key privacy"; isAllCaps=false; setOnClickListener { startActivity(Intent(this@JarvisApiManagerActivity, SettingsActivity::class.java)) } },LinearLayout.LayoutParams(-1,-2))
+  content.addView(TextView(this).apply{text="Your AI provider APIs are tried in the order shown. API keys and fallback order are saved only on this phone using Android Keystore encryption. A selected, tested local model stays as the final offline fallback.";textSize=13f;setTextColor(muted);setPadding(0,dp(6),0,dp(8))})
   content.addView(Button(this).apply{text="＋  Add API / Select local model";isAllCaps=false;setOnClickListener{showAddDialog()}},LinearLayout.LayoutParams(-1,-2))
   list=LinearLayout(this).apply{orientation=1};content.addView(list,LinearLayout.LayoutParams(-1,-2))
   refreshList();setContentView(root)
-  Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) }.onSuccess { cloudReady=true;runOnUiThread { refreshList() } }.onFailure { error -> cloudReady=false;runOnUiThread { Toast.makeText(this,error.message ?: "Could not restore saved APIs.",Toast.LENGTH_LONG).show();refreshList() } } }.start()
  }
  private fun refreshList(){
   list.removeAllViews()
@@ -79,7 +74,7 @@ class JarvisApiManagerActivity:Activity(){
     icon("↑","Move up",position>0){moveFallbackRow(rows,position,-1)}
     icon("↓","Move down",position<rows.lastIndex){moveFallbackRow(rows,position,1)}
     icon("✎","Edit API"){showAddDialog(item.provider.id,item.model,item.endpoint)}
-    icon("×","Delete API"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage(if (JarvisPrivacyControls.isApiVaultSyncEnabled(this)) "This API will be removed from your Workly cloud vault and this phone." else "Cloud sync is OFF, so this removes only the local copy. Any existing cloud copy remains until you delete it in Settings → Cloud API key backup & sync.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->Thread { runCatching { JarvisApiCloudSync.delete(this,item.id) }.onSuccess { runOnUiThread { refreshList();Toast.makeText(this,"API removed from your account.",Toast.LENGTH_SHORT).show() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Delete failed.",Toast.LENGTH_LONG).show() } } }.start()}.show()}
+    icon("×","Remove API from this phone"){AlertDialog.Builder(this).setTitle("Remove "+item.provider.label+"?").setMessage("This removes the locally encrypted API key and its fallback entry from this phone.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->JarvisApiStore.remove(this,item.id);refreshList();Toast.makeText(this,"API removed from this phone.",Toast.LENGTH_SHORT).show()}.show()}
     card.addView(actions)
    }
    val lp=LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(10);list.addView(card,lp)
@@ -90,7 +85,7 @@ class JarvisApiManagerActivity:Activity(){
   if(to !in rows.indices)return
   val reordered=rows.toMutableList()
   val moved=reordered.removeAt(from);reordered.add(to,moved)
-  // The local model is pinned to the end; only cloud API order is user-adjustable.
+  // The local model remains pinned last; provider order is persisted locally.
   if ("local" in reordered) {
    reordered.remove("local")
    reordered.add("local")
@@ -99,12 +94,8 @@ class JarvisApiManagerActivity:Activity(){
   if(localIndex>=0)JarvisApiStore.setLocalPriority(this,localIndex)
   val apiIds=reordered.filter{it.startsWith("api:")}.map{it.removePrefix("api:")}
   val byId=JarvisApiStore.entries(this).associateBy{it.id}
-  val orderedApis=apiIds.mapNotNull{byId[it]}
-  if(!cloudReady && orderedApis.isNotEmpty()){
-   Toast.makeText(this,"Wait until saved APIs finish restoring.",Toast.LENGTH_SHORT).show()
-   return
-  }
-  Thread { runCatching { if(orderedApis.isNotEmpty())JarvisApiCloudSync.reorder(this,orderedApis) }.onSuccess { runOnUiThread { refreshList() } }.onFailure { e -> runOnUiThread { Toast.makeText(this,e.message ?: "Could not update fallback order.",Toast.LENGTH_LONG).show();refreshList() } } }.start()
+  JarvisApiStore.replaceAll(this,apiIds.mapNotNull{byId[it]})
+  refreshList()
  }
  private fun showAddDialog(existingId:String?=null,modelValue:String?=null,endpointValue:String?=null){
   val providers=JarvisApiStore.catalog
@@ -209,13 +200,13 @@ class JarvisApiManagerActivity:Activity(){
     "https://api.cloudflare.com/client/v4/accounts/"+id+"/ai/v1/chat/completions"
    } else endpoint.text.toString().trim()
    val secret=key.text?.toString().orEmpty().trim().ifBlank { JarvisApiStore.entries(this).firstOrNull{it.provider.id==p.id}?.apiKey.orEmpty() }
-   if(!cloudReady){Toast.makeText(this,"Wait until your saved APIs finish restoring.",Toast.LENGTH_SHORT).show();return@setOnClickListener}
+
    if(secret.isBlank()){Toast.makeText(this,"Enter the API key first.",Toast.LENGTH_LONG).show();return@setOnClickListener}
    val saveButton=dialog.getButton(AlertDialog.BUTTON_POSITIVE)
    saveButton.isEnabled=false;saveButton.text="Testing API…"
    Thread { runCatching {
     val result=JarvisApiStore.testConnection(p.id,secret,model.text.toString(),resolvedEndpoint)
-    JarvisApiCloudSync.save(this,p.id,model.text.toString(),resolvedEndpoint,secret,run { val current=JarvisApiStore.entries(this);val index=current.indexOfFirst{it.provider.id==p.id};if(index>=0)index+1 else current.size+1 })
+    JarvisApiStore.save(this,p.id,secret,model.text.toString(),resolvedEndpoint)
     result
    }.onSuccess { result ->
     runOnUiThread{dialog.dismiss();refreshList();Toast.makeText(this,result+" · Saved securely.",Toast.LENGTH_LONG).show()}
@@ -223,8 +214,5 @@ class JarvisApiManagerActivity:Activity(){
    }.start()
   }}
   dialog.show()
- }
- private fun runCloudOrder(items:List<JarvisApiStore.Entry>){
-  Thread { runCatching{JarvisApiCloudSync.reorder(this,items)}.onSuccess{runOnUiThread{refreshList()}}.onFailure{e->runCatching{JarvisApiCloudSync.syncFromCloud(this)};runOnUiThread{refreshList();Toast.makeText(this,e.message?:"Could not update fallback priority.",Toast.LENGTH_LONG).show()}} }.start()
  }
 }
