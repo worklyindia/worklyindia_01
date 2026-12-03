@@ -71,3 +71,12 @@ Still required before claiming full screen control:
 ## Verification boundary
 
 This is a source-level audit and integration plan. It does not mean either upstream repository was cloned, that upstream code was copied, that Android Accessibility is already enabled, or that any APK/device test has passed.
+
+
+## 2026-12-03 Accessibility registration integration
+- Registered the existing `.ChatWorkMobileControlService` in `AndroidManifest.xml` with `BIND_ACCESSIBILITY_SERVICE`; did not create a second competing AccessibilityService.
+- Added `res/xml/jarvis_accessibility_service.xml` with bounded event types and declared window-content, gesture and screenshot capabilities required by existing methods.
+- Added user-visible service label/description resources.
+- Added a distribution-policy guard to `onServiceConnected()`: the Play Store flavor disables the service; Direct flavor still requires prior affirmative in-app disclosure and the user must separately enable it in Android settings.
+- Removed the temporary duplicate `JarvisAccessibilityService.kt` implementation.
+- Static source checks confirm manifest registration points to the existing service and both distribution/disclosure guards remain present. No Android build or physical-device verification is available yet.
