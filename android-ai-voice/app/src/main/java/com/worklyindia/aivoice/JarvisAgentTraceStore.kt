@@ -102,7 +102,7 @@ class JarvisAgentTraceStore(
             try {
                 db.execSQL(
                     "INSERT INTO agent_trace(trace_id,kind,skill_id,status,timestamp_ms,duration_ms) VALUES(?,?,?,?,?,?)",
-                    arrayOf(event.traceId, event.kind, event.skillId, event.status, event.timestampMs, event.durationMs.coerceIn(0L, 3_600_000L))
+                    arrayOf<Any?>(event.traceId, event.kind, event.skillId, event.status, event.timestampMs, event.durationMs.coerceIn(0L, 3_600_000L))
                 )
                 // Keep a strict local bound; old trace metadata is pruned first.
                 db.execSQL(
