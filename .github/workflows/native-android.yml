@@ -40,7 +40,7 @@ jobs:
     steps:
       - name: Checkout
         id: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Generate unique Android release version and metadata
         id: release-metadata
