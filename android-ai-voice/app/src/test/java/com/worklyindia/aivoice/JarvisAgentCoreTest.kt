@@ -204,7 +204,7 @@ class JarvisAgentCoreTest {
         ).run("private user request must not be traced")
 
         assertEquals(JarvisAgentOutcome.COMPLETED, report.outcome)
-        assertEquals(listOf("task_started", "action_planned", "action_executed", "action_verified"), events.map { it.kind })
+        assertEquals(listOf("task_started", "planner_completed", "action_planned", "action_executed", "action_verified"), events.map { it.kind })
         assertTrue(events.all { it.traceId.isNotBlank() && it.timestampMs > 0L })
         assertFalse(events.toString().contains("private"))
     }
