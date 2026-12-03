@@ -9,13 +9,11 @@ class JarvisPrivacyControlsTest {
     fun diagnosticSharingRequiresExplicitOptIn() {
         assertFalse(JarvisPrivacyControls.mayUploadDiagnostics(false))
         assertTrue(JarvisPrivacyControls.mayUploadDiagnostics(true))
-        assertFalse(JarvisPrivacyControls.maySyncApiVault(false))
-        assertFalse(JarvisPrivacyControls.maySyncApiVault(true))
     }
 
     @Test
-    fun apiVaultSyncIsDisabledForDeviceLocalStorage() {
+    fun apiVaultSyncIsAlwaysDisabledForDeviceLocalStorage() {
+        assertFalse(JarvisPrivacyControls.maySyncApiVault(false))
         assertFalse(JarvisPrivacyControls.maySyncApiVault(true))
-    }
     }
 }
