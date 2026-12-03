@@ -167,7 +167,7 @@ object JarvisApiStore {
    severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
-  if (!route.preferCloud) {
+  if (!route.fallbackAllowed) {
    check(localModelId != null) { route.reason }
    return tryLocal()
   }
