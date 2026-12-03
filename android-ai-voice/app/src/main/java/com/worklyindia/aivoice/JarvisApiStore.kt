@@ -93,18 +93,10 @@ object JarvisApiStore {
  @Synchronized
  fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false):String {
   val savedProviders=entries(c)
-  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."}
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
   val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
-  // Screen-derived evidence is private device data. Never send it to a remote
-  // provider, even when cloud APIs are configured or local inference fails.
-  if (JarvisLocalScreenPrompt.containsScreenEvidence(prompt)) {
-   check(localModelId != null) {
-    "Screen content is private and cannot be sent to cloud AI. Select a downloaded, tested local model to analyze it."
-   }
-   return tryLocal()
-  }
+  val containsScreenEvidence = JarvisLocalScreenPrompt.containsScreenEvidence(prompt)
   val providers=savedProviders
   val maxTokens=brain.maxOutputTokens
   // Task-specific budgets keep short commands responsive while allowing bounded
@@ -142,6 +134,17 @@ object JarvisApiStore {
     rememberLastUsed(c,"local_qwen",model.id)
     return answer
    } finally { engine.unload() }
+  }
+  // Screen-derived evidence is private device data. Never send it to a remote
+  // provider, even when cloud APIs are configured or local inference fails.
+  if (containsScreenEvidence) {
+   check(localModelId != null) {
+    "Screen content is private and cannot be sent to cloud AI. Select a downloaded, tested local model to analyze it."
+   }
+   return tryLocal()
+  }
+  check(savedProviders.isNotEmpty() || localModelId != null) {
+   "Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."
   }
   if (forceLocalOnly) {
    check(localModelId != null) { "A tested local AI model must be selected for an explicitly local-only request." }
