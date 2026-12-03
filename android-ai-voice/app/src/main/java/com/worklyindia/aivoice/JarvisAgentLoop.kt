@@ -155,7 +155,24 @@ class JarvisAgentLoop(
                     // Retrying is safe only because the planner explicitly marked
                     // this action read-only and retryable.
                 }
-                if (attempt < maxAttempts) Thread.sleep(180L * attempt)
+                if (attempt < maxAttempts) {
+                    var remainingDelayMs = 180L * attempt
+                    while (remainingDelayMs > 0L) {
+                        stoppedReport()?.let { return it }
+                        val sliceMs = minOf(25L, remainingDelayMs)
+                        try {
+                            Thread.sleep(sliceMs)
+                        } catch (interrupted: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            return JarvisAgentReport(
+                                JarvisAgentOutcome.CANCELLED,
+                                completed,
+                                "Retry wait interrupted; no further action was dispatched."
+                            )
+                        }
+                        remainingDelayMs -= sliceMs
+                    }
+                }
             }
             if (result == null) {
                 return JarvisAgentReport(
