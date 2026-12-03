@@ -55,7 +55,8 @@ class JarvisAgentLoop(
     private val planner: JarvisActionPlanner,
     private val executor: JarvisSkillExecutor,
     private val confirmation: JarvisConfirmationGate,
-    private val maxActions: Int = 8
+    private val maxActions: Int = 8,
+    private val traceSink: JarvisAgentTraceSink = JarvisAgentTraceSink.NONE
 ) {
     init {
         require(maxActions in 1..20) { "Agent loop must be bounded to 1..20 actions." }
@@ -88,6 +89,13 @@ class JarvisAgentLoop(
             }
             return null
         }
+        val traceId = java.util.UUID.randomUUID().toString()
+        fun trace(kind: String, skillId: String = "", status: String = "") {
+            // Trace failures must never change task execution. Only bounded metadata is recorded;
+            // prompts, action arguments, screen text and provider responses are never included.
+            runCatching { traceSink.record(JarvisAgentTraceEvent(traceId, kind, skillId, status, System.currentTimeMillis())) }
+        }
+        trace("task_started")
         val evidence = mutableListOf<String>()
         val seenKeys = mutableSetOf<String>()
 
@@ -104,6 +112,7 @@ class JarvisAgentLoop(
             } else {
                 JarvisAgentReport(JarvisAgentOutcome.FAILED, 0, "Planner produced no executable actions; task was not started.")
             }
+            trace("action_planned", action.skillId, action.risk.name)
             if (action.skillId.isBlank() || action.input.length > 4_000 ||
                 action.idempotencyKey.isBlank() || action.idempotencyKey.length > 160 ||
                 action.idempotencyKey.any { it.isISOControl() }) {
@@ -133,6 +142,7 @@ class JarvisAgentLoop(
                 try {
                     stoppedReport()?.let { return it }
                     val candidate = executor.execute(skill, action.input, action.idempotencyKey)
+                    trace("action_executed", skill.id, if (candidate.accepted) "accepted" else "rejected")
                     result = candidate
                     lastError = null
                     if (candidate.accepted || candidate.sideEffectMayHaveOccurred) break
@@ -161,6 +171,7 @@ class JarvisAgentLoop(
             if (!verified.verified) {
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Action was not verified. " + verified.evidence.take(300))
             }
+            trace("action_verified", skill.id, "verified")
             completed++
             evidence += verified.evidence.take(500)
             stoppedReport()?.let { return it }
