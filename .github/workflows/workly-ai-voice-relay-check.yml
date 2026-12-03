@@ -41,4 +41,5 @@ jobs:
         working-directory: supabase/functions/workly-ai-voice-relay
         run: deno check index.ts
       - name: Type-check unified voice parent and relay action routing
-        run: deno check supabase/functions/unified-voice/index.ts
+        working-directory: supabase/functions/workly-ai-voice-relay
+        run: deno check ../unified-voice/index.ts
