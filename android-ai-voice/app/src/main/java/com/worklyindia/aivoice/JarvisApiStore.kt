@@ -43,6 +43,7 @@ object JarvisApiStore {
   Provider("cohere","Cohere","https://api.cohere.com/compatibility/v1/chat/completions","command-r7b-12-2024"),
   Provider("custom","Custom OpenAI-compatible","https://example.com/v1/chat/completions","model-name")
  )
+ private val inferenceEngine: JarvisInferenceEngine = JarvisProviderInferenceEngine
  private const val PREF="chatwork_jarvis_api_manager"
  private const val ALIAS="chatwork_jarvis_api_manager_v1"
  private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
@@ -93,10 +94,11 @@ object JarvisApiStore {
  @Synchronized
  fun generateReply(c:Context,prompt:String,localModelId:String?=null,forceLocalOnly:Boolean=false):String {
   val savedProviders=entries(c)
-  check(savedProviders.isNotEmpty() || localModelId!=null){"Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."}
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
   val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
+  val containsScreenEvidence = JarvisLocalScreenPrompt.containsScreenEvidence(prompt)
+  val localOnlyVisualRequest = requiresLocalOnlyInference(brain.taskClass, containsScreenEvidence)
   val providers=savedProviders
   val maxTokens=brain.maxOutputTokens
   // Task-specific budgets keep short commands responsive while allowing bounded
@@ -135,6 +137,17 @@ object JarvisApiStore {
     return answer
    } finally { engine.unload() }
   }
+  // Screen-derived evidence is private device data. Never send it to a remote
+  // provider, even when cloud APIs are configured or local inference fails.
+  if (localOnlyVisualRequest) {
+   check(localModelId != null) {
+    "Screen content is private and cannot be sent to cloud AI. Select a downloaded, tested local model to analyze it."
+   }
+   return tryLocal()
+  }
+  check(savedProviders.isNotEmpty() || localModelId != null) {
+   "Add an AI API or select a downloaded and tested local model in JARVIS AI Model Downloads."
+  }
   if (forceLocalOnly) {
    check(localModelId != null) { "A tested local AI model must be selected for an explicitly local-only request." }
    return tryLocal()
@@ -156,8 +169,12 @@ object JarvisApiStore {
    severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
-  // Keep task classification for diagnostics/policy consistency, but API-first
-  // is authoritative: local AI always occupies the final fallback slot.
+  if (!route.fallbackAllowed) {
+   check(localModelId != null) { route.reason }
+   return tryLocal()
+  }
+  // Cloud requests retain the user's saved provider order; the selected local
+  // model remains the final fallback for non-screen prompts only.
   val selectedPriority = providers.size
   val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,selectedPriority) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
@@ -181,33 +198,20 @@ object JarvisApiStore {
     failures.add(entry.provider.label+": temporarily paused after a provider limit/error")
     continue
    }
-   var connection:java.net.HttpURLConnection?=null
    try {
-    val requestStartedAt=android.os.SystemClock.elapsedRealtime()
-    val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
-    val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=readTimeoutMs;doOutput=true;setRequestProperty("Content-Type","application/json")}
-    connection=h
-    val body=when(entry.provider.format){
-     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",brain.temperature).put("maxOutputTokens",maxTokens))
-     "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",maxTokens).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
-     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",brain.temperature).put("max_tokens",maxTokens)
-    }
-    if(entry.provider.format=="anthropic"){h.setRequestProperty("x-api-key",entry.apiKey);h.setRequestProperty("anthropic-version","2023-06-01")}
-    else if(entry.provider.format!="gemini") h.setRequestProperty("Authorization","Bearer "+entry.apiKey)
-    h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
-    val code=h.responseCode
-    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
-    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-    check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
-    val answer=when(entry.provider.format){
-     "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
-     "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
-     else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
-    }.trim()
-    check(answer.isNotBlank()){"Provider returned an empty response."}
-    rememberLatency(c,entry.provider.id,android.os.SystemClock.elapsedRealtime()-requestStartedAt)
+    val result = inferenceEngine.generate(
+     entry,
+     JarvisInferenceRequest(
+      prompt = prompt,
+      systemDirective = system,
+      temperature = brain.temperature,
+      maxOutputTokens = maxTokens,
+      readTimeoutMs = readTimeoutMs
+     )
+    )
+    rememberLatency(c,entry.provider.id,result.elapsedMs)
     rememberLastUsed(c, entry.provider.id, entry.model)
-    return answer
+    return result.text
    }catch(error:Exception){
     val detail=error.message.orEmpty()
     val lower=detail.lowercase(java.util.Locale.ROOT)
@@ -224,13 +228,12 @@ object JarvisApiStore {
      "timeout" in lower || "timed out" in lower -> 20_000L
      else -> 0L
     }
-    val retryAfterSeconds=connection?.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+    val retryAfterSeconds=(error as? JarvisProviderHttpException)?.retryAfterSeconds
     val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
     if(effectiveCooldown>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
      System.currentTimeMillis()+effectiveCooldown).apply()
     failures.add(entry.provider.label+": "+detail.take(180))
    }
-   finally{connection?.disconnect()}
   }
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
  }
