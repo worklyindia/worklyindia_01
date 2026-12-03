@@ -49,9 +49,6 @@ class MainActivity : Activity() {
             }, "ChatWork-relay-privacy-migration").start()
         }
 
-        // Restore the signed-in user's encrypted JARVIS API list before they open the assistant.
-        Thread { runCatching { JarvisApiCloudSync.syncFromCloud(this) } }.start()
-
         dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         ChatWorkTheme.applyWindow(this)
 
