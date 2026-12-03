@@ -181,33 +181,20 @@ object JarvisApiStore {
     failures.add(entry.provider.label+": temporarily paused after a provider limit/error")
     continue
    }
-   var connection:java.net.HttpURLConnection?=null
    try {
-    val requestStartedAt=android.os.SystemClock.elapsedRealtime()
-    val url=if(entry.provider.format=="gemini") URL(entry.endpoint.trimEnd('/')+"/"+entry.model+":generateContent?key="+java.net.URLEncoder.encode(entry.apiKey,"UTF-8")) else URL(entry.endpoint)
-    val h=(url.openConnection() as java.net.HttpURLConnection).apply{requestMethod="POST";connectTimeout=8000;readTimeout=readTimeoutMs;doOutput=true;setRequestProperty("Content-Type","application/json")}
-    connection=h
-    val body=when(entry.provider.format){
-     "gemini"->JSONObject().put("contents",JSONArray().put(JSONObject().put("role","user").put("parts",JSONArray().put(JSONObject().put("text",prompt.take(12000)))))).put("systemInstruction",JSONObject().put("parts",JSONArray().put(JSONObject().put("text",system)))).put("generationConfig",JSONObject().put("temperature",brain.temperature).put("maxOutputTokens",maxTokens))
-     "anthropic"->JSONObject().put("model",entry.model).put("max_tokens",maxTokens).put("system",system).put("messages",JSONArray().put(JSONObject().put("role","user").put("content",prompt.take(12000))))
-     else->JSONObject().put("model",entry.model).put("messages",JSONArray().put(JSONObject().put("role","system").put("content",system)).put(JSONObject().put("role","user").put("content",prompt.take(12000)))).put("temperature",brain.temperature).put("max_tokens",maxTokens)
-    }
-    if(entry.provider.format=="anthropic"){h.setRequestProperty("x-api-key",entry.apiKey);h.setRequestProperty("anthropic-version","2023-06-01")}
-    else if(entry.provider.format!="gemini") h.setRequestProperty("Authorization","Bearer "+entry.apiKey)
-    h.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}
-    val code=h.responseCode
-    val raw=(if(code in 200..299)h.inputStream else h.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
-    val json=runCatching{JSONObject(raw)}.getOrElse{JSONObject()}
-    check(code in 200..299){"HTTP $code: "+(json.optJSONObject("error")?.optString("message")?:json.optString("message","provider request failed"))}
-    val answer=when(entry.provider.format){
-     "gemini"->json.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")?.optJSONObject(0)?.optString("text").orEmpty()
-     "anthropic"->json.optJSONArray("content")?.optJSONObject(0)?.optString("text").orEmpty()
-     else->json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content").orEmpty()
-    }.trim()
-    check(answer.isNotBlank()){"Provider returned an empty response."}
-    rememberLatency(c,entry.provider.id,android.os.SystemClock.elapsedRealtime()-requestStartedAt)
+    val result = JarvisProviderInferenceEngine.generate(
+     entry,
+     JarvisInferenceRequest(
+      prompt = prompt,
+      systemDirective = system,
+      temperature = brain.temperature,
+      maxOutputTokens = maxTokens,
+      readTimeoutMs = readTimeoutMs
+     )
+    )
+    rememberLatency(c,entry.provider.id,result.elapsedMs)
     rememberLastUsed(c, entry.provider.id, entry.model)
-    return answer
+    return result.text
    }catch(error:Exception){
     val detail=error.message.orEmpty()
     val lower=detail.lowercase(java.util.Locale.ROOT)
@@ -224,13 +211,12 @@ object JarvisApiStore {
      "timeout" in lower || "timed out" in lower -> 20_000L
      else -> 0L
     }
-    val retryAfterSeconds=connection?.getHeaderField("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(1L,3600L)
+    val retryAfterSeconds=(error as? JarvisProviderHttpException)?.retryAfterSeconds
     val effectiveCooldown=retryAfterSeconds?.times(1000L) ?: cooldownMs
     if(effectiveCooldown>0L) prefs(c).edit().putLong("cooldown_"+entry.provider.id,
      System.currentTimeMillis()+effectiveCooldown).apply()
     failures.add(entry.provider.label+": "+detail.take(180))
    }
-   finally{connection?.disconnect()}
   }
   throw IllegalStateException("All fallback options failed. Attempts:\n"+failures.joinToString("\n"))
  }
