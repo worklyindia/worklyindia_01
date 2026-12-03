@@ -16,7 +16,8 @@ data class JarvisAgentTraceEvent(
     val kind: String,
     val skillId: String,
     val status: String,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val durationMs: Long = 0L
 )
 
 data class JarvisAgentTraceSummary(
@@ -24,7 +25,9 @@ data class JarvisAgentTraceSummary(
     val plannedActions: Int,
     val acceptedActions: Int,
     val rejectedActions: Int,
-    val verifiedActions: Int
+    val verifiedActions: Int,
+    val averageExecutionDurationMs: Long = 0L,
+    val averageVerificationDurationMs: Long = 0L
 ) {
     val pendingVerificationCount: Int get() = (acceptedActions - verifiedActions).coerceAtLeast(0)
     val verificationRatePercent: Int
@@ -34,7 +37,8 @@ data class JarvisAgentTraceSummary(
 /** Pure metadata aggregation; it cannot access prompts, screen text or action inputs. */
 internal fun summarizeJarvisAgentTraceCounts(
     counts: Map<Pair<String, String>, Int>,
-    taskCount: Int
+    taskCount: Int,
+    durationTotals: Map<String, Pair<Int, Long>> = emptyMap()
 ): JarvisAgentTraceSummary {
     fun count(kind: String, status: String? = null): Int =
         counts.filter { (key, _) -> key.first == kind && (status == null || key.second == status) }
@@ -44,7 +48,9 @@ internal fun summarizeJarvisAgentTraceCounts(
         plannedActions = count("action_planned"),
         acceptedActions = count("action_executed", "accepted"),
         rejectedActions = count("action_executed", "rejected"),
-        verifiedActions = count("action_verified")
+        verifiedActions = count("action_verified"),
+        averageExecutionDurationMs = durationTotals["action_executed"]?.let { if (it.first > 0) it.second / it.first else 0L } ?: 0L,
+        averageVerificationDurationMs = durationTotals["action_verified"]?.let { if (it.first > 0) it.second / it.first else 0L } ?: 0L
     )
 }
 
@@ -70,14 +76,15 @@ class JarvisAgentTraceStore(
                 kind TEXT NOT NULL,
                 skill_id TEXT NOT NULL,
                 status TEXT NOT NULL,
-                timestamp_ms INTEGER NOT NULL
+                timestamp_ms INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL DEFAULT 0
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX idx_agent_trace_time ON agent_trace(timestamp_ms)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Versioned migrations will be added only when the schema changes.
+        if (oldVersion < 2) db.execSQL("ALTER TABLE agent_trace ADD COLUMN duration_ms INTEGER NOT NULL DEFAULT 0")
     }
 
     override fun record(event: JarvisAgentTraceEvent) {
@@ -94,8 +101,8 @@ class JarvisAgentTraceStore(
             db.beginTransaction()
             try {
                 db.execSQL(
-                    "INSERT INTO agent_trace(trace_id,kind,skill_id,status,timestamp_ms) VALUES(?,?,?,?,?)",
-                    arrayOf(event.traceId, event.kind, event.skillId, event.status, event.timestampMs)
+                    "INSERT INTO agent_trace(trace_id,kind,skill_id,status,timestamp_ms,duration_ms) VALUES(?,?,?,?,?,?)",
+                    arrayOf(event.traceId, event.kind, event.skillId, event.status, event.timestampMs, event.durationMs.coerceIn(0L, 3_600_000L))
                 )
                 // Keep a strict local bound; old trace metadata is pruned first.
                 db.execSQL(
@@ -126,7 +133,14 @@ class JarvisAgentTraceStore(
             "SELECT COUNT(DISTINCT trace_id) FROM agent_trace WHERE kind='task_started'",
             null
         ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-        return summarizeJarvisAgentTraceCounts(grouped, tasks)
+        val durations = linkedMapOf<String, Pair<Int, Long>>()
+        db.rawQuery(
+            "SELECT kind, COUNT(*), COALESCE(SUM(duration_ms),0) FROM agent_trace WHERE duration_ms > 0 GROUP BY kind",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) durations[cursor.getString(0)] = cursor.getInt(1) to cursor.getLong(2)
+        }
+        return summarizeJarvisAgentTraceCounts(grouped, tasks, durations)
     }
 
     fun clear() {
@@ -140,7 +154,7 @@ class JarvisAgentTraceStore(
 
     private companion object {
         const val DATABASE_NAME = "jarvis_agent_traces.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
         const val MAX_EVENTS = 1_000
     }
 }
