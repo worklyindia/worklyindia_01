@@ -10,6 +10,12 @@ class JarvisPrivacyControlsTest {
         assertFalse(JarvisPrivacyControls.mayUploadDiagnostics(false))
         assertTrue(JarvisPrivacyControls.mayUploadDiagnostics(true))
         assertFalse(JarvisPrivacyControls.maySyncApiVault(false))
-        assertTrue(JarvisPrivacyControls.maySyncApiVault(true))
+        assertFalse(JarvisPrivacyControls.maySyncApiVault(true))
+    }
+
+    @Test
+    fun apiVaultSyncIsDisabledForDeviceLocalStorage() {
+        assertFalse(JarvisPrivacyControls.maySyncApiVault(true))
+    }
     }
 }
