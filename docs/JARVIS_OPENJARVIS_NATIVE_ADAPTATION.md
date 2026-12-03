@@ -1,59 +1,68 @@
-- Added a shared native `JarvisInferenceEngine` contract and wired the existing saved-provider fallback loop through its HTTPS implementation. Gemini, Anthropic, and OpenAI-compatible formats are dispatched through one adapter; Groq and Cloudflare use the OpenAI-compatible wire protocol.
-- Provider requests enforce HTTPS, disable redirects, cap response bodies at 1 MB, preserve bounded timeouts and provider cooldown/`Retry-After` handling, and retain the user's saved provider order.
-- Screen-derived evidence is fail-closed to on-device inference; it is never sent to a configured cloud provider, and the request stops with a clear explanation when no tested local model is selected.
-- The existing task classifier/model route policy now controls local-only versus cloud-eligible inference; local inference remains the final fallback for non-screen requests when selected.
 # OpenJarvis → ChatWork JARVIS Native Adaptation
 
 **Upstream:** https://github.com/open-jarvis/OpenJarvis  
 **Reviewed ref:** `main` (reviewed 2026-12-03)  
 **Upstream license:** Apache-2.0  
 **Target:** `android-ai-voice` native Kotlin runtime  
-**Status:** architecture audit + first trace primitive; not a full port.
+**Status:** native architecture adaptation; CI and physical-device verification pending.
 
 ## Decision
 
-Do not embed OpenJarvis's Python runtime, Ollama service, Rust extension, desktop UI, or host-side dependencies in the Android APK. The upstream project documents Python 3.11–3.13 and a host-oriented install flow. ChatWork targets Android 16 / API 36 and a 6 GB-class phone. Port the useful contracts into the existing native Kotlin runtime instead.
+Do not embed OpenJarvis's Python runtime, Ollama service, Rust extension, desktop UI, or host-side dependencies in the Android APK. The upstream project documents a host-oriented install flow. ChatWork targets Android 16 / API 36 and a 6 GB-class phone. Port useful contracts into the existing native Kotlin runtime instead.
 
-No upstream source files are copied in this change. This is an independent Android implementation inspired by the documented architecture. Keep the upstream Apache-2.0 license and attribution if any upstream code is copied in a future change; retain its NOTICE and applicable license notices.
+No upstream source files are copied in this change. This is an independent Android implementation inspired by the documented architecture. Keep the upstream Apache-2.0 license and attribution if upstream code is copied in a future change; retain applicable NOTICE and license notices.
 
-## Five-primitive mapping
+## Architecture mapping
 
-| OpenJarvis primitive | Existing ChatWork implementation | Native adaptation |
-|---|---|---|
-| Intelligence | `AssistantModelPolicy`, `QwenModelManager`, provider configuration and model smoke tests | Keep one capability-aware catalog. A model is usable only after checksum + real inference smoke test. |
-| Engine | Existing Gemini, Groq, Cloudflare and local Qwen paths | Keep provider-specific adapters. Do not add Ollama or a Python server to the phone. Normalize streaming, cancellation, timeouts and errors behind a Kotlin interface in a later pass. |
-| Agents | `JarvisAgentLoop`, task manager, agent teams | Keep bounded plan → execute → verify, cancellation, deadline, idempotency and stop-on-uncertain-side-effect. |
-| Tools | `JarvisSkillRegistry`, `JarvisSkillHandlerRegistry`, MCP bridge, Android accessibility/device handlers | Only registered native handlers; remote MCP metadata never grants permission. Sensitive actions require confirmation and local verification. |
-| Memory | Device-local conversation, personal and semantic SQLite stores | Preserve local-only storage and explicit memory consent. Keep raw screen text, audio, credentials and payment data out of memory. |
-| Learning / traces | Existing explicit pattern learning; no general execution trace sink in the reviewed AgentLoop | Add opt-in, metadata-only local SQLite traces. Never store prompts, action arguments, screen contents or provider output. |
+| OpenJarvis primitive | ChatWork implementation |
+|---|---|
+| Intelligence | `AssistantModelPolicy`, `QwenModelManager`, configured API providers and local model smoke tests |
+| Engine | `JarvisInferenceEngine` contract, native HTTPS provider adapter, and existing `OfflineAiEngine` local runtime |
+| Agents | `JarvisAgentLoop`, task manager, agent teams |
+| Tools | `JarvisSkillRegistry`, `JarvisSkillHandlerRegistry`, MCP bridge and Android accessibility/device handlers |
+| Memory | Device-local conversation, personal and semantic SQLite stores |
+| Traces / learning | Opt-in metadata-only trace sink and local SQLite analytics |
 
-## First implementation in this branch
+## Implemented in this branch
 
-- Added an optional `JarvisAgentTraceSink` to `JarvisAgentLoop`.
-- The loop emits task-start, action-planned, action-executed and action-verified metadata.
-- Added an app-private SQLite sink with an explicit opt-in callback, a hard 1,000-event retention bound and a clear operation.
-- Trace failures are isolated and must not change task execution.
-- No raw user text, tool input, screen content, audio, model output or secrets are recorded.
-- Tracing remains disabled unless the application supplies an enabled sink.
+### Native inference and provider routing
 
-## Android-specific constraints
+- Added a shared `JarvisInferenceEngine` interface and wired `JarvisApiStore` through its native HTTPS implementation.
+- Gemini uses its native `generateContent` request/response format.
+- Anthropic uses its Messages format.
+- Groq, Cloudflare Workers AI and other configured OpenAI-compatible endpoints use the shared chat-completions format.
+- Provider requests require HTTPS, disable redirects to prevent credential forwarding, use bounded timeouts and cap response bodies at 1 MB.
+- Provider cooldowns and `Retry-After` handling remain active. The user's saved provider order remains authoritative; measured latency does not silently reorder configured providers.
+- The existing task classifier/model route policy controls local-only versus cloud-eligible inference. A selected local model remains the final fallback for non-screen requests.
+- Visual-analysis requests and prompts containing screen-derived evidence are local-only. If no tested local model is selected, the request stops with an explicit explanation; screen/OCR content is never sent to cloud providers.
 
-1. AccessibilityService and Android system permissions remain the only device-control route; this framework does not bypass OS restrictions.
-2. Banking/secure windows, lock screen, protected content and OEM restrictions can block screen inspection or actions.
-3. Screen-bearing prompts must continue to use the selected local model and fail closed when unavailable; never silently route screenshots/OCR to a cloud provider.
-4. Use current available RAM, storage and thermal state, not the phone's advertised physical RAM, for local model admission.
-5. On 6 GB devices, serialize heavyweight LLM, ASR, TTS, OCR and embedding sessions through the existing runtime arbiter.
-6. External side effects (WhatsApp send, calls, purchases, settings changes) require exact-target checks, risk gating and independent verification. Never retry when a side effect may already have happened.
+### Agent reliability and trace analytics
 
-## Remaining integration work
+- Added optional metadata-only trace events to the bounded plan/execute/verify loop.
+- Added an app-private SQLite trace store with explicit opt-in, a strict 1,000-event retention bound, clear operation and versioned duration-column migration.
+- Analytics include task count, planned/accepted/rejected/verified actions, pending verification count, verification rate, average execution duration and average verification duration.
+- Planner, execution and verification timing uses monotonic elapsed time. Trace failures are isolated from task execution.
+- Read-only retry backoff checks cancellation/deadline in short intervals; interruption prevents another retry dispatch.
+- Tests cover trace privacy boundaries, failure isolation, analytics, latency aggregation, cancellation during retry backoff, provider protocol mapping and local-only visual routing.
 
-- Add a common Kotlin inference-engine contract and adapt each existing provider without changing current provider precedence.
-- Add a read-only capability/model registry view to JARVIS Setup; never show a provider as ready before a live health/smoke check.
-- Wire the trace store to the user's explicit Diagnostics/learning preference and provide a visible clear-traces control. Do not enable trace capture by default.
-- Extend trace analysis with bounded latency buckets and failure categories after adding timestamps around planner/executor calls. Do not train on private prompts or screen contents.
-- Add the common Kotlin inference-engine contract only alongside real adapters for Gemini, Groq, Cloudflare and the local runtime; do not introduce an unused abstraction or claim unified routing until each adapter is wired and smoke-tested.
-- Add tests for trace opt-in, retention, clear, trace-sink failure isolation and cancellation.
-- Run Android Gradle/JVM tests, both distribution-flavor manifest checks, APK build, then physical-device tests on RMX3999. CI success alone is not proof of phone-level functionality.
+## Privacy and Android constraints
+
+1. Screen-bearing prompts and visual-analysis tasks must use the selected local model and fail closed when unavailable; never silently route screenshots/OCR to cloud providers.
+2. Trace capture is disabled unless the application explicitly supplies an enabled sink. Traces never store prompts, action arguments, screen contents, audio, provider output or credentials.
+3. API credentials remain encrypted with Android Keystore-backed AES-GCM storage.
+4. AccessibilityService and Android system permissions remain the only device-control route; this framework does not bypass OS restrictions.
+5. Banking/secure windows, lock screen, protected content and OEM restrictions can block screen inspection or actions.
+6. Use current available RAM, storage and thermal state, not advertised physical RAM, for local model admission.
+7. Serialize heavyweight LLM, ASR, TTS, OCR and embedding sessions through the existing runtime arbiter.
+8. External side effects require exact-target checks, risk gating and independent verification. Never retry when a side effect may already have happened.
+
+## Remaining work
+
+- Add cancellation-aware streaming to provider requests and local inference where the existing UI contract supports it.
+- Add provider health/smoke-test readiness to the JARVIS Setup UI; do not show a provider as ready solely because credentials are saved.
+- Wire trace capture to the user's explicit Diagnostics preference and expose a visible clear-traces control. Keep capture disabled by default.
+- Complete Android Gradle/JVM tests, both distribution-flavor manifest checks and APK build; then physically test on RMX3999.
+- Verify real Gemini, Groq and Cloudflare credentials/endpoints with explicit user-owned API configuration; no live provider credentials are available in this code review.
 
 ## Verification boundary
 
