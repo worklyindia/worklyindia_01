@@ -1,3 +1,7 @@
+- Added a shared native `JarvisInferenceEngine` contract and wired the existing saved-provider fallback loop through its HTTPS implementation. Gemini, Anthropic, and OpenAI-compatible formats are dispatched through one adapter; Groq and Cloudflare use the OpenAI-compatible wire protocol.
+- Provider requests enforce HTTPS, disable redirects, cap response bodies at 1 MB, preserve bounded timeouts and provider cooldown/`Retry-After` handling, and retain the user's saved provider order.
+- Screen-derived evidence is fail-closed to on-device inference; it is never sent to a configured cloud provider, and the request stops with a clear explanation when no tested local model is selected.
+- The existing task classifier/model route policy now controls local-only versus cloud-eligible inference; local inference remains the final fallback for non-screen requests when selected.
 # OpenJarvis → ChatWork JARVIS Native Adaptation
 
 **Upstream:** https://github.com/open-jarvis/OpenJarvis  
