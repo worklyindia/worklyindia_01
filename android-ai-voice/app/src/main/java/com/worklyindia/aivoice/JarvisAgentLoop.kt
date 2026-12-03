@@ -90,10 +90,10 @@ class JarvisAgentLoop(
             return null
         }
         val traceId = java.util.UUID.randomUUID().toString()
-        fun trace(kind: String, skillId: String = "", status: String = "") {
+        fun trace(kind: String, skillId: String = "", status: String = "", durationMs: Long = 0L) {
             // Trace failures must never change task execution. Only bounded metadata is recorded;
             // prompts, action arguments, screen text and provider responses are never included.
-            runCatching { traceSink.record(JarvisAgentTraceEvent(traceId, kind, skillId, status, System.currentTimeMillis())) }
+            runCatching { traceSink.record(JarvisAgentTraceEvent(traceId, kind, skillId, status, System.currentTimeMillis(), durationMs.coerceIn(0L, 3_600_000L))) }
         }
         trace("task_started")
         val evidence = mutableListOf<String>()
@@ -101,11 +101,13 @@ class JarvisAgentLoop(
 
         repeat(maxActions) {
             stoppedReport()?.let { return it }
+            val planningStartedAt = System.nanoTime()
             val action = try {
                 planner.nextAction(userRequest, evidence.toList())
             } catch (error: Exception) {
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Planner failed: ${error.javaClass.simpleName}")
             }
+            trace("planner_completed", durationMs = ((System.nanoTime() - planningStartedAt) / 1_000_000L).coerceAtLeast(0L))
             stoppedReport()?.let { return it }
             if (action == null) return if (completed > 0) {
                 JarvisAgentReport(JarvisAgentOutcome.COMPLETED, completed, "Plan finished; all executed actions were verified.")
@@ -141,8 +143,10 @@ class JarvisAgentLoop(
             for (attempt in 1..maxAttempts) {
                 try {
                     stoppedReport()?.let { return it }
+                    val executionStartedAt = System.nanoTime()
                     val candidate = executor.execute(skill, action.input, action.idempotencyKey)
-                    trace("action_executed", skill.id, if (candidate.accepted) "accepted" else "rejected")
+                    trace("action_executed", skill.id, if (candidate.accepted) "accepted" else "rejected",
+                        ((System.nanoTime() - executionStartedAt) / 1_000_000L).coerceAtLeast(0L))
                     result = candidate
                     lastError = null
                     if (candidate.accepted || candidate.sideEffectMayHaveOccurred) break
@@ -163,6 +167,7 @@ class JarvisAgentLoop(
                 val suffix = if (result.sideEffectMayHaveOccurred) " Side effect is uncertain; do not retry blindly." else ""
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, result.detail.take(300) + suffix)
             }
+            val verificationStartedAt = System.nanoTime()
             val verified = try {
                 executor.verify(skill, action.input, result)
             } catch (error: Exception) {
@@ -171,7 +176,7 @@ class JarvisAgentLoop(
             if (!verified.verified) {
                 return JarvisAgentReport(JarvisAgentOutcome.FAILED, completed, "Action was not verified. " + verified.evidence.take(300))
             }
-            trace("action_verified", skill.id, "verified")
+            trace("action_verified", skill.id, "verified", ((System.nanoTime() - verificationStartedAt) / 1_000_000L).coerceAtLeast(0L))
             completed++
             evidence += verified.evidence.take(500)
             stoppedReport()?.let { return it }
