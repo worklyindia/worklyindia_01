@@ -19,18 +19,15 @@ object JarvisPrivacyControls {
         ) { "Could not save the diagnostics privacy setting." }
     }
 
-    fun isApiVaultSyncEnabled(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_API_VAULT_SYNC, false)
+    /** API credentials are device-local only; cloud vault sync is intentionally disabled. */
+    fun isApiVaultSyncEnabled(context: Context): Boolean = false
 
     fun setApiVaultSyncEnabled(context: Context, enabled: Boolean) {
-        check(
-            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_API_VAULT_SYNC, enabled).commit()
-        ) { "Could not save the cloud API vault privacy setting." }
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_API_VAULT_SYNC, false).commit()
     }
 
     /** Pure policy seams for tests and every upload path. */
     fun mayUploadDiagnostics(optedIn: Boolean): Boolean = optedIn
-    fun maySyncApiVault(optedIn: Boolean): Boolean = optedIn
+    fun maySyncApiVault(optedIn: Boolean): Boolean = false
 }
