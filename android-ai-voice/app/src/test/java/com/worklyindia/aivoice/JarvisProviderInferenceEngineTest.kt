@@ -23,4 +23,19 @@ class JarvisProviderInferenceEngineTest {
         assertEquals(JarvisProviderProtocol.GEMINI, resolveJarvisProviderProtocol("GeMiNi"))
         assertEquals(JarvisProviderProtocol.ANTHROPIC, resolveJarvisProviderProtocol("ANTHROPIC"))
     }
+
+    @Test fun visualAnalysisAlwaysRequiresOnDeviceInference() {
+        assertEquals(
+            true,
+            requiresLocalOnlyInference(JarvisAdvancedCorePolicy.TaskClass.VISUAL_ANALYSIS, false)
+        )
+        assertEquals(
+            true,
+            requiresLocalOnlyInference(JarvisAdvancedCorePolicy.TaskClass.CONVERSATION, true)
+        )
+        assertEquals(
+            false,
+            requiresLocalOnlyInference(JarvisAdvancedCorePolicy.TaskClass.CONVERSATION, false)
+        )
+    }
 }
