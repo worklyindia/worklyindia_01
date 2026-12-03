@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_service_label">ChatWork JARVIS screen reader</string>
+    <string name="jarvis_accessibility_service_description">Allows JARVIS to inspect visible, non-editable screen labels only after you explicitly request screen inspection. It does not tap, type, record, or upload screen content.</string>
+</resources>
