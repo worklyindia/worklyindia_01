@@ -46,7 +46,8 @@ No upstream source files are copied in this change. This is an independent Andro
 - Add a common Kotlin inference-engine contract and adapt each existing provider without changing current provider precedence.
 - Add a read-only capability/model registry view to JARVIS Setup; never show a provider as ready before a live health/smoke check.
 - Wire the trace store to the user's explicit Diagnostics/learning preference and provide a visible clear-traces control. Do not enable trace capture by default.
-- Add local trace analysis for latency, tool success/failure and verified completion rate. Do not train on private prompts or screen contents.
+- Extend trace analysis with bounded latency buckets and failure categories after adding timestamps around planner/executor calls. Do not train on private prompts or screen contents.
+- Add the common Kotlin inference-engine contract only alongside real adapters for Gemini, Groq, Cloudflare and the local runtime; do not introduce an unused abstraction or claim unified routing until each adapter is wired and smoke-tested.
 - Add tests for trace opt-in, retention, clear, trace-sink failure isolation and cancellation.
 - Run Android Gradle/JVM tests, both distribution-flavor manifest checks, APK build, then physical-device tests on RMX3999. CI success alone is not proof of phone-level functionality.
 
