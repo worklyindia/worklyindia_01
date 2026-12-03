@@ -43,6 +43,7 @@ object JarvisApiStore {
   Provider("cohere","Cohere","https://api.cohere.com/compatibility/v1/chat/completions","command-r7b-12-2024"),
   Provider("custom","Custom OpenAI-compatible","https://example.com/v1/chat/completions","model-name")
  )
+ private val inferenceEngine: JarvisInferenceEngine = JarvisProviderInferenceEngine
  private const val PREF="chatwork_jarvis_api_manager"
  private const val ALIAS="chatwork_jarvis_api_manager_v1"
  private fun prefs(c:Context)=c.getSharedPreferences(PREF,Context.MODE_PRIVATE)
@@ -198,7 +199,7 @@ object JarvisApiStore {
     continue
    }
    try {
-    val result = JarvisProviderInferenceEngine.generate(
+    val result = inferenceEngine.generate(
      entry,
      JarvisInferenceRequest(
       prompt = prompt,
