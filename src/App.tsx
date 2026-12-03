@@ -106,7 +106,6 @@ const CreateRole = lazyRetry(() => import("./pages/owner-portal/CreateRole"));
 const AuthUsersManagement = lazyRetry(() => import("./pages/owner-portal/AuthUsersManagement"));
 const AppErrorDetails = lazyRetry(() => import("./pages/owner-portal/AppErrorDetails"));
 const AppUserDetails = lazyRetry(() => import("./pages/owner-portal/AppUserDetails"));
-const ChatWorkAILogs = lazyRetry(() => import("./pages/owner-portal/ChatWorkAILogs"));
 const AIChatPlansManagement = lazyRetry(() => import("./pages/owner-portal/AIChatPlansManagement"));
 const AIPublicPricing = lazyRetry(() => import("./pages/AIPublicPricing"));
 const Pricing = lazyRetry(() => import("./pages/Pricing"));
@@ -288,9 +287,7 @@ const InterviewAnalytics = lazyRetry(() => import("./pages/owner-portal/Intervie
 const SupabaseUsageMonitor = lazyRetry(() => import("./pages/owner-portal/SupabaseUsageMonitor"));
 const StorageManager = lazyRetry(() => import("./pages/owner-portal/StorageManager"));
 const AndroidAppUpdates = lazyRetry(() => import("./pages/owner-portal/AndroidAppUpdates"));
-const ChatWorkAppUpdates = lazyRetry(() => import("./pages/owner-portal/ChatWorkAppUpdates"));
 const AppDownloadPage = lazyRetry(() => import("./pages/AppDownloadPage"));
-const ChatWorkDownloadPage = lazyRetry(() => import("./pages/ChatWorkDownloadPage"));
 const SecretsManager = lazyRetry(() => import("./pages/owner-portal/SecretsManager"));
 
 const GoogleIntegrations = lazyRetry(() => import("./pages/owner-portal/GoogleIntegrations"));
@@ -894,7 +891,6 @@ const AppContent = () => {
         <OnboardingGuard>
         <Routes>
           <Route path="/download" element={<AppDownloadPage />} />
-        <Route path="/chatwork-download" element={<ChatWorkDownloadPage />} />
         <Route path="/" element={<Index />} />
         <Route path="/index" element={<Navigate to="/" replace />} />
         <Route path="/ai-assistant" element={<AICareerAssistant />} />
@@ -1449,11 +1445,6 @@ const AppContent = () => {
             <CreateRole />
           </ProtectedPermissionRoute>
         } />
-        <Route path="/owner-portal/chatwork-ai-logs" element={
-          <ProtectedAdminRoute requiredRole="owner">
-            <ChatWorkAILogs />
-          </ProtectedAdminRoute>
-        } />
         <Route path="/owner-portal/app-error-details" element={
           <ProtectedAdminRoute requiredRole="owner">
             <AppErrorDetails />
@@ -1482,11 +1473,6 @@ const AppContent = () => {
         <Route path="/owner-portal/android-app-updates" element={
           <ProtectedPermissionRoute requiredPermission="settings.edit" ownerOnly>
             <AndroidAppUpdates />
-          </ProtectedPermissionRoute>
-        } />
-        <Route path="/owner-portal/chatwork-app-updates" element={
-          <ProtectedPermissionRoute requiredPermission="settings.edit" ownerOnly>
-            <ChatWorkAppUpdates />
           </ProtectedPermissionRoute>
         } />
 
