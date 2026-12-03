@@ -97,6 +97,7 @@ object JarvisApiStore {
   // Never reorder providers by model tier or historical latency.
   val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
   val containsScreenEvidence = JarvisLocalScreenPrompt.containsScreenEvidence(prompt)
+  val localOnlyVisualRequest = requiresLocalOnlyInference(brain.taskClass, containsScreenEvidence)
   val providers=savedProviders
   val maxTokens=brain.maxOutputTokens
   // Task-specific budgets keep short commands responsive while allowing bounded
@@ -137,7 +138,7 @@ object JarvisApiStore {
   }
   // Screen-derived evidence is private device data. Never send it to a remote
   // provider, even when cloud APIs are configured or local inference fails.
-  if (containsScreenEvidence) {
+  if (localOnlyVisualRequest) {
    check(localModelId != null) {
     "Screen content is private and cannot be sent to cloud AI. Select a downloaded, tested local model to analyze it."
    }
