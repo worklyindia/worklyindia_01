@@ -19,6 +19,35 @@ data class JarvisAgentTraceEvent(
     val timestampMs: Long
 )
 
+data class JarvisAgentTraceSummary(
+    val taskCount: Int,
+    val plannedActions: Int,
+    val acceptedActions: Int,
+    val rejectedActions: Int,
+    val verifiedActions: Int
+) {
+    val pendingVerificationCount: Int get() = (acceptedActions - verifiedActions).coerceAtLeast(0)
+    val verificationRatePercent: Int
+        get() = if (acceptedActions == 0) 0 else (verifiedActions * 100 / acceptedActions).coerceIn(0, 100)
+}
+
+/** Pure metadata aggregation; it cannot access prompts, screen text or action inputs. */
+internal fun summarizeJarvisAgentTraceCounts(
+    counts: Map<Pair<String, String>, Int>,
+    taskCount: Int
+): JarvisAgentTraceSummary {
+    fun count(kind: String, status: String? = null): Int =
+        counts.filter { (key, _) -> key.first == kind && (status == null || key.second == status) }
+            .values.sum().coerceAtLeast(0)
+    return JarvisAgentTraceSummary(
+        taskCount = taskCount.coerceAtLeast(0),
+        plannedActions = count("action_planned"),
+        acceptedActions = count("action_executed", "accepted"),
+        rejectedActions = count("action_executed", "rejected"),
+        verifiedActions = count("action_verified")
+    )
+}
+
 fun interface JarvisAgentTraceSink {
     fun record(event: JarvisAgentTraceEvent)
 
@@ -79,6 +108,25 @@ class JarvisAgentTraceStore(
                 db.endTransaction()
             }
         }
+    }
+
+    /** Aggregate execution quality using metadata only; never reads user content. */
+    fun summary(): JarvisAgentTraceSummary {
+        val db = readableDatabase
+        val grouped = linkedMapOf<Pair<String, String>, Int>()
+        db.rawQuery(
+            "SELECT kind, status, COUNT(*) FROM agent_trace GROUP BY kind, status",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                grouped[cursor.getString(0) to cursor.getString(1)] = cursor.getInt(2)
+            }
+        }
+        val tasks = db.rawQuery(
+            "SELECT COUNT(DISTINCT trace_id) FROM agent_trace WHERE kind='task_started'",
+            null
+        ).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        return summarizeJarvisAgentTraceCounts(grouped, tasks)
     }
 
     fun clear() {
