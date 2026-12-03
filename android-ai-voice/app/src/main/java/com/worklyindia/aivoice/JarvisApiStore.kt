@@ -97,6 +97,14 @@ object JarvisApiStore {
   // Strict fallback: the API Manager's saved order is authoritative.
   // Never reorder providers by model tier or historical latency.
   val brain=JarvisAdvancedCorePolicy.brainDecision(prompt)
+  // Screen-derived evidence is private device data. Never send it to a remote
+  // provider, even when cloud APIs are configured or local inference fails.
+  if (JarvisLocalScreenPrompt.containsScreenEvidence(prompt)) {
+   check(localModelId != null) {
+    "Screen content is private and cannot be sent to cloud AI. Select a downloaded, tested local model to analyze it."
+   }
+   return tryLocal()
+  }
   val providers=savedProviders
   val maxTokens=brain.maxOutputTokens
   // Task-specific budgets keep short commands responsive while allowing bounded
@@ -156,8 +164,12 @@ object JarvisApiStore {
    severeThermalPressure = (deviceProfile?.thermalStatus ?: 0) >= android.os.PowerManager.THERMAL_STATUS_SEVERE
   )
   val route = JarvisAdvancedCorePolicy.selectModel(brain.taskClass, runtimeBudget)
-  // Keep task classification for diagnostics/policy consistency, but API-first
-  // is authoritative: local AI always occupies the final fallback slot.
+  if (!route.preferCloud) {
+   check(localModelId != null) { route.reason }
+   return tryLocal()
+  }
+  // Cloud requests retain the user's saved provider order; the selected local
+  // model remains the final fallback for non-screen prompts only.
   val selectedPriority = providers.size
   val localAt=resolveLocalFallbackPosition(providers.size,localModelId!=null,selectedPriority) ?: -1
   val total=providers.size+(if(localModelId!=null)1 else 0)
